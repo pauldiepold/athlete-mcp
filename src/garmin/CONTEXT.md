@@ -1,11 +1,11 @@
 # Garmin
 
-Stellt Pauls (und perspektivisch der Freunde) tägliche **Körperdaten** aus Garmin Connect bereit, damit Claude den physiologischen Zustand neben dem Trainingsplan lesen kann. Angebunden über die inoffizielle Connect-App-API; archive-first in D1 (siehe [ADR-0001](./docs/adr/0001-koerperdaten-live-api-archive-first.md)).
+Stellt die täglichen **Körperdaten** der Athleten aus Garmin Connect bereit, damit Claude den physiologischen Zustand neben dem Trainingsplan lesen kann. Angebunden seit [ADR-0004](./docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md) über die offizielle **Garmin Personal API** mit einem Key, den jeder Athlet selbst anlegt — vorher über die inoffizielle Connect-App-API mit SSO-Login. Archive-first in D1 (siehe [ADR-0001](./docs/adr/0001-koerperdaten-live-api-archive-first.md)).
 
 ## Sprache
 
 **Körperdaten**:
-Die täglichen physiologischen Messwerte eines Nutzers aus Garmin (HRV-Status, Schlaf, Stress/Body Battery, Training Readiness, Hauttemperatur). Der dritte Datentyp neben dem geplanten *Workout* (Final Surge) und dem *absolvierten Lauf* (Strava) — und keiner von beiden.
+Die täglichen physiologischen Messwerte eines Athleten aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body Battery, VO2max). Der dritte Datentyp neben dem geplanten *Workout* (Final Surge) und dem *absolvierten Lauf* — und keiner von beiden. Training Readiness und Hauttemperatur gehörten bis ADR-0004 dazu; die Personal API liefert sie nicht, Altzeilen im Archiv tragen sie weiter.
 _Vermeide_: Wellness, Gesundheitsdaten, Vitaldaten, Metriken
 
 **Tagesform**:
@@ -13,18 +13,18 @@ Die *interpretierte* Lesart der Körperdaten — die abgeleitete Einschätzung �
 _Vermeide_: Readiness (für die abgeleitete Gesamteinschätzung), Recovery-Score, Körperdaten-Index (für die Deutung)
 
 **Körperdaten-Index**:
-Eine mechanisch aus vier Markern gerechnete Zahl von 0 bis 100 (HRV 35 %, Schlaf 25 %, Ruhepuls 20 %, Bereitschaft 20 %) — der schnelle Gesamteindruck auf der Verlaufsfläche. **Gerechnet, nicht gedeutet**: zu jedem Index gehört die Aufschlüsselung, aus welchen Punkten und Gewichten er entstanden ist, und die Oberfläche zeigt ihn als Rechnung, nie als Urteil. Fehlt ein Marker, tragen die übrigen seinen Anteil renormalisiert mit; fehlen mehr als zwei, gibt es keinen Index — eine Lücke statt einer Schätzung. Die Kalibrierung ist eine Setzung und liegt an genau einer Stelle (`koerperdatenIndex.KALIBRIERUNG`). Nicht die *Tagesform*, siehe [ADR-0006](../../docs/adr/0006-koerperdaten-index-gerechnete-zahl-neben-der-tagesform.md).
+Eine mechanisch aus drei Markern gerechnete Zahl von 0 bis 100 (HRV 45 %, Schlaf 30 %, Ruhepuls 25 %) — der schnelle Gesamteindruck auf der Verlaufsfläche. **Gerechnet, nicht gedeutet**: zu jedem Index gehört die Aufschlüsselung, aus welchen Punkten und Gewichten er entstanden ist, und die Oberfläche zeigt ihn als Rechnung, nie als Urteil. Fehlt ein Marker, tragen die übrigen seinen Anteil renormalisiert mit; fehlt mehr als einer, gibt es keinen Index — eine Lücke statt einer Schätzung. Bis ADR-0004 war der Morgenwert der Training Readiness eine vierte Achse (35/25/20/20); weil der Index nirgends gespeichert wird, gilt die neue Rechnung auch rückwirkend. Die Kalibrierung ist eine Setzung und liegt an genau einer Stelle (`koerperdatenIndex.KALIBRIERUNG`). Nicht die *Tagesform*, siehe [ADR-0006](../../docs/adr/0006-koerperdaten-index-gerechnete-zahl-neben-der-tagesform.md).
 _Vermeide_: Tagesform, Readiness-Score, Score (ohne Angabe, welcher gemeint ist)
 
 **Beitrag (einer Achse)**:
-Was ein einzelner Marker zum Körperdaten-Index eines Tages beisteuert: seine Punkte (0–100), sein an diesem Tag geltendes Gewicht und beides multipliziert. Die vier Beiträge summieren sich zum Index — die Aufschlüsselung ist Teil des Modul-Vertrags, damit an der Oberfläche steht, welcher Marker heute nach unten zieht.
+Was ein einzelner Marker zum Körperdaten-Index eines Tages beisteuert: seine Punkte (0–100), sein an diesem Tag geltendes Gewicht und beides multipliziert. Die Beiträge summieren sich zum Index — die Aufschlüsselung ist Teil des Modul-Vertrags, damit an der Oberfläche steht, welcher Marker heute nach unten zieht.
 
 **Nachlauffenster**:
 Die letzten 14 Tage, die der tägliche Cron bei jedem Lauf auf fehlende Archivzeilen prüft und nachholt — der Mechanismus, der die Historie lückenlos hält, ohne dass jemand eingreifen muss. Kostet im Normalbetrieb nichts, weil ein vorhandener Tag nicht abgerufen wird. Ausdrücklich **begrenzt**: was länger zurückliegt, ist Sache eines bewussten Backfill-Laufs, nicht eines immer größeren Fensters. Siehe [ADR-0003](./docs/adr/0003-koerperdaten-cron-nachlauffenster.md).
 _Vermeide_: Retry, Backfill (der ist der manuelle, unbegrenzte Lauf)
 
 **Erstbefüllung**:
-Die letzten 30 Tage Körperdaten, die direkt nach dem Herstellen der Garmin-Verbindung **im Hintergrund** geholt werden (`waitUntil`), damit das Dashboard nicht bis zum nächsten Cron-Lauf um 5 Uhr leer bleibt. Sie füllt den Bereich, den ein neues Konto noch gar nicht hat — anders als das *Nachlauffenster* frischt sie nichts auf: **ein Tag mit Archivzeile wird nie erneut abgerufen**, auch heute nicht. Weil ein Hintergrundlauf keine Zustellgarantie hat, ist sie vom Athleten **wiederholbar** und hinterlässt einen beobachtbaren Zustand (`user:<id>:garmin:erstbefuellung`: `laeuft` / `fertig` / `gescheitert`) — ohne den wäre „lädt gerade" von „verbunden, aber leer" nicht zu unterscheiden, und ein zweiter Lauf liefe in ein ratelimitetes Garmin. Ein *laufender* Zustand sperrt den nächsten und läuft nach 15 Minuten von selbst ab, damit ein verschwundener Lauf das Konto nicht dauerhaft blockiert. Sequentiell mit Pause wie jeder Garmin-Lauf.
+Die letzten 30 Tage Körperdaten, die direkt nach dem Herstellen der Garmin-Verbindung **im Hintergrund** geholt werden (`waitUntil`), damit das Dashboard nicht bis zum nächsten Cron-Lauf um 5 Uhr leer bleibt. Ausgelöst durch das Hinterlegen des *Personal API Keys*. Sie füllt den Bereich, den ein neues Konto noch gar nicht hat — anders als das *Nachlauffenster* frischt sie nichts auf: **ein Tag mit Archivzeile wird nie erneut abgerufen**, auch heute nicht. Weil ein Hintergrundlauf keine Zustellgarantie hat, ist sie vom Athleten **wiederholbar** und hinterlässt einen beobachtbaren Zustand (`user:<id>:garmin:erstbefuellung`: `laeuft` / `fertig` / `gescheitert`) — ohne den wäre „lädt gerade" von „verbunden, aber leer" nicht zu unterscheiden, und ein zweiter Lauf liefe in ein ratelimitetes Garmin. Ein *laufender* Zustand sperrt den nächsten und läuft nach 15 Minuten von selbst ab, damit ein verschwundener Lauf das Konto nicht dauerhaft blockiert. Die 30 Tage passen in ein *Stück*, also vier Abrufe. Ein Jahr über eine Queue ist ein eigenes Issue (#78).
 _Vermeide_: Backfill (das ist das lokale CLI), Nachlauf, Import, Sync
 
 **Verschleppte Tage**:
@@ -32,7 +32,7 @@ Die offenen Tage des *Erstbefüllungs*-Fensters, die **außerhalb** des *Nachlau
 _Vermeide_: alte Lücken, unheilbare Tage
 
 **Hol-Lauf**:
-Eine Liste von Tagen für einen Athleten bei Garmin holen und ins Archiv schreiben — das Stück, das *Nachlauffenster* und *Erstbefüllung* gemeinsam haben und das seit Issue #55 an genau einer Stelle steht (`koerperdatenHolLauf`). Dazu gehört: sequentiell durchgehen, gescheiterte Tage sammeln statt abbrechen, den Fehler-Marker **asymmetrisch** setzen und eine Bilanzzeile loggen. Ausdrücklich **nicht** dazu gehört, *welche* Tage geholt werden — das ist der fachliche Kern der beiden Läufe und bleibt bei ihnen. Ein Lauf, dessen Client gar nicht erst entsteht, **wirft**: Das ist kein gescheiterter Tag, sondern ein Lauf, der nicht stattfindet, und die beiden Aufrufer hinterlassen dafür verschiedene Spuren (Cron-Bilanz gegen KV-Zustand). Das lokale *Backfill*-CLI bleibt außen vor — ihm sieht ein Mensch zu, deshalb ist Rechenschaft dort eine Fortschrittszeile pro Tag statt eines Markers.
+Eine Liste von Tagen für einen Athleten bei Garmin holen und ins Archiv schreiben — das Stück, das *Nachlauffenster* und *Erstbefüllung* gemeinsam haben und das seit Issue #55 an genau einer Stelle steht (`koerperdatenHolLauf`). Dazu gehört: die Tage zu *Stücken* zusammenfassen und sequentiell holen, gescheiterte Tage sammeln statt abbrechen, bei einem abgelehnten Key abbrechen, den Fehler-Marker **asymmetrisch** setzen und eine Bilanzzeile loggen. Ausdrücklich **nicht** dazu gehört, *welche* Tage geholt werden — das ist der fachliche Kern der beiden Läufe und bleibt bei ihnen. Ein Lauf, dessen Client gar nicht erst entsteht (kein gültiger Key), **wirft**: Das ist kein gescheiterter Tag, sondern ein Lauf, der nicht stattfindet, und die beiden Aufrufer hinterlassen dafür verschiedene Spuren (Cron-Bilanz gegen KV-Zustand). Das lokale *Backfill*-CLI bleibt außen vor — ihm sieht ein Mensch zu, deshalb ist Rechenschaft dort eine Fortschrittszeile pro Tag statt eines Markers.
 _Vermeide_: Sync, Job, Batch
 
 **Leerer Tag**:
@@ -46,15 +46,34 @@ Garmins über mehrere Nächte gemittelte Herzfrequenzvariabilität samt Einordnu
 Ein einzelner Körperdaten-Wert über einen Zeitraum, aufgereiht auf die **dichte Kalender-Achse** des Zeitraums — ein Wert je Tag, ein `null` je Tag ohne Messung. Die Form, in der die Verlaufs-Oberfläche Körperdaten liest (`koerperdatenSerien`). Eine Lücke bleibt eine Lücke: nie fortgeschrieben, nie interpoliert, auch nicht durch ein rollierendes Mittel.
 _Vermeide_: Zeitreihe (im Repo für die dichten Intraday-Messkurven reserviert, die wir laut [ADR-0002](./docs/adr/0002-koerperdaten-intraday-ereignisbasiert.md) gar nicht archivieren)
 
-**Training Readiness**:
-Garmins eigener Score (0–100) aus Schlaf, Erholung, HRV und Belastung. **Kein Tageswert**: Garmin rechnet ihn mehrfach am Tag neu — nach dem Aufwachen, nach einer Aktivität — und jede Neuberechnung trägt ihren eigenen Zeitpunkt und Auslöser. Ein Score nach dem Abendtraining ist deshalb nicht mit einem Morgen-Score vergleichbar. Rohwert der Quelle, nicht unsere abgeleitete *Tagesform*.
+**Stück**:
+Ein zusammenhängender Zeitraum von höchstens 31 Tagen, den ein einzelner Abruf bei der Personal API abdeckt — vier Range-Endpunkte (Dailies, Schlaf, HRV, VO2max), egal ob für einen Tag oder einen Monat. Die 31 sind die Grenze der Schlaf-Summaries, der engste Endpunkt bestimmt die Größe. Hol-Lauf, Read-Through und Backfill zerlegen ihre gebrauchten Tage in Stücke (`zeitraumStuecke`); dazwischenliegende, schon archivierte Tage werden mitgeholt, aber **nicht** geschrieben — eine Altzeile bleibt, wie sie ist. Scheitert ein Abruf, scheitern alle gebrauchten Tage seines Stücks gemeinsam.
+_Vermeide_: Batch, Chunk (im Gespräch)
 
-**Morgenwert der Training Readiness**:
+**Personal API Key**:
+Der Schlüssel, den ein Athlet in Garmin Connect selbst anlegt (Laufzeit 30, 90, 180 oder 365 Tage) und unter `/einstellungen` hinterlegt — die einzige Berechtigung dieses Systems bei Garmin, rein lesend. Beim Hinterlegen wird er einmal gegen ein *Token* getauscht; nimmt Garmin ihn nicht an, wird er nicht gespeichert. Sein **Ablaufdatum** verrät Garmin nicht: Es wird aus der Laufzeit gerechnet, die der Athlet beim Hinterlegen auswählt (ohne Vorauswahl, damit die Erinnerung zum Key passt). Liegt in `user:<id>:garmin` als `{ key, ablauf, token, token_ablauf }`. Ein Eintrag ohne `key` ist ein DI-Bündel von vor dem Umstieg und gilt als *nicht verbunden* — harter Schnitt, nicht migriert. Ist das Datum vorbei, ist die Verbindung *kaputt*, ohne dass ein Aufruf scheitern musste.
+_Vermeide_: Token (für den Key), Passwort, Zugangsdaten
+
+**Token**:
+Das JWT, das der Personal API Key gegen `POST …/personal-api-key/token` eintauscht — 24 h gültig, kein Refresh-Token. Getauscht wird erst bei Bedarf und neu, sobald weniger als eine Stunde übrig ist (`GarminTokenQuelle`). Ein 401 mitten im Abruf löst genau einen erzwungenen Neu-Tausch aus; scheitert der, hat Garmin den Key abgelehnt (`GarminKeyUngueltig`), und der Fehler-Marker trägt den Satz, der zu einem neuen Key schickt — nicht den allgemeinen. Ein zweites Token entwertet das erste nicht, deshalb braucht der Tausch keine Sperre, und dev und prod können denselben Key nutzen.
+_Vermeide_: Session, DI-Token
+
+**Ablauf-Hinweis**:
+Die Erinnerung ab 14 Tagen vor dem gerechneten Ablauf des Personal API Keys — auf der Startseite (neben dem Verbindungs-Hinweis, bewusst nicht gelb: die Verbindung trägt ja noch) und als eigene Zeile in den Antworten der Garmin-Tools, damit Claude den Athleten anspricht. Nach dem Ablauf verschwindet er; dann meldet die unterbrochene Verbindung dasselbe deutlicher. Die Rechnung liegt in `keyAblauf`, damit Server und Browser denselben Tag meinen.
+_Vermeide_: Warnung, Ablauf-Warnung
+
+**VO2max**:
+Garmins geschätzte maximale Sauerstoffaufnahme beim Laufen (`vo2MaxPreciseValue` aus `metrics-service/…/maxmet/daily`) — seit ADR-0004 in den Körperdaten, der einzige Leistungsindikator darin. Garmin schätzt ihn nur nach manchen Einheiten neu; an den übrigen Tagen ist er `null` und wird **nicht** fortgeschrieben. Die Verlaufsfläche zeigt ihn deshalb als Punkte, die Wochenliste den jüngsten Wert der Woche statt eines Mittels.
+
+**Training Readiness** *(historisch, bis ADR-0004)*:
+Garmins eigener Score (0–100) aus Schlaf, Erholung, HRV und Belastung. **Kein Tageswert**: Garmin rechnet ihn mehrfach am Tag neu — nach dem Aufwachen, nach einer Aktivität — und jede Neuberechnung trägt ihren eigenen Zeitpunkt und Auslöser. Ein Score nach dem Abendtraining ist deshalb nicht mit einem Morgen-Score vergleichbar. Rohwert der Quelle, nicht unsere abgeleitete *Tagesform*. Die Personal API liefert ihn nicht; Altzeilen im Archiv tragen ihn weiter und bleiben lesbar, Serien und Index lesen ihn nicht mehr.
+
+**Morgenwert der Training Readiness** *(historisch, bis ADR-0004)*:
 Der Score genau des Readings mit dem Auslöser `AFTER_WAKEUP_RESET` — der einzige, der sich über Tage hinweg vergleichen lässt, und damit der Wert, der in einen Verlauf gehört. Ein Tag ohne ein solches Reading (auch: ältere Readings, die gar keinen Auslöser tragen) ist eine **Lücke**; das früheste Reading des Tages ersatzweise zu nehmen, würde genau die Vermischung wiederherstellen, die [ADR-0002](./docs/adr/0002-koerperdaten-intraday-ereignisbasiert.md) beseitigt hat.
 _Vermeide_: Tages-Readiness, Readiness-Score (ohne Angabe, welches Reading gemeint ist)
 
-**Akute Last**:
-Garmins `acuteLoad`, gelesen vom **spätesten** Reading eines Tages — der Tagesendstand. Anders als beim Morgenwert ist hier gerade der jüngste Stand gefragt: die Belastung des Tages ist erst am Abend vollständig.
+**Akute Last** *(historisch, bis ADR-0004)*:
+Garmins `acuteLoad`, gelesen vom **spätesten** Reading eines Tages — der Tagesendstand. Kam mit den Readiness-Readings und ist mit ihnen entfallen; in der Wochenliste steht an ihrer Stelle der VO2max.
 
 **Wochen-Key**:
 Der Schlüssel `YYYY-Www`, unter dem die [Steuerung](../steuerung/CONTEXT.md) ihre *Wochen* ablegt und den sie streng validiert. `isoWoche` rechnet einen Körperdaten-Tag darauf um — die einzige Stelle, an der ein Tag seine Woche erfährt. Das Jahr darin ist das **Wochen-Jahr**, nicht zwingend das Kalenderjahr des Tages: nach ISO 8601 entscheidet der Donnerstag der Woche, weshalb ein 1. Januar oft noch in die letzte Woche des Vorjahres fällt. Ein falsch gerechneter Schlüssel wirft nicht, er verbände den Tag still mit dem falschen Wocheneintrag.
@@ -63,14 +82,5 @@ _Vermeide_: Kalenderwoche (mehrdeutig zwischen Nummer und Schlüssel), KW-Nummer
 **Body-Battery-Bilanz**:
 Geladen minus verbraucht über einen Tag. Positiv an einem Ladetag, negativ an einem Zehrtag. Fehlt eine der beiden Seiten, ist die Bilanz eine Lücke — eine fehlende Seite als Null zu rechnen würde einen Tag erfinden.
 
-**SSO-Widget-Flow**:
-Der eine Weg, auf dem sich dieses System bei Garmin anmeldet: `/sso/embed` → `/sso/signin` mit CSRF-Token → Service-Ticket → Tausch bei `diauth.garmin.com`. **Nicht** der OAuth1-Pfad aus älteren Notizen und nicht der Mobile- oder Portal-Pfad — Spike #38 hat alle fünf Strategien einzeln vermessen: Mobile läuft dauerhaft in ein clientId-Rate-Limit (429), Portal in Cloudflare (403/CAPTCHA). Nur der Widget-Flow trägt, und zwar ohne TLS-Impersonation (27/27 Läufe, im Mittel 3,75 s). Der Ticket-Tausch ist ein Form-POST; Consumer-Key und Signierung entfallen vollständig. Ausdrücklich **inoffiziell und brechbar** — deshalb liegt der Teil, der bricht (das Lesen der HTML-Antworten), als reine Funktionen unter Test.
-_Vermeide_: Garmin-OAuth, Garmin-Login-API
-
-**DI-Bündel**:
-`di_token`, `di_refresh_token` und `di_client_id` — das Einzige, was von einer Garmin-Anmeldung gespeichert wird (`user:<id>:garmin`). Die **Zugangsdaten werden nie abgelegt**, auch nicht verschlüsselt und auch nicht für die Dauer einer offenen MFA-Abfrage: Sie werden einmal durchgereicht, danach erneuert der Refresh-Token. Der `display_name` liegt daneben (`…:garmin:profile`) und nicht mit im Bündel, weil der Refresh es komplett neu schreibt.
-_Vermeide_: Garmin-Credentials, Token (ohne Angabe, welches)
-
-**MFA-Zwischenzustand**:
-Cookies, das **frische** `_csrf` der MFA-Seite und der Referer einer offenen Zwei-Faktor-Abfrage — rund 1 kB JSON, das zwischen zwei HTTP-Requests des Athleten unter einem opaken Handle im KV liegt (`garmin:mfa:<handle>`, 10 Minuten, beim Einlösen gelöscht, an das Konto gebunden). Er existiert, weil der Worker keinen Prozess hat, der überlebt, während jemand in seine Authenticator-App schaut. Das CSRF-Token ist ein anderes als das der Signin-Seite; nähme der zweite Schritt das alte, sähe der Fehlschlag nach „falscher Code" aus.
-_Vermeide_: MFA-Session, Login-State
+**SSO-Widget-Flow, DI-Bündel, MFA-Zwischenzustand** *(entfallen mit ADR-0004)*:
+Der inoffizielle Login bei Garmin (`/sso/embed` → `/sso/signin` → Service-Ticket → Tausch bei `diauth.garmin.com`), das daraus gespeicherte Token-Bündel (`di_token`, `di_refresh_token`, `di_client_id`) und der kurzlebige Zwischenzustand einer offenen Zwei-Faktor-Abfrage (`garmin:mfa:<handle>`). Alles samt Code und Tests entfernt; ersetzt durch *Personal API Key* und *Token*. Alte DI-Bündel können noch unter `user:<id>:garmin` liegen und gelten als nicht verbunden; `user:<id>:garmin:profile` (der `display_name` für den alten Schlaf-Endpunkt) wird beim Hinterlegen eines Keys gelöscht.

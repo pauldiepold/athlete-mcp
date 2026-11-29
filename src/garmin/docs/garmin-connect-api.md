@@ -1,7 +1,27 @@
 # Garmin Connect API — Spike-Befunde (Issue #4)
 
+> **Historisch seit [ADR-0004](./adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md)
+> (Issue #76).** Dieses Dokument beschreibt die inoffizielle Connect-App-API, über
+> die das System bis zum Umstieg auf die **Garmin Personal API** lief. Was davon noch
+> gilt: die Leitlinie für `formatKoerperdaten` (übernehmen, nicht deuten) und das
+> Verhalten bei leeren Antworten (204 ist „nichts da", kein Fehler).
+>
+> Die Personal API in Kürze (Basis `https://personal.connectapi.garmin.com`):
+>
+> | Zweck | Endpunkt | Hülle |
+> |---|---|---|
+> | Token | `POST /personalapitoken-service/personal-api/personal-api-key/token`, `Authorization: ApiKey <key>` | JWT im Klartext, `exp` ≈ 24 h |
+> | Dailies (Ruhepuls, Stress, Body Battery samt Ereignissen) | `GET /usersummary-service/v2/dailysummaries?startDate&endDate` | `{ data: [...] }` |
+> | Schlaf | `GET /sleep-service/sleep/dailySleepSummariesByDate?startDate&endDate` (≤ 31 Tage) | Liste |
+> | HRV | `GET /hrv-service/hrv/daily/{start}/{end}` | `{ hrvSummaries: [...] }` |
+> | VO2max | `GET /metrics-service/metrics/maxmet/daily/{start}/{end}` | Liste, `generic.vo2MaxPreciseValue` |
+>
+> Daten-Endpunkte mit `Authorization: Bearer <token>`. Synthetische Antworten mit
+> echter Struktur liegen in `fixtures/personalApiAntworten.ts`; die echten
+> Stichproben gitignored unter `__fixtures__/personal/`.
+
 Ergebnis des Discovery-Spikes über die inoffizielle Garmin-Connect-App-API.
-Vorlage für `GarminAuth`, `GarminClient`, `formatKoerperdaten` und das
+Vorlage für das frühere `GarminAuth`, `GarminClient`, `formatKoerperdaten` und das
 D1-Schema. Verifiziert am 2026-06-14 gegen Pauls echtes Konto.
 
 > **Fixtures bleiben lokal, nicht im Repo.** Die rohen Antworten
