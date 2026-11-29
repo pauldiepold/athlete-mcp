@@ -4,6 +4,9 @@ import { laufeKoerperdatenCron, listGarminUsers } from "./koerperdatenCron.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
+import { GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang.js";
+import { addDays } from "./koerperdatenNachlauf.js";
+import { GARMIN_KEY_ABGELEHNT } from "../verbindungen.js";
 
 /**
  * Fake-KV mit `list({ prefix, cursor })`. `seitengroesse` erzwingt Pagination —
@@ -51,9 +54,15 @@ function tag(date: string): Koerperdaten {
     sleep: null,
     stress: null,
     body_battery: null,
-    training_readiness: null,
-    skin_temp: null,
+    vo2max: null,
   };
+}
+
+/** Der Live-Pfad im Test: dicht jeder Tag des angefragten Zeitraums. */
+async function zeitraum(_c: GarminClient, start: string, end: string) {
+  const tage: Koerperdaten[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) tage.push(tag(d));
+  return tage;
 }
 
 /** Archiv über einer Map, das mitschreibt, was der Cron upsertet. */
@@ -79,7 +88,7 @@ describe("listGarminUsers", () => {
   it("findet die Athleten mit Garmin-Bündel und ignoriert andere Kontext-Keys", async () => {
     const kv = fakeKv([
       "user:paul:garmin",
-      "user:paul:garmin:profile",
+      "user:paul:garmin:fehler",
       "user:paul:finalsurge",
       "user:jonas:garmin",
       "user:lena:finalsurge",
@@ -115,7 +124,7 @@ describe("laufeKoerperdatenCron", () => {
       archiv,
       heute,
       buildClient: async () => client,
-      fetchLive: async (_c, date) => tag(date),
+      fetchLive: zeitraum,
       ...stilleLogs,
     });
 
@@ -126,30 +135,24 @@ describe("laufeKoerperdatenCron", () => {
     ]);
   });
 
-  it("lässt einen gescheiterten Tag die übrigen Tage nicht blockieren", async () => {
+  it("holt das ganze Nachlauffenster in einem Abruf", async () => {
     const { archiv, geschrieben } = fakeArchiv();
+    const fetchLive = vi.fn(zeitraum);
 
     const bilanzen = await laufeKoerperdatenCron({
       kv: fakeKv(["user:paul:garmin"]),
       archiv,
       heute: "2026-03-15",
       buildClient: async () => client,
-      fetchLive: async (_c, date) => {
-        if (date === "2026-03-05") throw new Error("Garmin 500");
-        return tag(date);
-      },
+      fetchLive,
       ...stilleLogs,
     });
 
-    // Leeres Archiv → alle 14 Tage des Fensters sind offen, 13 kommen durch.
-    expect(bilanzen[0]).toEqual({
-      userId: "paul",
-      offen: 14,
-      geschrieben: 13,
-      gescheitert: ["2026-03-05"],
-    });
-    expect(geschrieben).toHaveLength(13);
-    expect(geschrieben.map((g) => g.date)).not.toContain("2026-03-05");
+    // Leeres Archiv → alle 14 Tage des Fensters sind offen, ein Abruf deckt sie ab.
+    expect(fetchLive).toHaveBeenCalledTimes(1);
+    expect(fetchLive).toHaveBeenCalledWith(client, "2026-03-01", "2026-03-14");
+    expect(bilanzen[0]).toEqual({ userId: "paul", offen: 14, geschrieben: 14, gescheitert: [] });
+    expect(geschrieben).toHaveLength(14);
   });
 
   it("lässt einen gescheiterten Athleten die übrigen nicht blockieren", async () => {
@@ -159,12 +162,12 @@ describe("laufeKoerperdatenCron", () => {
       kv: fakeKv(["user:paul:garmin", "user:jonas:garmin"]),
       archiv,
       heute: "2026-03-15",
-      // jonas' Refresh-Token ist abgerissen — der Client entsteht gar nicht erst.
+      // jonas' Archiv ist nicht lesbar — der Client entsteht gar nicht erst.
       buildClient: async (_kv, userId) => {
-        if (userId === "jonas") throw new Error("Refresh-Token ungültig");
+        if (userId === "jonas") throw new Error("Archiv kaputt");
         return client;
       },
-      fetchLive: async (_c, date) => tag(date),
+      fetchLive: zeitraum,
       ...stilleLogs,
     });
 
@@ -174,7 +177,7 @@ describe("laufeKoerperdatenCron", () => {
         offen: 0,
         geschrieben: 0,
         gescheitert: [],
-        fehler: "Refresh-Token ungültig",
+        fehler: "Archiv kaputt",
       },
       { userId: "paul", offen: 14, geschrieben: 14, gescheitert: [] },
     ]);
@@ -190,7 +193,7 @@ describe("laufeKoerperdatenCron", () => {
       archiv,
       heute: "2026-03-15",
       buildClient: async () => client,
-      fetchLive: async (_c, date) => tag(date),
+      fetchLive: zeitraum,
       log,
       logFehler: () => {},
     });
@@ -211,7 +214,7 @@ describe("laufeKoerperdatenCron", () => {
       buildClient: async () => {
         throw new Error("darf nicht aufgerufen werden");
       },
-      fetchLive: async (_c, date) => tag(date),
+      fetchLive: zeitraum,
       ...stilleLogs,
     });
 
@@ -237,16 +240,38 @@ describe("laufeKoerperdatenCron und der Fehler-Marker", () => {
       archiv,
       heute: "2026-03-15",
       buildClient: async () => {
-        throw new Error("Refresh-Token ungültig");
+        throw new Error("D1 nicht erreichbar: user:paul");
       },
-      fetchLive: async (_c, date) => tag(date),
+      fetchLive: zeitraum,
       ...stilleLogs,
     });
 
     const marker = JSON.parse(kv.geschrieben.get(MARKER)!);
-    expect(marker.meldung).toContain("Garmin neu");
+    expect(marker.meldung).toContain("Garmin");
     // Was der Athlet liest, nennt keine Innereien — auch nicht die des Fehlers.
-    expect(marker.meldung).not.toContain("Refresh-Token");
+    expect(marker.meldung).not.toContain("user:paul");
+  });
+
+  it("überspringt einen Athleten ohne gültigen Key still — ohne Marker", async () => {
+    // Ein DI-Bündel von vor dem Umstieg oder ein abgelaufener Key: Kein Aufruf ging
+    // raus, „fehlt"/„abgelaufen" leitet die Oberfläche selbst ab (ADR-0004).
+    const kv = fakeKv(["user:paul:garmin"]);
+    const { archiv, geschrieben } = fakeArchiv();
+
+    const bilanzen = await laufeKoerperdatenCron({
+      kv,
+      archiv,
+      heute: "2026-03-15",
+      buildClient: async () => {
+        throw new GarminKeyFehlt("paul");
+      },
+      fetchLive: zeitraum,
+      ...stilleLogs,
+    });
+
+    expect(kv.geschrieben.has(MARKER)).toBe(false);
+    expect(geschrieben).toEqual([]);
+    expect(bilanzen[0]).toMatchObject({ userId: "paul", offen: 0 });
   });
 
   it("setzt ihn, wenn kein einziger offener Tag durchkam", async () => {
@@ -267,6 +292,24 @@ describe("laufeKoerperdatenCron und der Fehler-Marker", () => {
     expect(kv.geschrieben.has(MARKER)).toBe(true);
   });
 
+  it("schickt bei einem abgelehnten Key zum neuen Key", async () => {
+    const kv = fakeKv(["user:paul:garmin"]);
+    const { archiv } = fakeArchiv();
+
+    await laufeKoerperdatenCron({
+      kv,
+      archiv,
+      heute: "2026-03-15",
+      buildClient: async () => client,
+      fetchLive: async () => {
+        throw new GarminKeyUngueltig(401);
+      },
+      ...stilleLogs,
+    });
+
+    expect(JSON.parse(kv.geschrieben.get(MARKER)!).meldung).toBe(GARMIN_KEY_ABGELEHNT);
+  });
+
   it("löscht ihn, sobald wieder ein Tag durchkommt", async () => {
     const kv = fakeKv(["user:paul:garmin"]);
     await kv.put(MARKER, JSON.stringify({ meldung: "von gestern", seit: "2026-03-14" }));
@@ -277,32 +320,10 @@ describe("laufeKoerperdatenCron und der Fehler-Marker", () => {
       archiv,
       heute: "2026-03-15",
       buildClient: async () => client,
-      fetchLive: async (_c, date) => tag(date),
+      fetchLive: zeitraum,
       ...stilleLogs,
     });
 
     expect(kv.geschrieben.has(MARKER)).toBe(false);
   });
-
-  it("lässt einen einzelnen gescheiterten Tag die Verbindung nicht kaputtschreiben", async () => {
-    // Asymmetrisch mit Absicht: Ein Tag, den Garmin nicht liefert, ist Alltag —
-    // dreizehn geschriebene Tage beweisen, dass die Verbindung trägt.
-    const kv = fakeKv(["user:paul:garmin"]);
-    const { archiv } = fakeArchiv();
-
-    await laufeKoerperdatenCron({
-      kv,
-      archiv,
-      heute: "2026-03-15",
-      buildClient: async () => client,
-      fetchLive: async (_c, date) => {
-        if (date === "2026-03-05") throw new Error("Garmin 500");
-        return tag(date);
-      },
-      ...stilleLogs,
-    });
-
-    expect(kv.geschrieben.has(MARKER)).toBe(false);
-  });
-
 });

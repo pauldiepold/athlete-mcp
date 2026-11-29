@@ -1,13 +1,13 @@
 /**
  * Produktions-Bindings für lokale CLIs: dünne Adapter, die die echte KV und die
  * echte D1 über `npx wrangler` ansprechbar machen, damit die Worker-Module
- * (`GarminAuth`, `KoerperdatenArchive`) in einem Node-Skript **unverändert**
- * laufen. Ohne sie müsste ein CLI Token-Refresh und Archiv-SQL nachbauen — der
+ * (`GarminTokenQuelle`, `KoerperdatenArchive`) in einem Node-Skript **unverändert**
+ * laufen. Ohne sie müsste ein CLI Token-Tausch und Archiv-SQL nachbauen — der
  * Sonderpfad, den ADR-0002 ausdrücklich vermeiden will.
  *
  * Nachgebildet wird nur der Ausschnitt, den diese Module tatsächlich benutzen;
  * der Cast auf `KVNamespace`/`D1Database` an der Grenze macht das explizit.
- * Voraussetzung wie beim Onboarding-CLI: `npx wrangler login`.
+ * Voraussetzung: `npx wrangler login`.
  */
 
 import { execFileSync } from "node:child_process";
@@ -43,10 +43,10 @@ function istNichtGefunden(err: unknown): boolean {
 }
 
 /**
- * KV-Ausschnitt für `GarminAuth`: `get(key, "json")` und `put`. Gelesene Werte
- * werden im Prozess gecacht — ein Backfill über hundert Tage würde das
- * Token-Bündel sonst hundertmal über einen wrangler-Subprozess holen. `put`
- * hält den Cache aktuell, damit ein Token-Refresh mitten im Lauf greift.
+ * KV-Ausschnitt für `GarminTokenQuelle`: `get` und `put`. Gelesene Werte
+ * werden im Prozess gecacht — ein Backfill über viele Stücke würde den
+ * Garmin-Zugang sonst immer wieder über einen wrangler-Subprozess holen. `put`
+ * hält den Cache aktuell, damit ein neu getauschtes Token mitten im Lauf greift.
  */
 class RemoteKv {
   private readonly cache = new Map<string, string | null>();
@@ -61,7 +61,7 @@ class RemoteKv {
 
   async put(key: string, value: string): Promise<void> {
     // Wert über eine temporäre Datei statt über argv: hier stehen Garmin-Tokens
-    // drin, die in keiner Prozessliste auftauchen sollen (wie in onboard.ts).
+    // drin, die in keiner Prozessliste auftauchen sollen.
     const dir = mkdtempSync(join(tmpdir(), "athlete-kv-"));
     const file = join(dir, "kv.json");
     try {

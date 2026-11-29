@@ -25,8 +25,7 @@ function zeile(date: string): Koerperdaten {
     sleep: null,
     stress: null,
     body_battery: null,
-    training_readiness: null,
-    skin_temp: null,
+    vo2max: null,
   };
 }
 
@@ -38,8 +37,7 @@ function leereZeile(date: string): Koerperdaten {
     sleep: null,
     stress: null,
     body_battery: null,
-    training_readiness: null,
-    skin_temp: null,
+    vo2max: null,
   };
 }
 

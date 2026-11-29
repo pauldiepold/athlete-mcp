@@ -143,7 +143,7 @@ useHead({ title: 'Einstellungen' })
         <VerbindungKarte
           v-if="verbindungVon('garmin')"
           :verbindung="verbindungVon('garmin')!"
-          wofuer="Deine täglichen Körperdaten — Schlaf, HRV, Belastung."
+          wofuer="Deine täglichen Körperdaten — Schlaf, HRV, Ruhepuls, VO2max."
           :aktualisieren="() => verbindungFertig('garmin')"
         >
           <template #default="{ fertig }">

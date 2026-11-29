@@ -25,10 +25,16 @@
  * benutzt.
  */
 
-import { FEHLER_MELDUNG, meldeErfolg, meldeFehler } from "../verbindungen.js";
+import { meldeErfolg, meldeFehler } from "../verbindungen.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
-import { buildGarminClient, fetchKoerperdatenLive } from "./koerperdatenLive.js";
+import { GarminKeyUngueltig } from "./garminZugang.js";
+import {
+  buildGarminClient,
+  fetchKoerperdatenLive,
+  garminFehlerMeldung,
+  zeitraumStuecke,
+} from "./koerperdatenLive.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 
 /**
@@ -59,9 +65,11 @@ export interface HolLaufOptions {
    */
   etikett: string;
   /**
-   * Pause zwischen zwei Tagen. Die Erstbefüllung holt 30 Tage am Stück und braucht
-   * sie (ADR-0001), der Cron holt im Normalfall einen und braucht keine — deshalb
-   * gehört sie dem Aufrufer und nicht diesem Modul.
+   * Pause zwischen zwei **Stücken** (je bis zu 31 Tage, vier Abrufe). Seit ADR-0004
+   * holt ein Stück einen ganzen Zeitraum; Cron und Erstbefüllung kommen heute mit einem
+   * aus. Die Pause greift erst, wenn ein Lauf mehrere Stücke hat — dann aber soll ein
+   * Garmin ohne veröffentlichte Rate-Limits Luft bekommen. Sie gehört dem Aufrufer,
+   * weil nur er weiß, ob ihm jemand zusieht.
    */
   pauseMs?: number;
   /**
@@ -70,7 +78,7 @@ export interface HolLaufOptions {
    * Testlauf weder Garmin anruft noch wirklich schläft.
    */
   buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  fetchLive?: (client: GarminClient, date: string) => Promise<Koerperdaten>;
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
   warte?: (ms: number) => Promise<void>;
   log?: (nachricht: string) => void;
   logFehler?: (nachricht: string) => void;
@@ -79,10 +87,14 @@ export interface HolLaufOptions {
 /**
  * Holt die übergebenen Tage und schreibt sie ins Archiv.
  *
- * **Wirft**, wenn der Client gar nicht erst entsteht (abgerissener Refresh-Token) —
- * das ist kein Tag, der scheitert, sondern ein Lauf, der nicht stattfindet, und die
- * Aufrufer hinterlassen dafür verschiedene Spuren. Ein einzelner gescheiterter Tag
- * blockiert dagegen die übrigen nicht.
+ * **Wirft**, wenn der Client gar nicht erst entsteht (kein gültiger Key,
+ * `GarminKeyFehlt`) — das ist kein Tag, der scheitert, sondern ein Lauf, der nicht
+ * stattfindet, und die Aufrufer hinterlassen dafür verschiedene Spuren.
+ *
+ * Geholt wird je **Stück** (`zeitraumStuecke`): Scheitert ein Abruf, scheitern alle
+ * gebrauchten Tage darin; die übrigen Stücke laufen weiter. Lehnt Garmin den Key ab,
+ * bricht der Lauf dagegen ab — jedes weitere Stück liefe in dieselbe Ablehnung, und
+ * die restlichen Tage zählen als gescheitert.
  *
  * Der Fehler-Marker der Garmin-Verbindung wird **asymmetrisch** gesetzt: Ein
  * geschriebener Tag beweist, dass die Verbindung trägt; kaputt ist sie erst, wenn kein
@@ -106,23 +118,49 @@ export async function holeKoerperdatenTage({
 
   let geschrieben = 0;
   const gescheitert: string[] = [];
+  let letzterFehler: unknown = null;
+  const stuecke = zeitraumStuecke(tage);
 
-  // Sequentiell: die Connect-API ist inoffiziell und ratelimitet (ADR-0001).
-  for (const [i, date] of tage.entries()) {
+  // Sequentiell: Garmin veröffentlicht keine Rate-Limits (ADR-0004).
+  for (const [i, stueck] of stuecke.entries()) {
+    if (letzterFehler instanceof GarminKeyUngueltig) {
+      gescheitert.push(...stueck.tage);
+      continue;
+    }
     if (i > 0 && pauseMs > 0) await warte(pauseMs);
+
+    let geholt: Map<string, Koerperdaten>;
     try {
-      await archiv.upsert(userId, date, await fetchLive(client, date));
-      geschrieben++;
+      const daten = await fetchLive(client, stueck.start, stueck.end);
+      geholt = new Map(daten.map((d) => [d.date, d]));
     } catch (err) {
-      gescheitert.push(date);
-      logFehler(`${etikett} ${userId} ${date}: ${(err as Error).message}`);
+      letzterFehler = err;
+      gescheitert.push(...stueck.tage);
+      logFehler(
+        `${etikett} ${userId} ${stueck.start}–${stueck.end}: ${(err as Error).message}`,
+      );
+      continue;
+    }
+
+    // Geschrieben werden nur die gebrauchten Tage — ein mitgeholter, schon
+    // archivierter Tag bleibt, wie er ist.
+    for (const date of stueck.tage) {
+      const daten = geholt.get(date);
+      try {
+        if (!daten) throw new Error("fehlt in der Antwort");
+        await archiv.upsert(userId, date, daten);
+        geschrieben++;
+      } catch (err) {
+        gescheitert.push(date);
+        logFehler(`${etikett} ${userId} ${date}: ${(err as Error).message}`);
+      }
     }
   }
 
   if (geschrieben > 0) {
     await meldeErfolg(kv, userId, "garmin");
   } else if (gescheitert.length > 0) {
-    await meldeFehler(kv, userId, "garmin", FEHLER_MELDUNG.garmin);
+    await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(letzterFehler));
   }
 
   log(

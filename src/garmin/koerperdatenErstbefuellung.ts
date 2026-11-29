@@ -21,15 +21,17 @@
  * „verbunden, aber leer" unterscheiden, und ein doppelt ausgelöster Lauf gegen ein
  * ratelimitetes Garmin ist genau der Fehler, der sonst passiert.
  *
- * Für Garmin gelten weiter die Auflagen aus ADR-0001: sequentiell, mit Pause zwischen
- * den Tagen. 30 Tage × 5 Endpunkte sind rund 150 Subrequests (Limit 1000); die Pause
- * kostet Wall-Clock, aber kein CPU-Budget.
+ * Seit ADR-0004 holt sie über die Range-Endpunkte der Personal API: 30 Tage passen in
+ * **ein** Stück, also vier Abrufe plus ein Token-Tausch statt rund 150 Subrequests.
+ * Die Pause zwischen den Stücken bleibt für den Fall, dass ein Lauf mehrere hat.
  */
 
-import { FEHLER_MELDUNG, meldeFehler } from "../verbindungen.js";
+import { meldeFehler } from "../verbindungen.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
+import { GarminKeyFehlt } from "./garminZugang.js";
 import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
+import { garminFehlerMeldung } from "./koerperdatenLive.js";
 import { addDays, fensterStart } from "./koerperdatenNachlauf.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 
@@ -41,9 +43,10 @@ import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 export const ERSTBEFUELLUNG_FENSTER_TAGE = 30;
 
 /**
- * Pause zwischen zwei Tagen. Die Connect-API ist inoffiziell und ratelimitet — 30 Tage
- * ohne Luft dazwischen sind der schnellste Weg zu einem 429, und ein 429 mitten in der
- * Erstbefüllung sieht für den Athleten aus wie eine kaputte Verbindung.
+ * Pause zwischen zwei Stücken. Garmin veröffentlicht keine Rate-Limits (ADR-0004) —
+ * Abrufe ohne Luft dazwischen sind der schnellste Weg zu einem 429, und ein 429 mitten
+ * in der Erstbefüllung sieht für den Athleten aus wie eine kaputte Verbindung. Bei 30
+ * Tagen (ein Stück) greift sie nicht.
  */
 export const ERSTBEFUELLUNG_PAUSE_MS = 1000;
 
@@ -267,7 +270,7 @@ export interface ErstbefuellungOptions {
    * weder Garmin anruft noch dreißig Sekunden schläft.
    */
   buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  fetchLive?: (client: GarminClient, date: string) => Promise<Koerperdaten>;
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
   pauseMs?: number;
   warte?: (ms: number) => Promise<void>;
   log?: (nachricht: string) => void;
@@ -312,12 +315,10 @@ export async function fuehreErstbefuellungAus({
     const offen = await offeneErstbefuellungsTage(archiv, userId, heute);
 
     // Erst die Sperre steht, dann wird angerufen: Scheitert schon der Client-Aufbau
-    // (abgerissener Refresh-Token), wirft der Hol-Lauf in den `catch` unten — ein
-    // Fall, den der Athlet sonst nie erführe.
+    // (kein gültiger Key), wirft der Hol-Lauf in den `catch` unten.
     //
     // Die Schleife samt Fehlersammlung, Marker-Regel und Bilanzzeile teilt sie sich
-    // mit dem Cron (Issue #55). Eigen ist nur die Pause: 30 Tage am Stück gegen ein
-    // ratelimitetes Garmin brauchen Luft dazwischen.
+    // mit dem Cron (Issue #55). Eigen ist nur die Pause.
     const { geschrieben, gescheitert } = await holeKoerperdatenTage({
       kv,
       archiv,
@@ -343,11 +344,14 @@ export async function fuehreErstbefuellungAus({
       gescheitert: gescheitert.length,
     };
   } catch (err) {
-    // Vor dem ersten Tag gescheitert — Archiv nicht lesbar oder die Anmeldung trägt
-    // nicht mehr. Der Lauf bricht nichts anderes ab: Er hinterlässt den Fehler-Marker
+    // Vor dem ersten Tag gescheitert — Archiv nicht lesbar oder kein gültiger Key. Der Lauf bricht nichts anderes ab: Er hinterlässt den Fehler-Marker
     // und einen Zustand, an dem der Athlet sieht, dass er es noch einmal versuchen kann.
     logFehler(`Erstbefüllung ${userId}: ${(err as Error).message}`);
-    await meldeFehler(kv, userId, "garmin", FEHLER_MELDUNG.garmin);
+    // Ohne gültigen Key ging kein Aufruf raus — „fehlt" bzw. „abgelaufen" zeigt die
+    // Oberfläche aus dem KV, ein Marker sagte nur dasselbe ungenauer.
+    if (!(err instanceof GarminKeyFehlt)) {
+      await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(err));
+    }
     lauf = {
       status: "gescheitert",
       begonnen,

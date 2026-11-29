@@ -5,7 +5,7 @@ import type { Verbindung } from '@shared/verbindungen'
 // darunter das Formular der jeweiligen Datenquelle im Slot.
 //
 // Die beiden Datenquellen sind sich in allem unähnlich — Final Surge ist ein
-// Passwortfeld, Garmin ein zweistufiger SSO-Ablauf. Gemeinsam ist ihnen nur, wie ihr
+// Passwortfeld, Garmin ein Key mit Anleitung und Laufzeit. Gemeinsam ist ihnen nur, wie ihr
 // Zustand aussieht. Genau das steht hier, und nur das: Ein Versuch, auch die Formulare
 // zu vereinheitlichen, hätte beide verbogen.
 //

@@ -82,14 +82,40 @@ async function verbinde(kontext: McpKontext = kontextOhneZugriff()) {
  * Tools der beiden Datenquellen dürfen dort gar nicht erst ankommen.
  */
 function kontextOhneVerbindungen(): McpKontext {
-  const leeresKv = {
-    async get() {
-      return null
+  return kontextMit({}, [])
+}
+
+/**
+ * Ein Kontext mit gegebenem KV-Inhalt und einem Archiv, das nur `readRange` kann —
+ * genug für die Garmin-Tools, solange kein Live-Abruf nötig ist. Gelesen wird über
+ * die echte `KoerperdatenArchive`, deshalb ahmt die Attrappe deren SQL-Kette nach.
+ */
+function kontextMit(kv: Record<string, string>, archiv: { date: string }[]): McpKontext {
+  const fakeKv = {
+    async get(key: string) {
+      return kv[key] ?? null
     },
     async put() {},
     async delete() {},
   }
-  return { ...kontextOhneZugriff(), kv: leeresKv as unknown as KVNamespace }
+  const fakeDb = {
+    prepare() {
+      return {
+        bind() {
+          return {
+            async all() {
+              return { results: archiv.map((d) => ({ data: JSON.stringify(d) })) }
+            },
+          }
+        },
+      }
+    },
+  }
+  return {
+    ...kontextOhneZugriff(),
+    kv: fakeKv as unknown as KVNamespace,
+    db: fakeDb as unknown as D1Database,
+  }
 }
 
 /** Die Textblöcke einer Tool-Antwort, zusammengezogen. */
@@ -383,9 +409,10 @@ describe('Tools ohne eingerichtete Verbindung', () => {
   })
 
   it('lässt die Steuerung unberührt — sie braucht keine externe Verbindung', async () => {
+    const kontext = { ...kontextOhneVerbindungen(), db: kontextOhneZugriff().db }
     // Der Grund, warum es kein Alles-oder-Nichts-Tor gibt: Die Steuerung ist ab
     // Sekunde eins nutzbar, auch wenn noch gar nichts verbunden ist.
-    const client = await verbinde(kontextOhneVerbindungen())
+    const client = await verbinde(kontext)
 
     const ergebnis = await client.callTool({ name: 'list_weeks', arguments: {} })
 
@@ -432,5 +459,68 @@ describe('get_web_links', () => {
       tagVorlage: `${ORIGIN}/tag/YYYY-MM-DD`,
       einrichtung: `${ORIGIN}/einstellungen`,
     })
+  })
+})
+
+/**
+ * Garmin seit der Personal API (ADR-0004): ohne gültigen Key eine Erklärung samt
+ * Link — und trotzdem das Archiv, das die Bestandsathleten aus der Zeit davor haben.
+ */
+describe('Garmin-Tools und der Personal API Key', () => {
+  const ALTER_TAG = { date: '2020-01-01', hrv: null, sleep: null, stress: { avg: 30, max: 80 }, body_battery: null }
+  const zugang = (ablauf: string) =>
+    JSON.stringify({ key: 'k', ablauf, token: null, token_ablauf: null })
+  const inTagen = (tage: number) => new Date(Date.now() + tage * 86_400_000).toISOString()
+
+  it('erklärt einem Login von vor dem Umstieg, was zu tun ist, und liefert das Archiv mit', async () => {
+    const client = await verbinde(
+      kontextMit(
+        { 'user:paul:garmin': JSON.stringify({ di_token: 'a', di_refresh_token: 'b', di_client_id: 'c' }) },
+        [ALTER_TAG],
+      ),
+    )
+
+    const ergebnis = await client.callTool({
+      name: 'get_body_metrics',
+      arguments: { date: '2020-01-01' },
+    })
+    const text = textVon(ergebnis)
+
+    expect(ergebnis.isError).toBeFalsy()
+    expect(text).toContain('Personal API Key')
+    expect(text).toContain(`${ORIGIN}/einstellungen`)
+    expect(text).toContain('"date": "2020-01-01"')
+  })
+
+  it('nennt einen abgelaufenen Key beim Datum', async () => {
+    const client = await verbinde(kontextMit({ 'user:paul:garmin': zugang('2026-01-10T00:00:00.000Z') }, []))
+
+    const text = textVon(
+      await client.callTool({ name: 'get_body_metrics', arguments: { date: '2020-01-01' } }),
+    )
+
+    expect(text).toContain('am 10.01.2026 abgelaufen')
+  })
+
+  it('erinnert ab 14 Tagen vor Ablauf in einer eigenen Zeile', async () => {
+    const client = await verbinde(kontextMit({ 'user:paul:garmin': zugang(inTagen(5)) }, [ALTER_TAG]))
+
+    const text = textVon(
+      await client.callTool({ name: 'get_body_metrics', arguments: { date: '2020-01-01' } }),
+    )
+
+    expect(text).toContain('läuft am')
+    expect(text).toContain('Sprich ihn darauf an')
+    expect(text).toContain('"date": "2020-01-01"')
+  })
+
+  it('schweigt über den Ablauf, solange er weiter weg ist', async () => {
+    const client = await verbinde(kontextMit({ 'user:paul:garmin': zugang(inTagen(60)) }, [ALTER_TAG]))
+
+    const text = textVon(
+      await client.callTool({ name: 'get_body_metrics', arguments: { date: '2020-01-01' } }),
+    )
+
+    expect(text).not.toContain('läuft am')
   })
 })

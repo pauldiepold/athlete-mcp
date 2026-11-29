@@ -23,8 +23,11 @@ import { formatWorkout } from '@shared/finalsurge/formatWorkout'
 import { FinalSurgeClient, login } from '@shared/finalsurge/finalSurgeClient'
 import { SessionCache } from '@shared/finalsurge/sessionCache'
 import { buildDashboardLinks } from '@shared/dashboardLink'
+import { GarminClient } from '@shared/garmin/garminClient'
+import { GarminTokenQuelle, istGueltig, leseGarminZugang } from '@shared/garmin/garminZugang'
+import { ablaufAlsDatum, ablaufHinweisFaellig, tageBisAblauf } from '@shared/garmin/keyAblauf'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
-import { buildGarminClient, fetchKoerperdatenLive } from '@shared/garmin/koerperdatenLive'
+import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
 import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { getKoerperdatenRange } from '@shared/garmin/koerperdatenReadThrough'
 import { PRODUKTNAME } from '@shared/produkt'
@@ -38,7 +41,6 @@ import verfahrenWoche from '@shared/steuerung/verfahren/wochensteuerung.md'
 import {
   beobachte,
   DATENQUELLE_NAMEN,
-  FEHLER_MELDUNG,
   istVerbunden,
   meldeErfolg,
   meldeFehler,
@@ -82,8 +84,10 @@ const PLAN_HINT =
   'Absolvierte Läufe (HR, Pace, Power) kommen separat über den Strava-Connector.'
 
 const BODY_HINT =
-  'Liefert rohe KÖRPERDATEN aus Garmin (HRV-Status, Schlaf, Stress/Body Battery, ' +
-  'Training Readiness, Hauttemperatur) — den täglichen physiologischen Zustand. ' +
+  'Liefert rohe KÖRPERDATEN aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body ' +
+  'Battery, VO2max beim Laufen) — den täglichen physiologischen Zustand. Training ' +
+  'Readiness und Hauttemperatur liefert Garmin über diesen Zugang nicht; ältere Tage ' +
+  'können sie noch tragen. ' +
   'Das sind NICHT absolvierte Läufe (HR/Pace/Power → Strava) und NICHT der geplante ' +
   'Trainingsinhalt (Final Surge), sondern Rohwerte ohne interpretierte Tagesform.'
 
@@ -193,36 +197,95 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
   )
 }
 
+/**
+ * Die Antwort der Garmin-Tools, wenn **kein gültiger Personal API Key** hinterlegt ist
+ * (ADR-0004): nie eingerichtet, ein Login von vor dem Umstieg, oder abgelaufen.
+ *
+ * Adressat ist Claude: was der Athlet tun muss, und wo. Wie bei `nichtVerbunden` kein
+ * `isError` — das ist ein Zustand, den Claude weiterreichen soll, kein Fehlschlag.
+ *
+ * Bewusst **mit** dem Archiv, wenn es etwas hat: Die Bestandsathleten haben Monate an
+ * Körperdaten aus der Zeit vor dem Umstieg. Sie Claude vorzuenthalten, bis ein neuer
+ * Key da ist, wäre eine Strafe für einen Wechsel, den nicht sie entschieden haben.
+ */
+function ohneGueltigenKey(origin: string, ablauf: string | null, hatArchiv: boolean): string {
+  const link = buildDashboardLinks(origin).einrichtung
+  const grund = ablauf
+    ? `Der Personal API Key, mit dem der Athlet Garmin verbunden hat, ist am ${ablaufAlsDatum(ablauf)} abgelaufen`
+    : 'Für Garmin ist kein Personal API Key hinterlegt'
+  return (
+    `${grund} — deshalb kommen gerade keine neuen Körperdaten an. `
+    + 'Der Athlet legt in Garmin Connect einen Personal API Key an und trägt ihn in seinen '
+    + `Einstellungen ein, dort steht auch die Anleitung: ${link}`
+    + (hatArchiv
+      ? '\nGeliefert wird unten, was schon archiviert ist; die letzten Tage fehlen darin möglicherweise.'
+      : '')
+  )
+}
+
+/**
+ * Die Zeile, die Claude ab 14 Tagen vor Ablauf des Keys mitbekommt — damit es den
+ * Athleten darauf anspricht, bevor das Archiv still aufhört zu wachsen.
+ */
+function ablaufHinweis(origin: string, ablauf: string): string {
+  const tage = tageBisAblauf(ablauf)
+  return (
+    `Hinweis für das Gespräch: Der Garmin Personal API Key des Athleten läuft am `
+    + `${ablaufAlsDatum(ablauf)} ab (in ${tage} ${tage === 1 ? 'Tag' : 'Tagen'}). Sprich ihn darauf an: `
+    + 'Er legt in Garmin Connect einen neuen Key an und hinterlegt ihn hier: '
+    + `${buildDashboardLinks(origin).einrichtung}`
+  )
+}
+
 /** Garmin-Kontext: archive-first aus D1 lesen; heute/gestern und Lücken live nachladen + upserten. */
 function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontext): void {
-  // Hinweise zu gescheiterten Live-Abrufen gehen als eigener Text-Block VOR das
-  // JSON; das JSON selbst bleibt ein nacktes Array, wie die Verfahren es erwarten.
+  // Hinweise gehen als eigener Text-Block VOR das JSON; das JSON selbst bleibt ein
+  // nacktes Array, wie die Verfahren es erwarten.
+  const antwort = (hinweise: string[], koerperdaten: unknown[] | null) => ({
+    content: [
+      ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
+      ...(koerperdaten ? [{ type: 'text' as const, text: JSON.stringify(koerperdaten, null, 2) }] : []),
+    ],
+  })
+
   const fetchRange = async (start: string, end: string) => {
-    if (!(await istVerbunden(kv, userId, 'garmin'))) {
-      return nichtVerbunden('garmin', origin)
+    const archiv = new KoerperdatenArchive(db)
+    const zugang = await leseGarminZugang(kv, userId)
+
+    if (!zugang || !istGueltig(zugang)) {
+      const archiviert = await archiv.readRange(userId, start, end)
+      return antwort(
+        [ohneGueltigenKey(origin, zugang?.ablauf ?? null, archiviert.length > 0)],
+        archiviert.length ? archiviert : null,
+      )
     }
 
-    const client = await buildGarminClient(kv, userId)
+    const client = new GarminClient(new GarminTokenQuelle(kv, userId))
 
     // Der zweite Zustand aus Issue #44, hier von Hand statt über `beobachte`:
-    // `getKoerperdatenRange` wirft nicht, es sammelt gescheiterte Tage als Hinweise
+    // `getKoerperdatenRange` wirft nicht, es sammelt gescheiterte Abrufe als Hinweise
     // ein (archive-first, ADR-0001). Beobachtet wird deshalb der Live-Pfad selbst.
     //
     // Die Auswertung ist bewusst asymmetrisch: **ein** geglückter Abruf beweist, dass
-    // die Verbindung trägt; kaputt ist sie erst, wenn *kein* Versuch durchkam. Ein
-    // einzelner Tag, den Garmin nicht liefert, ist Alltag und darf keinen Marker
-    // setzen. Und wo gar nicht live geholt wurde (alles im Archiv), sagt der Aufruf
-    // über die Verbindung nichts aus — dann bleibt der Marker, wie er war.
+    // die Verbindung trägt; kaputt ist sie erst, wenn *kein* Versuch durchkam. Und wo
+    // gar nicht live geholt wurde (alles im Archiv), sagt der Aufruf über die
+    // Verbindung nichts aus — dann bleibt der Marker, wie er war.
     let liveVersuche = 0
     let liveErfolge = 0
+    let letzterFehler: unknown = null
 
     const { koerperdaten, hinweise } = await getKoerperdatenRange({
-      store: new KoerperdatenArchive(db),
-      fetchLive: async (date: string) => {
+      store: archiv,
+      fetchLive: async (von: string, bis: string) => {
         liveVersuche++
-        const daten = await fetchKoerperdatenLive(client, date)
-        liveErfolge++
-        return daten
+        try {
+          const daten = await fetchKoerperdatenLive(client, von, bis)
+          liveErfolge++
+          return daten
+        } catch (err) {
+          letzterFehler = err
+          throw err
+        }
       },
       userId,
       start,
@@ -233,18 +296,13 @@ function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontex
     if (liveVersuche > 0) {
       await (liveErfolge > 0
         ? meldeErfolg(kv, userId, 'garmin')
-        : meldeFehler(kv, userId, 'garmin', FEHLER_MELDUNG.garmin))
+        : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
     }
 
-    const hinweisBlock = hinweise.length
-      ? [{ type: 'text' as const, text: hinweise.join('\n') }]
-      : []
-    return {
-      content: [
-        ...hinweisBlock,
-        { type: 'text' as const, text: JSON.stringify(koerperdaten, null, 2) },
-      ],
-    }
+    return antwort(
+      [...(ablaufHinweisFaellig(zugang.ablauf) ? [ablaufHinweis(origin, zugang.ablauf)] : []), ...hinweise],
+      koerperdaten,
+    )
   }
 
   server.registerTool(

@@ -1,28 +1,31 @@
-import { legeMfaZustandAb } from '@shared/garmin/garminMfaSpeicher'
-import { starteGarminLogin } from '@shared/garmin/garminSsoLogin'
+import { GarminKeyUngueltig, tauscheToken } from '@shared/garmin/garminZugang'
+import { berechneAblauf, KEY_LAUFZEITEN } from '@shared/garmin/keyAblauf'
+import type { KeyLaufzeit } from '@shared/garmin/keyAblauf'
 import { speichereGarmin } from '@shared/verbindungen'
 import { z } from 'zod'
 
 /**
- * Der erste von zwei Schritten des Garmin-Logins (Issue #44, belegt durch Spike #38):
- * Zugangsdaten entgegennehmen, den SSO-Widget-Flow starten.
+ * Der Athlet hinterlegt seinen **Personal API Key** für Garmin (ADR-0004) — ersetzt
+ * den SSO-Login samt Zwei-Faktor-Abfrage.
  *
- * Zwei Ausgänge, weil der Ablauf an der Zwei-Faktor-Abfrage zerfällt:
- * - `fertig` — das DI-Bündel liegt im KV, die Verbindung steht.
- * - `mfa` — Garmin verlangt einen Code. Der Browser bekommt einen **opaken Handle**;
- *   der Zwischenzustand (Cookies, frisches CSRF) bleibt kurzlebig im KV und geht nie
- *   an den Client.
+ * **Erst prüfen, dann speichern**, wie bei Final Surge: Der Key wird einmal gegen ein
+ * Token getauscht. Nimmt Garmin ihn nicht an, landet er nicht im KV — ein halb
+ * kopierter Key fällt so im Formular auf und nicht Tage später an einem leeren
+ * Archiv. Das getauschte Token wird gleich mitgespeichert; die Erstbefüllung direkt
+ * danach braucht dann keinen zweiten Tausch.
  *
- * **Die Zugangsdaten werden nirgends gespeichert** — Auflage aus Spike #38. Sie sind
- * Argumente dieses Requests und danach weg; gespeichert wird ausschließlich das
- * DI-Bündel.
+ * Die **Laufzeit** wählt der Athlet hier noch einmal aus, weil Garmin das Ablaufdatum
+ * eines Keys nicht verrät. Daraus rechnen wir das Datum, ab dem wir 14 Tage vorher
+ * erinnern.
  *
- * Der Pfad ist inoffiziell und wird brechen. Deshalb endet ein Fehlschlag in einer
- * verständlichen Meldung mit Wiederholmöglichkeit (400) statt in einem 500er.
+ * Der Key liegt danach im Klartext im KV — wie die Final-Surge-Zugangsdaten
+ * (Issue #35). Anders als ein Passwort taugt er nur zum Lesen und läuft von selbst ab.
  */
 const KOERPER = z.object({
-  email: z.string().trim().min(1).max(200),
-  password: z.string().min(1).max(200),
+  key: z.string().trim().min(1).max(2000),
+  laufzeit: z.coerce
+    .number()
+    .refine((n): n is KeyLaufzeit => (KEY_LAUFZEITEN as readonly number[]).includes(n)),
 })
 
 export default defineEventHandler(async (event) => {
@@ -30,24 +33,36 @@ export default defineEventHandler(async (event) => {
 
   const eingabe = KOERPER.safeParse(await readBody(event))
   if (!eingabe.success) {
-    throw athletenFehler(400, 'Bitte gib E-Mail-Adresse und Passwort ein.')
+    throw athletenFehler(400, 'Bitte füge deinen Key ein und wähle seine Laufzeit.')
   }
 
-  const start = await mitGarminFehler('Garmin-Login', () =>
-    starteGarminLogin(eingabe.data.email, eingabe.data.password),
-  )
-
-  if (start.art === 'mfa') {
-    const handle = await legeMfaZustandAb(env.SESSION_KV, userId, start.zustand)
-    return { art: 'mfa' as const, handle }
+  let token
+  try {
+    token = await tauscheToken(eingabe.data.key)
+  } catch (err) {
+    // Die rohe Meldung bleibt im Log. Der Athlet bekommt den Satz, der zu seiner Lage
+    // passt: „prüf deinen Key" auf eine Störung bei Garmin zu antworten, schickt ihn
+    // auf die Suche nach einem Fehler, den er nicht hat.
+    console.error('Garmin-Key beim Hinterlegen nicht getauscht:', err)
+    throw athletenFehler(
+      400,
+      err instanceof GarminKeyUngueltig
+        ? 'Garmin hat diesen Key nicht angenommen. Prüf, ob du ihn vollständig kopiert '
+          + 'hast — und ob er in Garmin Connect noch aktiv ist.'
+        : 'Garmin war gerade nicht erreichbar. Bitte versuch es gleich noch einmal.',
+    )
   }
 
-  await speichereGarmin(env.SESSION_KV, userId, start.anmeldung)
+  await speichereGarmin(env.SESSION_KV, userId, {
+    key: eingabe.data.key,
+    ablauf: berechneAblauf(eingabe.data.laufzeit as KeyLaufzeit),
+    ...token,
+  })
 
   // Ab hier steht die Verbindung — und das Dashboard wäre bis zum nächsten Cron-Lauf um
   // 5 Uhr leer. Die Erstbefüllung holt die letzten 30 Tage im Hintergrund nach
   // (Issue #48); die Antwort dieses Formulars wartet nicht darauf.
   await starteErstbefuellungImHintergrund(event, userId, env)
 
-  return { art: 'fertig' as const }
+  return { ok: true }
 })

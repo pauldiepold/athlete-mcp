@@ -11,6 +11,7 @@
  */
 
 import type { Koerperdaten } from "./formatKoerperdaten.js";
+import { zeitraumStuecke } from "./koerperdatenLive.js";
 
 /** Persistenz-Schnittstelle des Archivs (D1-Impl liefert KoerperdatenArchive). */
 export interface KoerperdatenStore {
@@ -20,7 +21,11 @@ export interface KoerperdatenStore {
 
 export interface KoerperdatenRangeOptions {
   store: KoerperdatenStore;
-  fetchLive: (date: string) => Promise<Koerperdaten>;
+  /**
+   * Holt einen Zeitraum (höchstens 31 Tage) live und liefert jeden Tag darin. Die
+   * Aufteilung in solche Stücke übernimmt diese Orchestrierung.
+   */
+  fetchLive: (start: string, end: string) => Promise<Koerperdaten[]>;
   userId: string;
   /** Startdatum YYYY-MM-DD (inklusive). */
   start: string;
@@ -42,9 +47,10 @@ export interface KoerperdatenRangeErgebnis {
 }
 
 /**
- * Tage, die nie aus dem Archiv kommen: heute, weil Garmin über den Tag Readings
- * nachlegt — und gestern, weil der Cron erst am Morgen danach läuft und der
- * Vortag davor sonst einen eingefrorenen Zwischenstand trüge.
+ * Tage, die nie aus dem Archiv kommen: heute, weil Garmin über den Tag nachlegt
+ * (Stress, Body Battery samt Ereignissen) — und gestern, weil der Cron erst am
+ * Morgen danach läuft und der Vortag davor sonst einen eingefrorenen
+ * Zwischenstand trüge.
  */
 function laufendeTage(heute: string): Set<string> {
   const gestern = new Date(`${heute}T00:00:00Z`);
@@ -52,11 +58,24 @@ function laufendeTage(heute: string): Set<string> {
   return new Set([heute, gestern.toISOString().slice(0, 10)]);
 }
 
-/** Prosa zum gescheiterten Live-Abruf eines Tages, je nachdem ob ein Archivstand einspringt. */
-function hinweisZumFehlschlag(date: string, ausArchiv: boolean): string {
+/** „2026-03-01" oder „2026-03-01, 2026-03-02 und 2026-03-05". */
+function aufzaehlung(tage: string[]): string {
+  return tage.length === 1
+    ? tage[0]!
+    : `${tage.slice(0, -1).join(", ")} und ${tage.at(-1)}`;
+}
+
+/**
+ * Prosa zu Tagen, deren Live-Abruf gescheitert ist — je nachdem, ob ein
+ * Archivstand einspringt. Seit ADR-0004 scheitert ein ganzer Zeitraum auf einmal;
+ * ein Satz je Tag wäre bei einem Monat eine Wand aus Wiederholungen, deshalb
+ * nennt ein Satz alle Tage derselben Lage.
+ */
+function hinweisZumFehlschlag(tage: string[], ausArchiv: boolean): string {
+  const fuer = tage.length === 1 ? "für" : "für die Tage";
   return ausArchiv
-    ? `Der Live-Abruf der Körperdaten für ${date} ist fehlgeschlagen. Ausgeliefert wird der zuletzt archivierte Stand dieses Tages — Readings, die Garmin seitdem nachgelegt hat (etwa nach einem Training), fehlen darin möglicherweise.`
-    : `Der Live-Abruf der Körperdaten für ${date} ist fehlgeschlagen und es liegt kein archivierter Stand vor. Der Tag fehlt deshalb in den Daten.`;
+    ? `Der Live-Abruf der Körperdaten ${fuer} ${aufzaehlung(tage)} ist fehlgeschlagen. Ausgeliefert wird der zuletzt archivierte Stand — was Garmin seitdem nachgelegt hat (etwa Body-Battery-Ereignisse nach einem Training), fehlt darin möglicherweise.`
+    : `Der Live-Abruf der Körperdaten ${fuer} ${aufzaehlung(tage)} ist fehlgeschlagen und es liegt kein archivierter Stand vor. ${tage.length === 1 ? "Der Tag fehlt" : "Diese Tage fehlen"} deshalb in den Daten.`;
 }
 
 /** Alle Tage in [start, end] (inklusive) als YYYY-MM-DD, aufsteigend. */
@@ -73,10 +92,11 @@ function enumerateDates(start: string, end: string): string[] {
 
 /**
  * Körperdaten für [start, end] (inklusive). Ältere Tage kommen aus dem Archiv;
- * jede Lücke und jeder laufende Tag (heute/gestern) wird über fetchLive geholt,
- * geupsertet und ins Ergebnis gemischt. Scheitert ein Live-Abruf, springt der
- * archivierte Stand ein — oder der Tag fehlt; in beiden Fällen erklärt ein
- * Hinweis, was passiert ist. Ergebnis ist nach Datum aufsteigend sortiert.
+ * jede Lücke und jeder laufende Tag (heute/gestern) wird über fetchLive geholt —
+ * zusammengefasst zu Zeiträumen von höchstens 31 Tagen —, geupsertet und ins
+ * Ergebnis gemischt. Scheitert ein Live-Abruf, springt für seine Tage der
+ * archivierte Stand ein — oder sie fehlen; in beiden Fällen erklärt ein Hinweis,
+ * was passiert ist. Ergebnis ist nach Datum aufsteigend sortiert.
  */
 export async function getKoerperdatenRange({
   store,
@@ -93,15 +113,31 @@ export async function getKoerperdatenRange({
   const laufend = laufendeTage(heute);
   const hinweise: string[] = [];
 
-  for (const date of enumerateDates(start, end)) {
-    if (vorhanden.has(date) && !laufend.has(date)) continue;
+  const gebraucht = enumerateDates(start, end).filter(
+    (date) => !vorhanden.has(date) || laufend.has(date),
+  );
+
+  for (const stueck of zeitraumStuecke(gebraucht)) {
+    let geholt: Koerperdaten[];
     try {
-      const live = await fetchLive(date);
+      geholt = await fetchLive(stueck.start, stueck.end);
+    } catch (err) {
+      console.error(`Live-Abruf Körperdaten ${userId} ${stueck.start}–${stueck.end}:`, err);
+      const mitArchiv = stueck.tage.filter((d) => vorhanden.has(d));
+      const ohne = stueck.tage.filter((d) => !vorhanden.has(d));
+      if (mitArchiv.length) hinweise.push(hinweisZumFehlschlag(mitArchiv, true));
+      if (ohne.length) hinweise.push(hinweisZumFehlschlag(ohne, false));
+      continue;
+    }
+
+    // Nur die gebrauchten Tage schreiben: Ein mitgeholter, schon archivierter Tag
+    // bleibt, wie er ist — auch mit Feldern von vor dem Umstieg.
+    const nachDatum = new Map(geholt.map((d) => [d.date, d]));
+    for (const date of stueck.tage) {
+      const live = nachDatum.get(date);
+      if (!live) continue;
       await store.upsert(userId, date, live);
       vorhanden.set(date, live);
-    } catch (err) {
-      console.error(`Live-Abruf Körperdaten ${userId} ${date}:`, err);
-      hinweise.push(hinweisZumFehlschlag(date, vorhanden.has(date)));
     }
   }
 

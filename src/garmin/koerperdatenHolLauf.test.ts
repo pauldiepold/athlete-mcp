@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
+import { GarminKeyUngueltig } from "./garminZugang.js";
 import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
+import { addDays } from "./koerperdatenNachlauf.js";
+import { GARMIN_KEY_ABGELEHNT, FEHLER_MELDUNG } from "../verbindungen.js";
 
 /**
  * Der Hol-Lauf ist die Schleife, die Cron und Erstbefüllung gemeinsam haben (Issue
@@ -40,8 +43,22 @@ function tag(date: string): Koerperdaten {
     sleep: null,
     stress: null,
     body_battery: null,
-    training_readiness: null,
-    skin_temp: null,
+    vo2max: null,
+  };
+}
+
+/** Der Live-Pfad im Test: liefert dicht jeden Tag des angefragten Zeitraums. */
+async function zeitraum(_c: GarminClient, start: string, end: string) {
+  const tage: Koerperdaten[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) tage.push(tag(d));
+  return tage;
+}
+
+/** Ein Live-Pfad, der für Zeiträume, die `tag` enthalten, scheitert. */
+function scheitertBei(kaputt: string, fehler: Error = new Error("Garmin 500")) {
+  return async (c: GarminClient, start: string, end: string) => {
+    if (start <= kaputt && kaputt <= end) throw fehler;
+    return zeitraum(c, start, end);
   };
 }
 
@@ -67,7 +84,7 @@ function lauf(overrides: Partial<Parameters<typeof holeKoerperdatenTage>[0]> = {
     tage: [],
     etikett: "Testlauf",
     buildClient: async () => client,
-    fetchLive: async (_c, date) => tag(date),
+    fetchLive: zeitraum,
     warte: async () => {},
     ...stilleLogs,
     ...overrides,
@@ -75,7 +92,7 @@ function lauf(overrides: Partial<Parameters<typeof holeKoerperdatenTage>[0]> = {
 }
 
 describe("holeKoerperdatenTage", () => {
-  it("holt die übergebenen Tage der Reihe nach und bilanziert sie", async () => {
+  it("holt die übergebenen Tage und bilanziert sie", async () => {
     const { archiv, geschrieben } = fakeArchiv();
 
     const bilanz = await lauf({
@@ -87,24 +104,52 @@ describe("holeKoerperdatenTage", () => {
     expect(bilanz).toEqual({ offen: 3, geschrieben: 3, gescheitert: [] });
   });
 
-  it("sammelt gescheiterte Tage, statt den Lauf abzubrechen", async () => {
+  it("holt nah beieinanderliegende Tage in einem Zeitraum, schreibt aber nur die gebrauchten", async () => {
+    const { archiv, geschrieben } = fakeArchiv();
+    const fetchLive = vi.fn(zeitraum);
+
+    await lauf({ archiv, tage: ["2026-03-01", "2026-03-10"], fetchLive });
+
+    expect(fetchLive).toHaveBeenCalledTimes(1);
+    expect(fetchLive).toHaveBeenCalledWith(client, "2026-03-01", "2026-03-10");
+    expect(geschrieben).toEqual(["2026-03-01", "2026-03-10"]);
+  });
+
+  it("teilt weit auseinanderliegende Tage in Stücke von höchstens 31 Tagen", async () => {
+    const fetchLive = vi.fn(zeitraum);
+
+    await lauf({ tage: ["2026-01-01", "2026-01-31", "2026-02-01"], fetchLive });
+
+    expect(fetchLive.mock.calls.map(([, s, e]) => [s, e])).toEqual([
+      ["2026-01-01", "2026-01-31"],
+      ["2026-02-01", "2026-02-01"],
+    ]);
+  });
+
+  it("sammelt die Tage eines gescheiterten Stücks, statt den Lauf abzubrechen", async () => {
     const { archiv, geschrieben } = fakeArchiv();
 
     const bilanz = await lauf({
       archiv,
-      tage: ["2026-03-01", "2026-03-02", "2026-03-03"],
-      fetchLive: async (_c, date) => {
-        if (date === "2026-03-02") throw new Error("Garmin 500");
-        return tag(date);
-      },
+      tage: ["2026-01-01", "2026-03-01", "2026-03-02"],
+      fetchLive: scheitertBei("2026-01-01"),
     });
 
     expect(bilanz).toEqual({
       offen: 3,
       geschrieben: 2,
-      gescheitert: ["2026-03-02"],
+      gescheitert: ["2026-01-01"],
     });
-    expect(geschrieben).toEqual(["2026-03-01", "2026-03-03"]);
+    expect(geschrieben).toEqual(["2026-03-01", "2026-03-02"]);
+  });
+
+  it("bricht ab, wenn Garmin den Key ablehnt — jedes weitere Stück liefe in dasselbe", async () => {
+    const fetchLive = vi.fn(scheitertBei("2026-01-01", new GarminKeyUngueltig(401)));
+
+    const bilanz = await lauf({ tage: ["2026-01-01", "2026-03-01"], fetchLive });
+
+    expect(fetchLive).toHaveBeenCalledTimes(1);
+    expect(bilanz.gescheitert).toEqual(["2026-01-01", "2026-03-01"]);
   });
 
   it("wirft, wenn der Client gar nicht erst entsteht", async () => {
@@ -114,17 +159,17 @@ describe("holeKoerperdatenTage", () => {
       lauf({
         tage: ["2026-03-01"],
         buildClient: async () => {
-          throw new Error("Refresh-Token ungültig");
+          throw new Error("kein Key");
         },
       }),
-    ).rejects.toThrow("Refresh-Token ungültig");
+    ).rejects.toThrow("kein Key");
   });
 
-  it("pausiert zwischen den Tagen, aber nicht vor dem ersten", async () => {
+  it("pausiert zwischen den Stücken, aber nicht vor dem ersten", async () => {
     const pausen: number[] = [];
 
     await lauf({
-      tage: ["2026-03-01", "2026-03-02", "2026-03-03"],
+      tage: ["2026-01-01", "2026-03-01", "2026-05-01"],
       pauseMs: 1000,
       warte: async (ms) => {
         pausen.push(ms);
@@ -137,7 +182,7 @@ describe("holeKoerperdatenTage", () => {
   it("pausiert ohne `pauseMs` gar nicht", async () => {
     const warte = vi.fn(async () => {});
 
-    await lauf({ tage: ["2026-03-01", "2026-03-02"], warte });
+    await lauf({ tage: ["2026-01-01", "2026-03-01"], warte });
 
     expect(warte).not.toHaveBeenCalled();
   });
@@ -146,12 +191,9 @@ describe("holeKoerperdatenTage", () => {
     const log = vi.fn();
 
     await lauf({
-      tage: ["2026-03-01", "2026-03-02"],
+      tage: ["2026-01-01", "2026-03-02"],
       etikett: "Cron Körperdaten",
-      fetchLive: async (_c, date) => {
-        if (date === "2026-03-02") throw new Error("Garmin 500");
-        return tag(date);
-      },
+      fetchLive: scheitertBei("2026-03-02"),
       log,
     });
 
@@ -172,24 +214,31 @@ describe("holeKoerperdatenTage und der Fehler-Marker", () => {
     await lauf({
       kv,
       tage: ["2026-03-01", "2026-03-02"],
-      fetchLive: async () => {
-        throw new Error("Garmin 500");
-      },
+      fetchLive: scheitertBei("2026-03-01"),
     });
 
-    expect(kv.inhalt.has(MARKER)).toBe(true);
+    expect(JSON.parse(kv.inhalt.get(MARKER)!).meldung).toBe(FEHLER_MELDUNG.garmin);
   });
 
-  it("lässt einen einzelnen gescheiterten Tag die Verbindung nicht kaputtschreiben", async () => {
+  it("schreibt bei einem abgelehnten Key den Satz, der zum neuen Key schickt", async () => {
     const kv = fakeKv();
 
     await lauf({
       kv,
-      tage: ["2026-03-01", "2026-03-02"],
-      fetchLive: async (_c, date) => {
-        if (date === "2026-03-02") throw new Error("Garmin 500");
-        return tag(date);
-      },
+      tage: ["2026-03-01"],
+      fetchLive: scheitertBei("2026-03-01", new GarminKeyUngueltig(401)),
+    });
+
+    expect(JSON.parse(kv.inhalt.get(MARKER)!).meldung).toBe(GARMIN_KEY_ABGELEHNT);
+  });
+
+  it("lässt ein einzelnes gescheitertes Stück die Verbindung nicht kaputtschreiben", async () => {
+    const kv = fakeKv();
+
+    await lauf({
+      kv,
+      tage: ["2026-01-01", "2026-03-02"],
+      fetchLive: scheitertBei("2026-03-02"),
     });
 
     expect(kv.inhalt.has(MARKER)).toBe(false);

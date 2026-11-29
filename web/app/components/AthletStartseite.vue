@@ -73,6 +73,11 @@ useHead({ title: '' })
         <div class="mt-6">
           <VerbindungenHinweis />
 
+          <!-- Die Erinnerung an den ablaufenden Garmin-Key (ADR-0004) gehört aus
+               demselben Grund hierher: Sie sagt, warum unter ihr bald nichts
+               Aktuelles mehr stünde. -->
+          <GarminAblaufHinweis />
+
           <KoerperdatenLadehinweis
             v-if="zustand === 'laeuft'"
             :mit-daten="hatKoerperdaten"

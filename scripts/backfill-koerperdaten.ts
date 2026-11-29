@@ -1,54 +1,49 @@
 /**
- * Backfill-CLI (Issue #20): schreibt Körperdaten-Tage eines oder mehrerer Nutzer
- * über dieselbe Live-Kette, die auch Cron und Read-through nutzen.
+ * Backfill-CLI (Issue #20, umgebaut mit ADR-0004): füllt Kalenderlücken im
+ * Körperdaten-Archiv eines oder mehrerer Athleten über dieselbe Live-Kette, die auch
+ * Cron, Erstbefüllung und Read-through nutzen.
  *
- *   npm run backfill:koerperdaten -- --user <name>[,<name>…] [--start YYYY-MM-DD]
- *                                    [--end YYYY-MM-DD] [--luecken] [--delay <ms>] [--yes]
+ *   pnpm backfill:koerperdaten -- --user <name>[,<name>…] --start YYYY-MM-DD
+ *                                 --end YYYY-MM-DD [--delay <ms>] [--yes]
  *
- * Zwei Anlässe, ein Werkzeug — beide enden im selben `archive.upsert`:
+ * Wozu: Der Cron schaut nur 14 Tage zurück (ADR-0003), die Erstbefüllung 30 Tage, und
+ * der Read-through füllt nur, wonach jemand fragt. Was davor liegt oder länger
+ * gescheitert ist, schließt ein bewusster Lauf von Hand.
  *
- * 1. **Altform neu erzeugen** (der ursprüngliche Anlass, #20): Mit ADR-0002 wurde
- *    `training_readiness` vom Objekt zur Liste von Readings und `body_battery`
- *    bekam eine Event-Liste. Ältere Zeilen tragen noch die alte Form; in einer
- *    Range-Abfrage stünden dann beide Formen nebeneinander. Statt die Altform beim
- *    Lesen zu dulden, werden die Zeilen einmal neu erzeugt — über
- *    `fetchKoerperdatenLive`, nicht über einen Sonderpfad, der beim nächsten
- *    Formatwechsel vergessen würde.
+ * Geschrieben werden **nur Tage ohne Archivzeile**. Bis ADR-0004 konnte dieses CLI
+ * auch vorhandene Zeilen neu erzeugen (der Umbau der Readiness auf Listen, ADR-0002).
+ * Das ist bewusst entfallen: Die Personal API liefert weder Readiness noch
+ * Hauttemperatur, eine neu erzeugte Altzeile verlöre beides. Der Altbestand bleibt,
+ * wie er ist.
  *
- * 2. **Kalenderlücken füllen** (`--luecken`): Der Cron holt nur den Vortag, und ein
- *    an diesem Morgen gescheiterter Garmin-Abruf hinterlässt ein Loch, das von selbst
- *    nie wieder zugeht. Auch die Zeit *vor* dem Onboarding eines Nutzers ist so ein
- *    Loch. Die Read-through-Orchestrierung schließt beides nur für Bereiche, die
- *    jemand tatsächlich abfragt — für die Verlaufsfläche, die 90 Tage am Stück
- *    zeigt, braucht es einen bewussten Lauf. Deshalb opt-in und mit Pflichtgrenzen:
- *    ein Zeitraum, den man versehentlich aufzieht, wären Tausende Abrufe.
+ * Geholt wird in Stücken von höchstens 31 Tagen (die Grenze der Schlaf-Summaries),
+ * vier Abrufe je Stück, sequentiell mit Pause — Garmin veröffentlicht keine
+ * Rate-Limits. **Heute wird nie geschrieben**: über den laufenden Tag legt Garmin
+ * noch nach, ein eingefrorener Zwischenstand wäre schlechter als die Lücke.
  *
- * Übersprungen wird in beiden Fällen, was bereits in Listenform vorliegt — ein Lauf
- * nach Fehlern holt damit von selbst nur das Fehlende nach. **Heute wird nie
- * geschrieben**: über den laufenden Tag legt Garmin noch Readings nach, ein
- * eingefrorener Zwischenstand wäre schlechter als die Lücke (ADR-0002).
- *
- * Die Connect-API ist inoffiziell und ratelimitet (ADR-0001): sequentiell mit
- * Pause, nie parallel — auch nicht über Nutzer hinweg.
+ * Braucht einen gültigen Personal API Key des Athleten im KV — derselbe, den er unter
+ * `/einstellungen` hinterlegt hat.
  */
 
-import type { Koerperdaten } from "../src/garmin/formatKoerperdaten.js";
+import * as readline from "node:readline";
+
+import type { KVNamespace } from "@cloudflare/workers-types";
+
 import { KoerperdatenArchive } from "../src/garmin/koerperdatenArchive.js";
 import {
   buildGarminClient,
   fetchKoerperdatenLive,
+  zeitraumStuecke,
 } from "../src/garmin/koerperdatenLive.js";
-import { bestaetige, formatProbe, probeKoerperdaten } from "./probe-koerperdaten.js";
 import { remoteD1, remoteKv } from "./remoteBindings.js";
 
-/** Pause zwischen zwei Tagen; jeder Tag sind bereits fünf parallele Abrufe. */
-const DEFAULT_DELAY_MS = 1200;
+/** Pause zwischen zwei Stücken (je vier Abrufe). */
+const DEFAULT_DELAY_MS = 2000;
 
 interface Args {
   users: string[];
   start: string;
   end: string;
-  luecken: boolean;
   delay: number;
   yes: boolean;
 }
@@ -64,18 +59,14 @@ function log(msg: string): void {
 
 function parseArgs(argv: string[]): Args {
   let user: string | undefined;
-  // Ohne Grenzen: der gesamte archivierte Bereich des Nutzers.
-  let start = "0000-01-01";
-  let end = "9999-12-31";
-  let grenzen = 0;
-  let luecken = false;
+  let start: string | undefined;
+  let end: string | undefined;
   let delay = DEFAULT_DELAY_MS;
   let yes = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--user") user = argv[++i];
-    else if (argv[i] === "--start") (start = argv[++i]!), grenzen++;
-    else if (argv[i] === "--end") (end = argv[++i]!), grenzen++;
-    else if (argv[i] === "--luecken") luecken = true;
+    else if (argv[i] === "--start") start = argv[++i];
+    else if (argv[i] === "--end") end = argv[++i];
     else if (argv[i] === "--delay") delay = Number(argv[++i]);
     else if (argv[i] === "--yes") yes = true;
     else die(`Unbekanntes Argument: ${argv[i]}`);
@@ -83,6 +74,8 @@ function parseArgs(argv: string[]): Args {
   if (!user) die("--user <name>[,<name>…] ist erforderlich");
   const users = user.split(",").map((u) => u.trim());
   if (users.some((u) => u === "")) die(`--user enthält einen leeren Namen: ${user}`);
+  // Pflichtgrenzen: ein offener Bereich wären Jahre an Abrufen.
+  if (!start || !end) die("--start und --end sind erforderlich");
   for (const [name, wert] of [
     ["--start", start],
     ["--end", end],
@@ -90,11 +83,8 @@ function parseArgs(argv: string[]): Args {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(wert)) die(`${name} ist kein YYYY-MM-DD: ${wert}`);
   }
   if (start > end) die(`--start liegt nach --end: ${start} > ${end}`);
-  // Ohne vorhandene Zeilen als Anker zieht der Zeitraum die Zahl der Abrufe hoch:
-  // ein offener Bereich wären Tausende Garmin-Anfragen (ADR-0001).
-  if (luecken && grenzen < 2) die("--luecken verlangt --start und --end");
   if (!Number.isFinite(delay) || delay < 0) die(`--delay ist keine Dauer in ms: ${delay}`);
-  return { users, start, end, luecken, delay, yes };
+  return { users, start, end, delay, yes };
 }
 
 const schlafe = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -118,59 +108,22 @@ function kalendertage(start: string, end: string): string[] {
   return tage;
 }
 
-/** Kurze Beschreibung dessen, was ein neu geholter Tag jetzt trägt. */
-function ausbeute(daten: Koerperdaten): string {
-  const readings = daten.training_readiness?.length ?? 0;
-  const events = daten.body_battery?.events?.length ?? 0;
-  return `${readings} Reading${readings === 1 ? "" : "s"}, ${events} Event${events === 1 ? "" : "s"}`;
+/** Ja/Nein-Rückfrage; alles außer j/ja gilt als Abbruch. */
+function bestaetige(frage: string): Promise<boolean> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+  return new Promise((resolve) =>
+    rl.question(frage, (antwort) => {
+      rl.close();
+      resolve(/^(j|ja)$/i.test(antwort.trim()));
+    }),
+  );
 }
 
-/** Zählt Formen und Lücken im Archivbereich — die Verifikation nach dem Lauf. */
-async function verifiziere(
-  archive: KoerperdatenArchive,
-  user: string,
-  { start, end, luecken }: Args,
-): Promise<string> {
-  const zeilen = await archive.readRange(user, start, end);
-  let liste = 0;
-  let objekt = 0;
-  let leer = 0;
-  for (const zeile of zeilen) {
-    const tr = zeile.training_readiness as unknown;
-    if (Array.isArray(tr)) liste++;
-    else if (tr == null) leer++;
-    else objekt++;
-  }
-  const formen =
-    `${zeilen.length} Zeilen im Bereich: ${liste} als Liste, ${objekt} noch als ` +
-    `Objekt (alte Form), ${leer} ohne Training Readiness`;
-  if (!luecken) return formen;
-  const tage = kalendertage(start, end);
-  return `${formen}; ${tage.length - zeilen.length} von ${tage.length} Kalendertagen fehlen noch`;
-}
-
-/**
- * Die offenen Tage eines Nutzers: alles, was nicht schon als Liste im Archiv
- * steht. Ohne `--luecken` sind das nur vorhandene Zeilen in Altform, mit
- * `--luecken` zusätzlich die Kalendertage ohne Zeile.
- */
-function offeneTage(
-  vorhanden: Map<string, unknown>,
-  { start, end, luecken }: Args,
-  heute: string,
-): string[] {
-  const kandidaten = luecken ? kalendertage(start, end) : [...vorhanden.keys()];
-  return kandidaten
-    .filter((date) => date < heute)
-    .filter((date) => !vorhanden.has(date) || !Array.isArray(vorhanden.get(date)))
-    .sort();
-}
-
-/** Ein Nutzer, ein Durchgang. Liefert die Zahl der Fehlschläge zurück. */
+/** Ein Athlet, ein Durchgang. Liefert die Zahl der gescheiterten Tage zurück. */
 async function backfillNutzer(
   user: string,
   args: Args,
-  kv: ReturnType<typeof remoteKv>,
+  kv: KVNamespace,
   archive: KoerperdatenArchive,
 ): Promise<number> {
   const { start, end, delay } = args;
@@ -178,70 +131,67 @@ async function backfillNutzer(
 
   log("");
   log(`== Backfill Körperdaten: ${user} ==`);
-  log(">> Lese den Archivbereich …");
   const zeilen = await archive.readRange(user, start, end);
-  const vorhanden = new Map<string, unknown>(
-    zeilen.map((z) => [z.date, z.training_readiness as unknown]),
-  );
-  const offen = offeneTage(vorhanden, args, heute);
+  const vorhanden = new Set(zeilen.map((z) => z.date));
+  const offen = kalendertage(start, end).filter((d) => d < heute && !vorhanden.has(d));
+  const stuecke = zeitraumStuecke(offen);
   log(
-    `   ${zeilen.length} Zeilen im Bereich [${start}, ${end}], ` +
-      `${offen.length} Tage offen.`,
+    `   ${zeilen.length} Zeilen im Bereich [${start}, ${end}], ${offen.length} Tage offen ` +
+      `in ${stuecke.length} Stück${stuecke.length === 1 ? "" : "en"} (~${stuecke.length * 4} Abrufe).`,
   );
   if (offen.length === 0) {
     log(">> Nichts zu tun.");
     return 0;
   }
 
+  // Wirft ohne gültigen Key — dann gibt es für diesen Athleten nichts zu tun.
   const client = await buildGarminClient(kv, user);
-
-  // --- Probe: was liefert Garmin für den ältesten offenen Tag noch? ---
-  log(`>> Probe auf ${offen[0]} (${offen.length} Tage stehen an, ~${offen.length * 5} Abrufe) …`);
-  const probe = await probeKoerperdaten({ archive, client, userId: user, date: offen[0]! });
-  log("");
-  log(formatProbe(probe));
-  log("");
 
   if (
     !args.yes &&
-    !(await bestaetige(`Backfill für ${user}: ${offen.length} Tage starten? [j/N] `))
+    !(await bestaetige(`Backfill für ${user}: ${offen.length} Tage holen? [j/N] `))
   ) {
     log(">> Abgebrochen, nichts geschrieben.");
     return 0;
   }
 
-  // --- Lauf: sequentiell, Fehler sammeln statt abbrechen ---
-  const fehler: { date: string; grund: string }[] = [];
+  const fehler: { tage: string; grund: string }[] = [];
   let geschrieben = 0;
+  let gescheitert = 0;
 
-  for (const [i, date] of offen.entries()) {
-    const fortschritt = `[${String(i + 1).padStart(String(offen.length).length)}/${offen.length}] ${user} ${date}`;
+  for (const [i, stueck] of stuecke.entries()) {
+    const fortschritt = `[${i + 1}/${stuecke.length}] ${user} ${stueck.start}–${stueck.end}`;
     try {
-      // Der Probe-Tag ist bereits geholt — nicht ein zweites Mal abrufen.
-      const daten =
-        date === probe.date ? probe.live : await fetchKoerperdatenLive(client, date);
-      await archive.upsert(user, date, daten);
-      geschrieben++;
-      log(`${fortschritt}  ${ausbeute(daten)}`);
+      const daten = new Map(
+        (await fetchKoerperdatenLive(client, stueck.start, stueck.end)).map((d) => [d.date, d]),
+      );
+      // Nur die offenen Tage schreiben — ein mitgeholter, archivierter Tag bleibt.
+      for (const date of stueck.tage) {
+        await archive.upsert(user, date, daten.get(date)!);
+        geschrieben++;
+      }
+      log(`${fortschritt}  ${stueck.tage.length} Tage geschrieben`);
     } catch (err) {
       const grund = (err as Error).message;
-      fehler.push({ date, grund });
+      gescheitert += stueck.tage.length;
+      fehler.push({ tage: `${stueck.start}–${stueck.end}`, grund });
       log(`${fortschritt}  FEHLER: ${grund}`);
     }
-    if (i < offen.length - 1) await schlafe(delay);
+    if (i < stuecke.length - 1) await schlafe(delay);
   }
 
-  // --- Abschluss: Zusammenfassung + Verifikation gegen das Archiv ---
   log("");
   log(`== Zusammenfassung ${user} ==`);
   log(`   geschrieben: ${geschrieben}`);
-  log(`   fehlgeschlagen: ${fehler.length}`);
-  for (const { date, grund } of fehler) log(`     ${date}  ${grund}`);
+  log(`   fehlgeschlagen: ${gescheitert}`);
+  for (const { tage, grund } of fehler) log(`     ${tage}  ${grund}`);
   if (fehler.length) {
     log("   Ein erneuter Lauf holt genau diese Tage nach (Geschriebene werden übersprungen).");
   }
-  log(`   Verifikation: ${await verifiziere(archive, user, args)}`);
-  return fehler.length;
+  const danach = await archive.readRange(user, start, end);
+  const tage = kalendertage(start, end).filter((d) => d < heute).length;
+  log(`   Verifikation: ${tage - danach.filter((z) => z.date < heute).length} von ${tage} Kalendertagen fehlen noch`);
+  return gescheitert;
 }
 
 async function main(): Promise<void> {
@@ -249,8 +199,7 @@ async function main(): Promise<void> {
   const kv = remoteKv();
   const archive = new KoerperdatenArchive(remoteD1());
 
-  // Nutzer nacheinander: die Connect-API sieht auch bei getrennten Konten
-  // denselben Aufrufer (ADR-0001).
+  // Athleten nacheinander, nie parallel — auch über Konten hinweg defensiv.
   const fehlerProNutzer = new Map<string, number>();
   for (const user of args.users) {
     fehlerProNutzer.set(user, await backfillNutzer(user, args, kv, archive));
@@ -260,7 +209,7 @@ async function main(): Promise<void> {
     log("");
     log("== Gesamt ==");
     for (const [user, fehler] of fehlerProNutzer) {
-      log(`   ${user}: ${fehler === 0 ? "ohne Fehler" : `${fehler} fehlgeschlagen`}`);
+      log(`   ${user}: ${fehler === 0 ? "ohne Fehler" : `${fehler} Tage fehlgeschlagen`}`);
     }
   }
 }

@@ -31,15 +31,19 @@ export const LUECKEN_FENSTER_TAGE = 14;
  */
 export const NACHREICH_FENSTER_TAGE = 3;
 
-/** Trägt die Zeile überhaupt einen Messwert? */
+/**
+ * Trägt die Zeile überhaupt einen Messwert? Die Felder von vor ADR-0004
+ * (`training_readiness`, `skin_temp`) zählen nicht mehr mit: Eine Altzeile, die nur
+ * noch sie trägt, holt die Personal API ohnehin nicht wieder, und eine fehlende
+ * `vo2max` an einer Altzeile ist schlicht `undefined`.
+ */
 function istLeer(daten: Koerperdaten): boolean {
   return (
-    daten.hrv === null &&
-    daten.sleep === null &&
-    daten.stress === null &&
-    daten.body_battery === null &&
-    daten.training_readiness === null &&
-    daten.skin_temp === null
+    daten.hrv == null &&
+    daten.sleep == null &&
+    daten.stress == null &&
+    daten.body_battery == null &&
+    daten.vo2max == null
   );
 }
 
@@ -73,8 +77,8 @@ export interface NachlaufOptions {
  * Die Tage, die der Cron holen soll — aufsteigend, ohne heute.
  *
  * Geholt wird ein Tag, wenn
- *  - **gestern**: Garmin legt über den Tag Readings nach, und ein Read-through
- *    kann tagsüber einen Zwischenstand archiviert haben (ADR-0002). Der Cron am
+ *  - **gestern**: Garmin legt über den Tag nach (Stress, Body Battery), und ein
+ *    Read-through kann tagsüber einen Zwischenstand archiviert haben (ADR-0002). Der Cron am
  *    Morgen danach schreibt den endgültigen Stand — immer, auch über eine volle
  *    Zeile;
  *  - **gar keine Zeile** existiert und der Tag im Lücken-Fenster liegt;

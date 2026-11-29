@@ -16,12 +16,16 @@
  *   Fehler-Marker, ein erfolgreicher löscht ihn.
  *
  * Ohne den zweiten Zustand zeigte die Oberfläche „verbunden", während Claude scheitert:
- * Ob ein Passwort noch stimmt und ob ein Refresh-Token noch trägt, weiß man erst beim
+ * Ob ein Passwort noch stimmt und ob Garmin einen Key noch annimmt, weiß man erst beim
  * Benutzen. Ein Eintrag im KV beweist nur, dass jemand einmal etwas eingerichtet hat.
  *
  * Bewusst nur Web-APIs, damit das Modul ohne @types/node neben dem Worker-Code
  * typecheckt. `src/` bleibt Domänen-Bibliothek ohne Framework-Bezug.
  */
+
+import { leseGarminZugang, schreibeGarminZugang } from "./garmin/garminZugang.js";
+import type { GarminZugang } from "./garmin/garminZugang.js";
+import { ablaufAlsDatum, istAbgelaufen } from "./garmin/keyAblauf.js";
 
 /** Die Datenquellen, zu denen ein Athlet eine Verbindung herstellt. */
 export type Datenquelle = "finalsurge" | "garmin";
@@ -59,6 +63,11 @@ export interface Verbindung {
   /** Nur bei `kaputt` gesetzt. */
   meldung: string | null;
   seit: string | null;
+  /**
+   * Nur bei Garmin: wann der hinterlegte Key abläuft (ISO). Die Startseite erinnert
+   * daran ab 14 Tagen vorher (ADR-0004); sonst `null`.
+   */
+  ablauf: string | null;
 }
 
 /**
@@ -70,7 +79,7 @@ export interface Verbindung {
  * KV-Eintrag schreiben — und der Athlet bekäme je nachdem, wer zuletzt gescheitert
  * ist, eine andere Auskunft über dieselbe Verbindung.
  *
- * Bewusst ohne technische Ursache: „Refresh-Token abgelaufen" beantwortet nicht die
+ * Bewusst ohne technische Ursache: „HTTP 401" beantwortet nicht die
  * Frage, was er jetzt tun soll. Die rohe Meldung gehört ins Log, nicht hierher.
  */
 export const FEHLER_MELDUNG: Record<Datenquelle, string> = {
@@ -78,9 +87,26 @@ export const FEHLER_MELDUNG: Record<Datenquelle, string> = {
     "Der letzte Abruf bei Final Surge ist gescheitert. Vermutlich stimmen die " +
     "Zugangsdaten nicht mehr — bitte verbinde Final Surge neu.",
   garmin:
-    "Der letzte Abruf bei Garmin ist gescheitert. Vermutlich ist die Anmeldung " +
-    "abgelaufen — bitte verbinde Garmin neu.",
+    "Der letzte Abruf bei Garmin ist gescheitert. Wir versuchen es beim nächsten " +
+    "Abruf von selbst wieder — hält das an, hinterlege deinen Personal API Key neu.",
 };
+
+/**
+ * Der Satz für den Fall, dass Garmin den Personal API Key **abgelehnt** hat (ADR-0004).
+ * Eigener Satz neben `FEHLER_MELDUNG.garmin`, weil die Aufgabe eine andere ist: Hier
+ * hilft kein Abwarten, nur ein neuer Key.
+ */
+export const GARMIN_KEY_ABGELEHNT =
+  "Garmin hat deinen Personal API Key abgelehnt — vermutlich ist er abgelaufen oder " +
+  "wurde gelöscht. Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier.";
+
+/** Der Satz für einen Key, dessen von uns gerechnetes Ablaufdatum vorbei ist. */
+export function garminKeyAbgelaufen(ablauf: string): string {
+  return (
+    `Dein Personal API Key für Garmin ist am ${ablaufAlsDatum(ablauf)} abgelaufen. ` +
+    "Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier."
+  );
+}
 
 /** Der KV-Eintrag, dessen Vorhandensein „verbunden" bedeutet. */
 export function verbindungsKey(userId: string, quelle: Datenquelle): string {
@@ -97,7 +123,7 @@ export function fehlerKey(userId: string, quelle: Datenquelle): string {
  * KV-Schlüssel und die gelesenen Marker.
  *
  * Der Vergleich ist exakt und nicht per Präfix: Neben `user:<id>:finalsurge` liegen
- * `user:<id>:finalsurge:session` und `user:<id>:garmin:profile`, und ein
+ * `user:<id>:finalsurge:session` und `user:<id>:garmin:erstbefuellung`, und ein
  * Präfix-Vergleich hielte einen abgelaufenen Session-Cache für eine Verbindung.
  *
  * Ein Marker ohne Eintrag wird ignoriert: Was nicht eingerichtet ist, ist `fehlt` und
@@ -107,12 +133,24 @@ export function verbindungsZustand(
   userId: string,
   vorhandeneKeys: Iterable<string>,
   marker: Partial<Record<Datenquelle, FehlerMarker | null>> = {},
+  garmin: { ablauf: string | null; jetzt?: Date } = { ablauf: null },
 ): Verbindung[] {
   const keys = new Set(vorhandeneKeys);
+  const jetzt = garmin.jetzt ?? new Date();
 
   return DATENQUELLEN.map((quelle) => {
     const eingerichtet = keys.has(verbindungsKey(userId, quelle));
-    const fehler = eingerichtet ? (marker[quelle] ?? null) : null;
+    const ablauf = eingerichtet && quelle === "garmin" ? garmin.ablauf : null;
+
+    // Ein abgelaufener Key ist kaputt, ohne dass ein Aufruf scheitern musste: Wir
+    // kennen das Datum selbst. Er schlägt einen älteren Marker, weil seine Aufgabe
+    // die genauere ist — und weil nach Ablauf gar kein Aufruf mehr rausgeht, der den
+    // Marker je wieder löschen könnte.
+    const fehler: FehlerMarker | null = !eingerichtet
+      ? null
+      : ablauf && istAbgelaufen(ablauf, jetzt)
+        ? { meldung: garminKeyAbgelaufen(ablauf), seit: ablauf }
+        : (marker[quelle] ?? null);
 
     return {
       quelle,
@@ -120,6 +158,7 @@ export function verbindungsZustand(
       zustand: !eingerichtet ? "fehlt" : fehler ? "kaputt" : "verbunden",
       meldung: fehler?.meldung ?? null,
       seit: fehler?.seit ?? null,
+      ablauf,
     };
   });
 }
@@ -163,7 +202,8 @@ export async function leseVerbindungen(
     }
     marker[quelle] = await leseMarker(kv, userId, quelle);
   }
-  return verbindungsZustand(userId, keys, marker);
+  const garmin = await leseGarminZugang(kv, userId);
+  return verbindungsZustand(userId, keys, marker, { ablauf: garmin?.ablauf ?? null });
 }
 
 /**
@@ -173,13 +213,18 @@ export async function leseVerbindungen(
  *
  * Bewusst blind gegen den Fehler-Marker: Eine kaputte Verbindung wird trotzdem
  * benutzt. Ob sie noch trägt, weiß man erst beim Aufruf — und ein Marker von gestern
- * darf einen heute geglückten Refresh nicht verhindern.
+ * darf einen heute geglückten Abruf nicht verhindern.
  */
 export async function istVerbunden(
   kv: KVNamespace,
   userId: string,
   quelle: Datenquelle,
 ): Promise<boolean> {
+  // Bei Garmin zählt nur ein Eintrag **mit Key**: Ein DI-Bündel aus der Zeit vor dem
+  // Umstieg auf die Personal API liegt noch im KV, trägt aber nichts mehr (ADR-0004,
+  // harter Schnitt ohne Migration). Ein abgelaufener Key bleibt dagegen verbunden —
+  // er ist eingerichtet, nur kaputt, und so meldet ihn `verbindungsZustand` auch.
+  if (quelle === "garmin") return (await leseGarminZugang(kv, userId)) !== null;
   return (await kv.get(verbindungsKey(userId, quelle))) !== null;
 }
 
@@ -257,43 +302,21 @@ export async function speichereFinalSurge(
   await meldeErfolg(kv, userId, "finalsurge");
 }
 
-/** Das, was von einem geglückten Garmin-Login übrig bleibt und bleiben darf. */
-export interface GarminAnmeldung {
-  di_token: string;
-  di_refresh_token: string;
-  di_client_id: string;
-  display_name: string;
-}
-
 /**
- * Legt das Garmin-DI-Bündel ab — und **nur** das.
+ * Legt den Garmin-Zugang ab, nachdem der Key beim Hinterlegen einmal gegen ein Token
+ * getauscht wurde — das getauschte Token gleich mit, damit der erste Abruf danach
+ * (die Erstbefüllung) nicht noch einmal tauscht.
  *
- * Die Auflage aus Spike #38: Garmin-Zugangsdaten werden nie gespeichert. Sie werden
- * einmal durchgereicht und sind danach weg; erneuert wird über den Refresh-Token.
- * Deshalb steht hier jedes Feld einzeln und nicht ein durchgereichtes Objekt: Ein
- * `{...eingabe}` hätte irgendwann ein Passwort mit in den KV getragen, ohne dass es
- * jemandem aufgefallen wäre.
- *
- * Der `display_name` liegt daneben, nicht mit im Bündel: Der Sleep-Endpunkt braucht
- * ihn im Pfad, der Token-Refresh schreibt das Bündel aber komplett neu — zusammen in
- * einem Eintrag ginge er bei jedem Refresh verloren.
+ * Nebenbei verschwindet `user:<id>:garmin:profile`: Den `display_name` brauchte nur
+ * der Schlaf-Endpunkt der inoffiziellen API im Pfad. Die Personal API kennt den
+ * Athleten am Token.
  */
 export async function speichereGarmin(
   kv: KVNamespace,
   userId: string,
-  anmeldung: GarminAnmeldung,
+  zugang: GarminZugang,
 ): Promise<void> {
-  await kv.put(
-    verbindungsKey(userId, "garmin"),
-    JSON.stringify({
-      di_token: anmeldung.di_token,
-      di_refresh_token: anmeldung.di_refresh_token,
-      di_client_id: anmeldung.di_client_id,
-    }),
-  );
-  await kv.put(
-    `${verbindungsKey(userId, "garmin")}:profile`,
-    JSON.stringify({ display_name: anmeldung.display_name }),
-  );
+  await schreibeGarminZugang(kv, userId, zugang);
+  await kv.delete(`${verbindungsKey(userId, "garmin")}:profile`);
   await meldeErfolg(kv, userId, "garmin");
 }

@@ -18,10 +18,12 @@
  */
 
 import { listKvKeys } from "../kvKeys.js";
-import { FEHLER_MELDUNG, meldeFehler } from "../verbindungen.js";
+import { meldeFehler } from "../verbindungen.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
+import { GarminKeyFehlt } from "./garminZugang.js";
 import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
+import { garminFehlerMeldung } from "./koerperdatenLive.js";
 import {
   addDays,
   fensterStart,
@@ -46,8 +48,8 @@ export interface KoerperdatenCronBilanz {
   /** Die Tage, deren Live-Abruf scheiterte. */
   gescheitert: string[];
   /**
-   * Gesetzt, wenn der Nutzer schon vor dem ersten Tag scheiterte (etwa ein
-   * abgerissener Refresh-Token). Dann ist `offen` 0, obwohl Tage offen wären.
+   * Gesetzt, wenn der Nutzer schon vor dem ersten Tag scheiterte (etwa kein gültiger
+   * Key mehr). Dann ist `offen` 0, obwohl Tage offen wären.
    */
   fehler?: string;
 }
@@ -64,14 +66,18 @@ export interface KoerperdatenCronOptions {
    * vierzehn Fehlerzeilen pro Fall in die Ausgabe schreibt.
    */
   buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  fetchLive?: (client: GarminClient, date: string) => Promise<Koerperdaten>;
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
   log?: (nachricht: string) => void;
   logFehler?: (nachricht: string) => void;
 }
 
 /**
- * Alle userIds mit einem Garmin-Token-Bündel im KV (`user:<id>:garmin`).
- * Der Anker auf `$` ist wesentlich: `user:<id>:garmin:profile` darf nicht matchen.
+ * Alle userIds mit einem Garmin-Eintrag im KV (`user:<id>:garmin`). Der Anker auf
+ * `$` ist wesentlich: `user:<id>:garmin:fehler` darf nicht matchen.
+ *
+ * Ob der Eintrag einen gültigen Key trägt, entscheidet hier niemand — das stellt erst
+ * `buildGarminClient` fest, und der Lauf überspringt den Athleten dann still
+ * (`GarminKeyFehlt`). Ein Listen-Scan mit `get` je Treffer wäre dieselbe Frage zweimal.
  */
 export async function listGarminUsers(kv: KVNamespace): Promise<string[]> {
   const ids: string[] = [];
@@ -121,12 +127,22 @@ export async function laufeKoerperdatenCron({
 
       bilanzen.push({ userId, ...bilanz });
     } catch (err) {
-      // Vor dem ersten Tag gescheitert — etwa ein abgerissener Refresh-Token. Genau
-      // der Fall, den der Athlet sonst nie erfährt: Das Archiv füllt sich still nicht
-      // mehr. Die übrigen Athleten laufen weiter.
       const fehler = (err as Error).message;
+
+      // Kein gültiger Key: ein DI-Bündel von vor dem Umstieg (harter Schnitt,
+      // ADR-0004) oder ein abgelaufener Key. Kein Aufruf ging raus, also kein Marker
+      // — „fehlt" bzw. „abgelaufen" leitet die Oberfläche selbst aus dem KV ab.
+      if (err instanceof GarminKeyFehlt) {
+        log(`Cron Körperdaten ${userId}: übersprungen, kein gültiger Key`);
+        bilanzen.push({ userId, offen: 0, geschrieben: 0, gescheitert: [], fehler });
+        continue;
+      }
+
+      // Vor dem ersten Tag gescheitert — etwa ein unlesbares Archiv. Genau der Fall,
+      // den der Athlet sonst nie erfährt: Das Archiv füllt sich still nicht mehr. Die
+      // übrigen Athleten laufen weiter.
       logFehler(`Cron Körperdaten ${userId}: ${fehler}`);
-      await meldeFehler(kv, userId, "garmin", FEHLER_MELDUNG.garmin);
+      await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(err));
       bilanzen.push({
         userId,
         offen: 0,

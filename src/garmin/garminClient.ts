@@ -1,108 +1,111 @@
 /**
- * Tiefes Modul: kapselt die inoffizielle Garmin-Connect-App-API (Pendant zu
- * FinalSurgeClient). Gültiger di_token rein (über den TokenProvider), rohe
- * Körperdaten für ein Datum raus. Versteckt Connect-Endpoints, Bearer-Auth,
- * Datums-Params und die Tatsache, dass die Hauttemperatur in der Schlaf-Antwort
- * steckt (kein eigener Endpoint). Die Formatierung auf die schlanke
- * Körperdaten-Form bleibt — wie bei Final Surge — im Tool (formatKoerperdaten).
+ * Tiefes Modul: kapselt die **Garmin Personal API** (ADR-0004) — Pendant zu
+ * FinalSurgeClient. Token-Quelle rein, rohe Körperdaten eines Zeitraums raus.
+ * Versteckt Basis-URL, Endpunkte, ihre jeweilige Hülle (`{ data }`,
+ * `{ hrvSummaries }`, nackte Liste), Bearer-Auth und den einmaligen Neu-Tausch bei
+ * einem 401. Die Formatierung auf die schlanke Körperdaten-Form bleibt bei
+ * `formatKoerperdaten`.
  *
- * Endpoints/Datums-Params siehe docs/garmin-connect-api.md (Spike #4).
+ * Ersetzt den Client gegen die inoffizielle Connect-App-API, der je **Tag** fünf
+ * Endpunkte abfragte. Die Personal API hat Range-Endpunkte; ein Zeitraum kostet hier
+ * vier Abrufe, egal ob er einen Tag oder einen Monat umfasst.
  */
 
 import type {
-  RawHrv,
-  RawSleep,
-  RawStress,
-  RawBodyBattery,
-  RawTrainingReadiness,
+  RawDailySummary,
+  RawHrvSummary,
+  RawKoerperdatenZeitraum,
+  RawMaxMet,
+  RawSleepSummary,
 } from "./formatKoerperdaten.js";
-import type { TokenProvider } from "./garminAuth.js";
+import { GarminKeyUngueltig, PERSONAL_API_BASIS } from "./garminZugang.js";
+import type { TokenQuelle } from "./garminZugang.js";
 
-const BASE_URL = "https://connectapi.garmin.com";
+/**
+ * Die längste Spanne, die ein einzelner Abruf abdecken darf. Die Schlaf-Summaries sind
+ * laut Spec auf 31 Tage begrenzt (Dailies und HRV vertragen ein Jahr) — der engste
+ * Endpunkt bestimmt die Stückgröße, damit ein Zeitraum für alle vier gleich bleibt.
+ */
+export const HOECHSTENS_TAGE_JE_ABRUF = 31;
 
-/** Rohe Connect-Antworten eines Tages, gruppiert für formatKoerperdaten. */
-export interface RawKoerperdaten {
-  hrv: RawHrv;
-  sleep: RawSleep;
-  stress: RawStress;
-  bodyBattery: RawBodyBattery[];
-  trainingReadiness: RawTrainingReadiness[];
+/** Tage von `start` bis `end`, beide inklusive. */
+function spanne(start: string, end: string): number {
+  return (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000 + 1;
 }
 
 export class GarminClient {
   constructor(
-    private readonly auth: TokenProvider,
-    private readonly displayName: string,
-    private readonly baseUrl: string = BASE_URL,
+    private readonly tokens: TokenQuelle,
+    private readonly basis: string = PERSONAL_API_BASIS,
   ) {}
 
   /**
-   * Rohe Körperdaten für ein explizites Datum (YYYY-MM-DD), alle Metriken parallel.
+   * Rohe Körperdaten für [start, end] (inklusive), höchstens 31 Tage.
    *
-   * Ein Endpoint ohne Daten liefert seinen neutralen Wert (siehe `get`), ein
-   * Endpoint mit HTTP-Fehler lässt den ganzen Tag scheitern. Die Asymmetrie ist
-   * gewollt: „an diesem Tag gab es nichts" ist ein Messergebnis und gehört
-   * archiviert, „wir konnten nicht nachsehen" ist keins — als leerer Block
-   * archiviert wäre eine Störung eine Lücke, die niemandem mehr auffällt.
+   * **Sequentiell**, nicht parallel: Rate-Limits sind weder dokumentiert noch werden
+   * sie gesendet (ADR-0004), also bleiben wir defensiv. Ein Endpunkt mit HTTP-Fehler
+   * lässt den ganzen Zeitraum scheitern — „wir konnten nicht nachsehen" darf nicht als
+   * leerer Block im Archiv landen, sonst wäre eine Störung eine Lücke, die niemandem
+   * mehr auffällt (ADR-0003).
    */
-  async getKoerperdaten(date: string): Promise<RawKoerperdaten> {
-    const token = await this.auth.getAccessToken();
+  async getKoerperdaten(start: string, end: string): Promise<RawKoerperdatenZeitraum> {
+    const tage = spanne(start, end);
+    if (!(tage >= 1 && tage <= HOECHSTENS_TAGE_JE_ABRUF)) {
+      throw new Error(
+        `Zeitraum ${start} bis ${end} umfasst ${tage} Tage — erlaubt sind 1 bis ${HOECHSTENS_TAGE_JE_ABRUF}.`,
+      );
+    }
+    const bereich = `startDate=${start}&endDate=${end}`;
 
-    const sleepUrl = new URL(
-      `${this.baseUrl}/wellness-service/wellness/dailySleepData/${this.displayName}`,
+    const dailies = await this.get<{ data?: RawDailySummary[] }>(
+      `/usersummary-service/v2/dailysummaries?${bereich}`,
     );
-    sleepUrl.searchParams.set("date", date);
-    sleepUrl.searchParams.set("nonSleepBufferMinutes", "60");
-
-    const bodyBatteryUrl = new URL(
-      `${this.baseUrl}/wellness-service/wellness/bodyBattery/reports/daily`,
+    const schlaf = await this.get<RawSleepSummary[]>(
+      `/sleep-service/sleep/dailySleepSummariesByDate?${bereich}`,
     );
-    bodyBatteryUrl.searchParams.set("startDate", date);
-    bodyBatteryUrl.searchParams.set("endDate", date);
+    const hrv = await this.get<{ hrvSummaries?: RawHrvSummary[] }>(
+      `/hrv-service/hrv/daily/${start}/${end}`,
+    );
+    const vo2max = await this.get<RawMaxMet[]>(
+      `/metrics-service/metrics/maxmet/daily/${start}/${end}`,
+    );
 
-    const [hrv, sleep, stress, bodyBattery, trainingReadiness] =
-      await Promise.all([
-        this.get<RawHrv>(`${this.baseUrl}/hrv-service/hrv/${date}`, token, {}),
-        this.get<RawSleep>(sleepUrl, token, {}),
-        this.get<RawStress>(
-          `${this.baseUrl}/wellness-service/wellness/dailyStress/${date}`,
-          token,
-          {},
-        ),
-        this.get<RawBodyBattery[]>(bodyBatteryUrl, token, []),
-        this.get<RawTrainingReadiness[]>(
-          `${this.baseUrl}/metrics-service/metrics/trainingreadiness/${date}`,
-          token,
-          [],
-        ),
-      ]);
-
-    return { hrv, sleep, stress, bodyBattery, trainingReadiness };
+    return {
+      dailies: dailies?.data ?? [],
+      schlaf: Array.isArray(schlaf) ? schlaf : [],
+      hrv: hrv?.hrvSummaries ?? [],
+      vo2max: Array.isArray(vo2max) ? vo2max : [],
+    };
   }
 
   /**
-   * Ein Abruf. `leer` ist der neutrale Wert dieses Endpoints — das leere Objekt
-   * bzw. die leere Liste, aus der `formatKoerperdaten` einen `null`-Block macht.
+   * Ein Abruf. Ein leerer Body (204 No Content) ist kein Fehler, sondern „für diesen
+   * Zeitraum gibt es nichts" und wird zu `null` — der Aufrufer macht daraus die leere
+   * Liste (ADR-0003).
    *
-   * Garmin antwortet mit **204 No Content**, wenn es für den Tag nichts gibt:
-   * keine Uhr getragen, oder die HRV-Baseline ist noch nicht etabliert. Das ist
-   * kein Fehler, sondern die Antwort — `res.ok` gilt bei 204, und ein `json()`
-   * auf dem leeren Body würde werfen und wegen `Promise.all` die vier
-   * vollständigen Antworten desselben Tages mitreißen.
+   * Ein **401** heißt, dass Garmin das Token nicht mehr nimmt — womöglich früher, als
+   * `exp` behauptet. Dann wird genau einmal neu getauscht und wiederholt. Scheitert
+   * schon der Tausch, wirft er `GarminKeyUngueltig`; kommt nach frischem Token noch
+   * einmal 401, gilt der Key ebenso als ungültig.
    */
-  private async get<T>(url: string | URL, token: string, leer: T): Promise<T> {
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-      },
-    });
+  private async get<T>(pfad: string): Promise<T | null> {
+    let res = await this.abruf(pfad, await this.tokens.token());
+    if (res.status === 401) {
+      res = await this.abruf(pfad, await this.tokens.token({ erzwingen: true }));
+      if (res.status === 401) throw new GarminKeyUngueltig(401);
+    }
 
     if (!res.ok) {
-      throw new Error(`Garmin-Connect HTTP ${res.status} (${url.toString()})`);
+      throw new Error(`Garmin Personal API HTTP ${res.status} (${pfad.split("?")[0]})`);
     }
 
     const body = await res.text();
-    return body.trim() === "" ? leer : (JSON.parse(body) as T);
+    return body.trim() === "" ? null : (JSON.parse(body) as T);
+  }
+
+  private abruf(pfad: string, token: string): Promise<Response> {
+    return fetch(`${this.basis}${pfad}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
   }
 }

@@ -1,64 +1,81 @@
-export interface RawHrv {
-  hrvSummary?: {
-    status?: string | null;
-    lastNightAvg?: number | null;
-    weeklyAvg?: number | null;
-    baseline?: {
-      balancedLow?: number | null;
-      balancedUpper?: number | null;
-    } | null;
+/**
+ * Aus den rohen Antworten der Garmin Personal API wird die schlanke Körperdaten-Form,
+ * die archiviert und an Claude ausgeliefert wird — die eine Stelle, an der das passiert.
+ *
+ * Seit ADR-0004 kommen die Rohdaten nicht mehr je Tag aus fünf Endpunkten, sondern je
+ * **Zeitraum** aus vier Range-Endpunkten: Dailies (Ruhepuls, Stress, Body Battery samt
+ * Ereignissen), Schlaf, HRV und VO2max. Dieses Modul ordnet sie nach `calendarDate`
+ * den Tagen zu und baut daraus einen Blob je Kalendertag.
+ *
+ * Leitlinie wie bisher: **übernehmen, nicht deuten.** Garmins Einordnungen (HRV-Status,
+ * Schlafscore-Qualifier, Ereignis-Feedback) gehen roh durch, ohne Enum-Mapping — wer
+ * sie übersetzt, legt sich auf eine Werteliste fest, die Garmin jederzeit erweitert.
+ */
+
+// --- Rohformen der Personal API (nur die Felder, die wir lesen) ---
+
+export interface RawDailySummary {
+  calendarDate?: string | null;
+  heartRate?: { restingValue?: number | null } | null;
+  stress?: { avgLevel?: number | null; maxLevel?: number | null } | null;
+  bodyBattery?: {
+    chargedValue?: number | null;
+    drainedValue?: number | null;
+    activityEvents?: RawBodyBatteryEvent[] | null;
   } | null;
-}
-
-export interface RawSleep {
-  dailySleepDTO?: {
-    sleepTimeSeconds?: number | null;
-    deepSleepSeconds?: number | null;
-    lightSleepSeconds?: number | null;
-    remSleepSeconds?: number | null;
-    awakeSleepSeconds?: number | null;
-    avgSleepStress?: number | null;
-    sleepScores?: {
-      overall?: {
-        value?: number | null;
-        qualifierKey?: string | null;
-      } | null;
-    } | null;
-  } | null;
-  avgSkinTempDeviationC?: number | null;
-  skinTempDataExists?: boolean | null;
-  restingHeartRate?: number | null;
-}
-
-export interface RawStress {
-  avgStressLevel?: number | null;
-  maxStressLevel?: number | null;
-}
-
-export interface RawBodyBattery {
-  charged?: number | null;
-  drained?: number | null;
-  bodyBatteryActivityEvent?: RawBodyBatteryEvent[] | null;
 }
 
 export interface RawBodyBatteryEvent {
   eventType?: string | null;
-  eventStartTimeGmt?: string | null;
-  timezoneOffset?: number | null;
-  durationInMilliseconds?: number | null;
+  /** Bereits lokale Zeit — anders als im alten Endpunkt kein GMT plus Offset. */
+  eventStartTimeLocal?: string | null;
+  durationInMillis?: number | null;
   bodyBatteryImpact?: number | null;
   shortFeedback?: string | null;
 }
 
-export interface RawTrainingReadiness {
-  timestampLocal?: string | null;
-  score?: number | null;
-  level?: string | null;
-  feedbackShort?: string | null;
-  inputContext?: string | null;
-  recoveryTime?: number | null;
-  acuteLoad?: number | null;
+export interface RawSleepSummary {
+  calendarDate?: string | null;
+  sleepTimeSeconds?: number | null;
+  deepSleepSeconds?: number | null;
+  lightSleepSeconds?: number | null;
+  remSleepSeconds?: number | null;
+  awakeSleepSeconds?: number | null;
+  avgSleepStress?: number | null;
+  sleepScores?: {
+    overall?: { value?: number | null; qualifierKey?: string | null } | null;
+  } | null;
 }
+
+export interface RawHrvSummary {
+  calendarDate?: string | null;
+  status?: string | null;
+  lastNightAvg?: number | null;
+  weeklyAvg?: number | null;
+  baseline?: {
+    balancedLow?: number | null;
+    balancedUpper?: number | null;
+  } | null;
+}
+
+export interface RawMaxMet {
+  /** `generic` ist Laufen (`sport: RUNNING`); Radfahren steht daneben unter `cycling`. */
+  generic?: {
+    calendarDate?: string | null;
+    vo2MaxPreciseValue?: number | null;
+    vo2MaxValue?: number | null;
+  } | null;
+}
+
+/** Die rohen Antworten eines Zeitraums, so wie der Client sie liefert. */
+export interface RawKoerperdatenZeitraum {
+  dailies: RawDailySummary[];
+  schlaf: RawSleepSummary[];
+  hrv: RawHrvSummary[];
+  vo2max: RawMaxMet[];
+}
+
+// --- Schlanke Form ---
 
 /**
  * Ein Schlaf- oder Aktivitäts-Ereignis, das die Body Battery bewegt hat.
@@ -73,9 +90,9 @@ export interface BodyBatteryEvent {
 }
 
 /**
- * Ein einzelnes Training-Readiness-Reading. Garmin rechnet den Score mehrfach am
- * Tag neu (nach dem Aufwachen, nach einer Aktivität) — `trigger` sagt, welche
- * Neuberechnung es war. Vgl. ADR-0002.
+ * **Altbestand:** ein Training-Readiness-Reading aus der Zeit vor ADR-0004. Die
+ * Personal API liefert keine Readiness; neue Zeilen tragen das Feld nicht mehr, alte
+ * im Archiv behalten es (vgl. ADR-0002).
  */
 export interface TrainingReadinessReading {
   time: string | null;
@@ -105,6 +122,12 @@ export interface Koerperdaten {
     score: number | null;
     score_qualifier: string | null;
     avg_stress: number | null;
+    /**
+     * Ruhepuls des Tages. Kommt seit ADR-0004 aus den Dailies, bleibt aber hier im
+     * Schlaf-Block stehen: Archiv, Serien und Index lesen ihn seit jeher an dieser
+     * Stelle, und eine verschobene Form im selben Archiv wäre genau die Art Bruch,
+     * die in einer Range-Abfrage niemand bemerkt.
+     */
     resting_heart_rate: number | null;
   } | null;
   stress: {
@@ -116,121 +139,141 @@ export interface Koerperdaten {
     drained: number | null;
     events?: BodyBatteryEvent[];
   } | null;
-  training_readiness: TrainingReadinessReading[] | null;
-  skin_temp: {
+  /**
+   * VO2max beim Laufen (`vo2MaxPreciseValue`). Garmin schreibt ihn nur an Tagen, an
+   * denen eine Einheit ihn neu geschätzt hat — dazwischen `null`, nicht der letzte
+   * Stand: fortgeschrieben wäre er ein erfundener Messwert.
+   *
+   * Fehlt in Zeilen von vor dem Umstieg ganz, deshalb optional.
+   */
+  vo2max?: number | null;
+  /** **Altbestand** (vor ADR-0004): neue Zeilen tragen das Feld nicht mehr. */
+  training_readiness?: TrainingReadinessReading[] | null;
+  /** **Altbestand** (vor ADR-0004): die Personal API liefert keine Hauttemperatur. */
+  skin_temp?: {
     deviation_celsius: number | null;
     data_exists: boolean | null;
   } | null;
 }
 
-/** `"2026-06-13T06:37:51.0"` → `"2026-06-13T06:37"`. */
-function kappeSekunden(timestampLocal: string | null | undefined): string | null {
-  return timestampLocal ? timestampLocal.slice(0, 16) : null;
+/** Die Rohdaten genau eines Tages, nach `calendarDate` aus dem Zeitraum gegriffen. */
+export interface RawKoerperdatenTag {
+  daily?: RawDailySummary;
+  schlaf?: RawSleepSummary;
+  hrv?: RawHrvSummary;
+  vo2max?: RawMaxMet;
 }
 
-/**
- * GMT-Zeitstempel plus Garmins `timezoneOffset` (ms) als lokale Zeit — die Zone
- * kommt aus der Antwort, nicht aus einer Annahme über den Wohnort des Athleten.
- */
-function lokaleZeit(
-  eventStartTimeGmt: string | null | undefined,
-  timezoneOffset: number | null | undefined,
-): string | null {
-  if (!eventStartTimeGmt) return null;
-  const gmt = Date.parse(`${eventStartTimeGmt}Z`);
-  if (Number.isNaN(gmt)) return null;
-  return new Date(gmt + (timezoneOffset ?? 0)).toISOString().slice(0, 16);
+/** `"2026-03-01T23:30:00.0"` → `"2026-03-01T23:30"`. */
+function kappeSekunden(zeit: string | null | undefined): string | null {
+  return zeit ? zeit.slice(0, 16) : null;
 }
 
-export function formatKoerperdaten(
-  date: string,
-  hrv: RawHrv,
-  sleep: RawSleep,
-  stress: RawStress,
-  bodyBattery: RawBodyBattery[],
-  trainingReadiness: RawTrainingReadiness[],
-): Koerperdaten {
-  const hrvSummary = hrv.hrvSummary ?? null;
-  const sleepDTO = sleep.dailySleepDTO ?? null;
-  const bb = bodyBattery[0] ?? null;
+/** Ein Tag aus seinen Rohdaten. Jeder Block ist `null`, wenn Garmin dafür nichts hatte. */
+export function formatKoerperdaten(date: string, roh: RawKoerperdatenTag): Koerperdaten {
+  const { daily, schlaf, hrv, vo2max } = roh;
+  const bb = daily?.bodyBattery ?? null;
+  const stress = daily?.stress ?? null;
 
-  const events = (bb?.bodyBatteryActivityEvent ?? []).map(
+  const events = (bb?.activityEvents ?? []).map(
     (e): BodyBatteryEvent => ({
       type: e.eventType ?? null,
-      start: lokaleZeit(e.eventStartTimeGmt, e.timezoneOffset),
+      start: kappeSekunden(e.eventStartTimeLocal),
       duration_minutes:
-        e.durationInMilliseconds != null
-          ? Math.round(e.durationInMilliseconds / 60_000)
-          : null,
+        e.durationInMillis != null ? Math.round(e.durationInMillis / 60_000) : null,
       impact: e.bodyBatteryImpact ?? null,
       feedback: e.shortFeedback ?? null,
     }),
   );
 
-  const readings = trainingReadiness
-    .map(
-      (r): TrainingReadinessReading => ({
-        time: kappeSekunden(r.timestampLocal),
-        score: r.score ?? null,
-        level: r.level ?? null,
-        feedback: r.feedbackShort ?? null,
-        trigger: r.inputContext ?? null,
-        recovery_time_minutes: r.recoveryTime ?? null,
-        acute_load: r.acuteLoad ?? null,
-      }),
-    )
-    .sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
-
-  const hasHrv = hrvSummary !== null;
-  const hasSleep = sleepDTO?.sleepTimeSeconds != null;
-  const hasStress = stress.avgStressLevel != null || stress.maxStressLevel != null;
-  const hasBb = bb?.charged != null || bb?.drained != null;
-  const hasTr = readings.length > 0;
-  const hasSkinTemp = sleep.skinTempDataExists != null;
+  const hatHrv = hrv !== undefined;
+  const hatSchlaf = schlaf?.sleepTimeSeconds != null;
+  const hatStress = stress?.avgLevel != null || stress?.maxLevel != null;
+  const hatBb = bb?.chargedValue != null || bb?.drainedValue != null;
 
   return {
     date,
-    hrv: hasHrv
+    hrv: hatHrv
       ? {
-          status: hrvSummary!.status ?? null,
-          last_night_avg: hrvSummary!.lastNightAvg ?? null,
-          weekly_avg: hrvSummary!.weeklyAvg ?? null,
-          baseline_low: hrvSummary!.baseline?.balancedLow ?? null,
-          baseline_high: hrvSummary!.baseline?.balancedUpper ?? null,
+          status: hrv.status ?? null,
+          last_night_avg: hrv.lastNightAvg ?? null,
+          weekly_avg: hrv.weeklyAvg ?? null,
+          baseline_low: hrv.baseline?.balancedLow ?? null,
+          baseline_high: hrv.baseline?.balancedUpper ?? null,
         }
       : null,
-    sleep: hasSleep
+    sleep: hatSchlaf
       ? {
-          duration_seconds: sleepDTO!.sleepTimeSeconds ?? null,
-          deep_seconds: sleepDTO!.deepSleepSeconds ?? null,
-          light_seconds: sleepDTO!.lightSleepSeconds ?? null,
-          rem_seconds: sleepDTO!.remSleepSeconds ?? null,
-          awake_seconds: sleepDTO!.awakeSleepSeconds ?? null,
-          score: sleepDTO!.sleepScores?.overall?.value ?? null,
-          score_qualifier: sleepDTO!.sleepScores?.overall?.qualifierKey ?? null,
-          avg_stress: sleepDTO!.avgSleepStress ?? null,
-          resting_heart_rate: sleep.restingHeartRate ?? null,
+          duration_seconds: schlaf!.sleepTimeSeconds ?? null,
+          deep_seconds: schlaf!.deepSleepSeconds ?? null,
+          light_seconds: schlaf!.lightSleepSeconds ?? null,
+          rem_seconds: schlaf!.remSleepSeconds ?? null,
+          awake_seconds: schlaf!.awakeSleepSeconds ?? null,
+          score: schlaf!.sleepScores?.overall?.value ?? null,
+          score_qualifier: schlaf!.sleepScores?.overall?.qualifierKey ?? null,
+          avg_stress: schlaf!.avgSleepStress ?? null,
+          resting_heart_rate: daily?.heartRate?.restingValue ?? null,
         }
       : null,
-    stress: hasStress
-      ? {
-          avg: stress.avgStressLevel ?? null,
-          max: stress.maxStressLevel ?? null,
-        }
+    stress: hatStress
+      ? { avg: stress!.avgLevel ?? null, max: stress!.maxLevel ?? null }
       : null,
-    body_battery: hasBb
+    body_battery: hatBb
       ? {
-          charged: bb!.charged ?? null,
-          drained: bb!.drained ?? null,
+          charged: bb!.chargedValue ?? null,
+          drained: bb!.drainedValue ?? null,
           ...(events.length > 0 ? { events } : {}),
         }
       : null,
-    training_readiness: hasTr ? readings : null,
-    skin_temp: hasSkinTemp
-      ? {
-          deviation_celsius: sleep.avgSkinTempDeviationC ?? null,
-          data_exists: sleep.skinTempDataExists ?? null,
-        }
-      : null,
+    vo2max: vo2max?.generic?.vo2MaxPreciseValue ?? vo2max?.generic?.vo2MaxValue ?? null,
   };
+}
+
+/** Alle Tage in [start, end] (inklusive) als YYYY-MM-DD, aufsteigend. */
+function kalendertage(start: string, end: string): string[] {
+  const tage: string[] = [];
+  for (let d = start; d <= end; ) {
+    tage.push(d);
+    const next = new Date(`${d}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    d = next.toISOString().slice(0, 10);
+  }
+  return tage;
+}
+
+/** Ein Eintrag je `calendarDate`; was kein Datum trägt, ist keinem Tag zuzuordnen. */
+function nachDatum<T>(eintraege: T[], datum: (e: T) => string | null | undefined) {
+  const map = new Map<string, T>();
+  for (const e of eintraege) {
+    const d = datum(e);
+    if (d) map.set(d, e);
+  }
+  return map;
+}
+
+/**
+ * Die Tage eines Zeitraums aus den Range-Antworten — **dicht**: ein Blob je
+ * Kalendertag, auch für Tage, für die Garmin gar nichts geliefert hat. Ein solcher
+ * Tag wird zum *leeren Tag* (alle Blöcke `null`), und das ist Absicht: Er sagt
+ * „nachgesehen, nichts da" und beendet das Nachfragen, wo eine fehlende Zeile es
+ * auslösen würde (ADR-0003).
+ */
+export function formatKoerperdatenZeitraum(
+  start: string,
+  end: string,
+  roh: RawKoerperdatenZeitraum,
+): Koerperdaten[] {
+  const dailies = nachDatum(roh.dailies, (e) => e.calendarDate);
+  const schlaf = nachDatum(roh.schlaf, (e) => e.calendarDate);
+  const hrv = nachDatum(roh.hrv, (e) => e.calendarDate);
+  const vo2max = nachDatum(roh.vo2max, (e) => e.generic?.calendarDate);
+
+  return kalendertage(start, end).map((date) =>
+    formatKoerperdaten(date, {
+      daily: dailies.get(date),
+      schlaf: schlaf.get(date),
+      hrv: hrv.get(date),
+      vo2max: vo2max.get(date),
+    }),
+  );
 }

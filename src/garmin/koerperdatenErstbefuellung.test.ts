@@ -1,7 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
+import { GarminKeyFehlt } from "./garminZugang.js";
+import { addDays } from "./koerperdatenNachlauf.js";
 import {
   ERSTBEFUELLUNG_FENSTER_TAGE,
   ERSTBEFUELLUNG_SCHREIBABSTAND_MS,
@@ -46,9 +48,15 @@ function tag(date: string): Koerperdaten {
     sleep: null,
     stress: null,
     body_battery: null,
-    training_readiness: null,
-    skin_temp: null,
+    vo2max: null,
   };
+}
+
+/** Der Live-Pfad im Test: dicht jeder Tag des angefragten Zeitraums. */
+async function zeitraum(_c: GarminClient, start: string, end: string) {
+  const tage: Koerperdaten[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) tage.push(tag(d));
+  return tage;
 }
 
 /** Archiv über einer Liste, das mitschreibt, was upsertet wurde. */
@@ -79,7 +87,7 @@ function optionen(over: Partial<ErstbefuellungOptions> = {}) {
     userId: "paul",
     heute: "2026-08-06",
     buildClient: async () => client,
-    fetchLive: async (_c: GarminClient, date: string) => tag(date),
+    fetchLive: zeitraum,
     pauseMs: 0,
     warte: async () => {},
     ...stilleLogs,
@@ -156,7 +164,7 @@ describe("Erstbefüllungs-Lauf", () => {
     expect(kv.daten.has(fehlerKey("paul", "garmin"))).toBe(false);
   });
 
-  it("pausiert zwischen den Tagen, aber nicht vor dem ersten", async () => {
+  it("pausiert nicht, wenn die 30 Tage in ein Stück passen", async () => {
     const kv = fakeKv();
     const { archiv } = fakeArchiv();
     const pausen: number[] = [];
@@ -172,10 +180,10 @@ describe("Erstbefüllungs-Lauf", () => {
       }),
     );
 
-    // Eine Pause weniger als Tage, dazu am Ende der Abstand zum Reservierungs-Schreiben.
-    expect(pausen.slice(0, -1)).toHaveLength(ERSTBEFUELLUNG_FENSTER_TAGE - 1);
-    expect(pausen.slice(0, -1).every((ms) => ms === 1000)).toBe(true);
-    expect(pausen.at(-1)).toBeLessThanOrEqual(ERSTBEFUELLUNG_SCHREIBABSTAND_MS);
+    // Ein Stück, also keine Pause dazwischen — nur am Ende der Abstand zum
+    // Reservierungs-Schreiben. Die Pause zwischen Stücken prüft der Hol-Lauf.
+    expect(pausen).toHaveLength(1);
+    expect(pausen[0]).toBeLessThanOrEqual(ERSTBEFUELLUNG_SCHREIBABSTAND_MS);
   });
 
   it("wartet vor dem Abschluss, damit KV den zweiten Schreibvorgang annimmt", async () => {
@@ -215,7 +223,7 @@ describe("Erstbefüllungs-Lauf", () => {
         kv,
         archiv,
         buildClient: async () => {
-          throw new Error("Refresh-Token abgelaufen");
+          throw new Error("Archiv nicht lesbar");
         },
         warte: async (ms: number) => {
           pausen.push(ms);
@@ -251,9 +259,9 @@ describe("Erstbefüllungs-Lauf", () => {
       optionen({
         kv,
         archiv,
-        fetchLive: async (_c: GarminClient, date: string) => {
+        fetchLive: async (c: GarminClient, start: string, end: string) => {
           gesehen.push((await leseErstbefuellung(kv, "paul"))?.status);
-          return tag(date);
+          return zeitraum(c, start, end);
         },
       }),
     );
@@ -273,11 +281,11 @@ describe("Erstbefüllungs-Lauf", () => {
       optionen({
         kv,
         archiv,
-        fetchLive: async (_c: GarminClient, date: string) => {
+        fetchLive: async (c: GarminClient, start: string, end: string) => {
           if (!zweites.length) {
             zweites.push(await laufe(optionen({ kv, archiv })));
           }
-          return tag(date);
+          return zeitraum(c, start, end);
         },
       }),
     );
@@ -298,26 +306,17 @@ describe("Erstbefüllungs-Lauf", () => {
     expect(zweiter.gestartet).toBe(true);
   });
 
-  it("lässt einen gescheiterten Tag die übrigen nicht abbrechen", async () => {
+  it("holt die 30 Tage in einem einzigen Abruf", async () => {
     const kv = fakeKv();
     const { archiv, geschrieben } = fakeArchiv();
+    const fetchLive = vi.fn(zeitraum);
 
-    const { lauf } = await laufe(
-      optionen({
-        kv,
-        archiv,
-        fetchLive: async (_c: GarminClient, date: string) => {
-          if (date === "2026-07-20") throw new Error("429");
-          return tag(date);
-        },
-      }),
-    );
+    const { lauf } = await laufe(optionen({ kv, archiv, fetchLive }));
 
-    expect(lauf.status).toBe("fertig");
-    expect(lauf.geschrieben).toBe(ERSTBEFUELLUNG_FENSTER_TAGE - 1);
-    expect(lauf.gescheitert).toBe(1);
-    expect(geschrieben).not.toContain("2026-07-20");
-    expect(kv.daten.has(fehlerKey("paul", "garmin"))).toBe(false);
+    expect(fetchLive).toHaveBeenCalledTimes(1);
+    expect(fetchLive).toHaveBeenCalledWith(client, "2026-07-08", "2026-08-06");
+    expect(lauf).toMatchObject({ status: "fertig", geschrieben: ERSTBEFUELLUNG_FENSTER_TAGE });
+    expect(geschrieben).toHaveLength(ERSTBEFUELLUNG_FENSTER_TAGE);
   });
 
   it("setzt den Fehler-Marker, wenn kein einziger Tag durchkommt", async () => {
@@ -340,7 +339,7 @@ describe("Erstbefüllungs-Lauf", () => {
     expect(marker.meldung).not.toContain("429");
   });
 
-  it("überlebt eine abgerissene Anmeldung und lässt sich danach wiederholen", async () => {
+  it("setzt ohne gültigen Key keinen Marker — die Oberfläche weiß das schon", async () => {
     const kv = fakeKv();
     const { archiv } = fakeArchiv();
 
@@ -349,7 +348,25 @@ describe("Erstbefüllungs-Lauf", () => {
         kv,
         archiv,
         buildClient: async () => {
-          throw new Error("Refresh-Token abgelaufen");
+          throw new GarminKeyFehlt("paul");
+        },
+      }),
+    );
+
+    expect(lauf.status).toBe("gescheitert");
+    expect(kv.daten.has(fehlerKey("paul", "garmin"))).toBe(false);
+  });
+
+  it("überlebt einen Abbruch vor dem ersten Tag und lässt sich danach wiederholen", async () => {
+    const kv = fakeKv();
+    const { archiv } = fakeArchiv();
+
+    const { lauf } = await laufe(
+      optionen({
+        kv,
+        archiv,
+        buildClient: async () => {
+          throw new Error("Archiv nicht lesbar");
         },
       }),
     );

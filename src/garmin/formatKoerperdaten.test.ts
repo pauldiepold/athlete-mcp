@@ -1,175 +1,125 @@
-/// <reference types="vite/client" />
-import { describe, it, expect } from "vitest";
-import { formatKoerperdaten } from "./formatKoerperdaten.js";
+import { describe, expect, it } from "vitest";
 
-// Die Fixtures sind echte Garmin-Antworten und deshalb gitignored (.gitignore,
-// „echte Gesundheitsdaten, nur lokal"). Wer frisch klont oder in einem Worktree
-// arbeitet, hat sie nicht — dann überspringt die Suite, statt beim Import zu
-// sterben und `pnpm test` rot zu färben. Deshalb glob statt statischem Import:
-// fehlt das Verzeichnis, bleibt die Map leer, statt dass die Auflösung wirft.
-// Struktur der Dateien: src/garmin/docs/garmin-connect-api.md.
-const fixtures = import.meta.glob("./__fixtures__/*/*.json", {
-  eager: true,
-  import: "default",
-}) as Record<string, any>;
+import { DAILIES, HRV, SCHLAF, VO2MAX } from "./fixtures/personalApiAntworten.js";
+import { formatKoerperdaten, formatKoerperdatenZeitraum } from "./formatKoerperdaten.js";
 
-const fixturesVorhanden = Object.keys(fixtures).length > 0;
-const lade = (pfad: string): any => fixtures[`./__fixtures__/${pfad}.json`] ?? null;
+// Die Fixtures sind synthetisch: Struktur der echten Personal-API-Antworten, Werte
+// erfunden (siehe fixtures/personalApiAntworten.ts). Die echten Antworten liegen
+// gitignored unter __fixtures__/personal/ und werden hier bewusst nicht gelesen.
 
-const hrvVollstaendig = lade("vollstaendig/hrv");
-const sleepVollstaendig = lade("vollstaendig/sleep");
-const stressVollstaendig = lade("vollstaendig/stress");
-const bodyBatteryVollstaendig = lade("vollstaendig/body-battery");
-const trainingReadinessVollstaendig = lade("vollstaendig/training-readiness");
+const ZEITRAUM = {
+  dailies: DAILIES.data,
+  schlaf: SCHLAF,
+  hrv: HRV.hrvSummaries,
+  vo2max: VO2MAX,
+};
 
-const hrvOhneDaten = lade("ohne-daten/hrv");
-const sleepOhneDaten = lade("ohne-daten/sleep");
-const stressOhneDaten = lade("ohne-daten/stress");
-const bodyBatteryOhneDaten = lade("ohne-daten/body-battery");
-const trainingReadinessOhneDaten = lade("ohne-daten/training-readiness");
-
-describe.skipIf(!fixturesVorhanden)("formatKoerperdaten", () => {
+describe("formatKoerperdatenZeitraum", () => {
   it("mappt einen vollständigen Tag auf alle Körperdaten-Felder", () => {
-    const result = formatKoerperdaten(
-      "2026-06-13",
-      hrvVollstaendig as any,
-      sleepVollstaendig as any,
-      stressVollstaendig as any,
-      bodyBatteryVollstaendig as any,
-      trainingReadinessVollstaendig as any,
-    );
+    const [tag] = formatKoerperdatenZeitraum("2026-03-02", "2026-03-02", ZEITRAUM);
 
-    expect(result).toEqual({
-      date: "2026-06-13",
+    expect(tag).toEqual({
+      date: "2026-03-02",
       hrv: {
         status: "BALANCED",
-        last_night_avg: 37,
-        weekly_avg: 36,
-        baseline_low: 35,
-        baseline_high: 44,
+        last_night_avg: 62,
+        weekly_avg: 60,
+        baseline_low: 55,
+        baseline_high: 68,
       },
       sleep: {
-        duration_seconds: 25380,
-        deep_seconds: 4620,
-        light_seconds: 15600,
-        rem_seconds: 5160,
-        awake_seconds: 720,
-        score: 77,
-        score_qualifier: "FAIR",
-        avg_stress: 28,
-        resting_heart_rate: 58,
+        duration_seconds: 27_000,
+        deep_seconds: 5_400,
+        light_seconds: 14_400,
+        rem_seconds: 7_200,
+        awake_seconds: 600,
+        score: 82,
+        score_qualifier: "GOOD",
+        avg_stress: 15,
+        resting_heart_rate: 47,
       },
-      stress: {
-        avg: 34,
-        max: 90,
-      },
+      stress: { avg: 25, max: 88 },
       body_battery: {
-        charged: 43,
-        drained: 47,
+        charged: 60,
+        drained: 55,
         events: [
           {
             type: "SLEEP",
-            start: "2026-06-12T23:17",
-            duration_minutes: 435,
-            impact: 41,
+            start: "2026-03-01T23:30",
+            duration_minutes: 450,
+            impact: 50,
             feedback: "NONE",
           },
           {
             type: "ACTIVITY",
-            start: "2026-06-13T08:15",
-            duration_minutes: 505,
-            impact: -26,
-            feedback: "MAINTAINING_AEROBIC_BASE",
+            start: "2026-03-02T17:00",
+            duration_minutes: 60,
+            impact: -12,
+            feedback: "EASY_ACTIVITY",
           },
         ],
       },
-      training_readiness: [
-        {
-          time: "2026-06-13T06:37",
-          score: 73,
-          level: "MODERATE",
-          feedback: "GOOD_SLEEP_HISTORY",
-          trigger: "AFTER_WAKEUP_RESET",
-          recovery_time_minutes: 752,
-          acute_load: 436,
-        },
-        {
-          time: "2026-06-13T17:22",
-          score: 70,
-          level: "MODERATE",
-          feedback: "GOOD_SLEEP_HISTORY",
-          trigger: "AFTER_POST_EXERCISE_RESET",
-          recovery_time_minutes: 1048,
-          acute_load: 502,
-        },
-      ],
-      skin_temp: {
-        deviation_celsius: 0.3,
-        data_exists: true,
-      },
+      vo2max: 55.4,
     });
   });
 
-  it("lässt body_battery.events weg, wenn die Antwort keine Events trägt", () => {
-    const result = formatKoerperdaten(
-      "2026-06-13",
-      hrvVollstaendig as any,
-      sleepVollstaendig as any,
-      stressVollstaendig as any,
-      [{ charged: 43, drained: 47 }],
-      trainingReadinessVollstaendig as any,
-    );
-
-    expect(result.body_battery).toEqual({ charged: 43, drained: 47 });
-    expect(result.body_battery).not.toHaveProperty("events");
+  it("trägt weder Readiness noch Hauttemperatur — die liefert die Personal API nicht", () => {
+    const [tag] = formatKoerperdatenZeitraum("2026-03-02", "2026-03-02", ZEITRAUM);
+    expect(tag).not.toHaveProperty("training_readiness");
+    expect(tag).not.toHaveProperty("skin_temp");
   });
 
-  it("rechnet Event-Zeiten über den timezoneOffset der Antwort, nicht über eine feste Zone", () => {
-    const result = formatKoerperdaten(
-      "2026-06-13",
-      hrvVollstaendig as any,
-      sleepVollstaendig as any,
-      stressVollstaendig as any,
-      [
-        {
-          charged: 43,
-          drained: 47,
-          bodyBatteryActivityEvent: [
-            {
-              eventType: "ACTIVITY",
-              eventStartTimeGmt: "2026-06-13T06:15:27.0",
-              timezoneOffset: -25_200_000, // UTC-7, Trainingslager statt Berlin
-              durationInMilliseconds: 30_300_000,
-              bodyBatteryImpact: -26,
-              shortFeedback: "MAINTAINING_AEROBIC_BASE",
-            },
-          ],
-        },
-      ],
-      trainingReadinessVollstaendig as any,
-    );
+  it("lässt fehlende Blöcke null und nennt keine leere Ereignisliste", () => {
+    const [, tag] = formatKoerperdatenZeitraum("2026-03-02", "2026-03-03", ZEITRAUM);
 
-    expect(result.body_battery?.events?.[0]?.start).toBe("2026-06-12T23:15");
+    expect(tag).toEqual({
+      date: "2026-03-03",
+      hrv: null,
+      sleep: null,
+      stress: { avg: 31, max: 95 },
+      body_battery: { charged: 30, drained: 40 },
+      vo2max: null,
+    });
   });
 
-  it("liefert null für alle Felder wenn keine Daten vorhanden (Tag ohne Uhr)", () => {
-    const result = formatKoerperdaten(
-      "2019-01-01",
-      hrvOhneDaten as any,
-      sleepOhneDaten as any,
-      stressOhneDaten as any,
-      bodyBatteryOhneDaten as any,
-      trainingReadinessOhneDaten as any,
-    );
+  it("liefert dicht je Kalendertag — ein Tag ohne jede Antwort wird ein leerer Tag", () => {
+    const tage = formatKoerperdatenZeitraum("2026-03-01", "2026-03-04", ZEITRAUM);
 
-    expect(result).toEqual({
-      date: "2019-01-01",
+    expect(tage.map((t) => t.date)).toEqual([
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03",
+      "2026-03-04",
+    ]);
+    expect(tage[0]).toEqual({
+      date: "2026-03-01",
       hrv: null,
       sleep: null,
       stress: null,
       body_battery: null,
-      training_readiness: null,
-      skin_temp: null,
+      vo2max: null,
     });
+  });
+
+  it("ignoriert Einträge außerhalb des Zeitraums", () => {
+    const tage = formatKoerperdatenZeitraum("2026-03-03", "2026-03-03", ZEITRAUM);
+    expect(tage).toHaveLength(1);
+    expect(tage[0]!.hrv).toBeNull();
+  });
+});
+
+describe("formatKoerperdaten", () => {
+  it("nimmt den gerundeten VO2max, wenn der präzise fehlt", () => {
+    const tag = formatKoerperdaten("2026-03-02", {
+      vo2max: { generic: { calendarDate: "2026-03-02", vo2MaxValue: 54 } },
+    });
+    expect(tag.vo2max).toBe(54);
+  });
+
+  it("hält einen Schlaf ohne Dauer für keinen Schlaf", () => {
+    const tag = formatKoerperdaten("2026-03-02", {
+      schlaf: { calendarDate: "2026-03-02", sleepTimeSeconds: null, avgSleepStress: 12 },
+    });
+    expect(tag.sleep).toBeNull();
   });
 });

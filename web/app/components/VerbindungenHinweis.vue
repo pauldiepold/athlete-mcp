@@ -24,8 +24,12 @@ const { offen } = useVerbindungen()
  * kostet die Glaubwürdigkeit aller anderen Hinweise mit.
  */
 const FOLGE: Record<Datenquelle, Record<'fehlt' | 'kaputt', string>> = {
+  // Seit ADR-0004 trifft „fehlt" auch Athleten mit vollem Archiv: Ihr Login von vor
+  // dem Umstieg auf den Personal API Key trägt nicht mehr. „Bleiben leer" wäre für sie
+  // falsch — ihre Verläufe stehen ja da —, „kommen keine neuen an" stimmt für beide.
   garmin: {
-    fehlt: 'Ohne Garmin bleiben deine Körperdaten leer.',
+    fehlt: 'Ohne Garmin kommen keine neuen Körperdaten an. Verbunden wird mit einem '
+      + 'Personal API Key aus Garmin Connect — wie du ihn anlegst, steht in den Einstellungen.',
     kaputt: 'Von Garmin kommen gerade keine neuen Körperdaten an.',
   },
   finalsurge: {

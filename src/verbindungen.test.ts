@@ -47,6 +47,14 @@ function fakeKv(inhalt: Record<string, string> = {}, seitengroesse = 1000) {
   return { kv: kv as unknown as KVNamespace, daten };
 }
 
+/** Ein Garmin-Zugang mit Key, der noch lange gilt. */
+const ZUGANG = JSON.stringify({
+  key: "key-123",
+  ablauf: "2099-01-01T00:00:00.000Z",
+  token: null,
+  token_ablauf: null,
+});
+
 /** Nur die Aussage, auf die es ankommt — der Rest der Verbindung ist Anzeige-Material. */
 function zustaende(verbindungen: { quelle: string; zustand: string }[]) {
   return Object.fromEntries(verbindungen.map((v) => [v.quelle, v.zustand]));
@@ -61,7 +69,7 @@ describe("verbindungsZustand", () => {
   });
 
   it("meldet nur Garmin als verbunden, wenn nur Garmin eingerichtet ist", () => {
-    const keys = ["user:paul:garmin", "user:paul:garmin:profile"];
+    const keys = ["user:paul:garmin", "user:paul:garmin:erstbefuellung"];
 
     expect(zustaende(verbindungsZustand("paul", keys))).toEqual({
       finalsurge: "fehlt",
@@ -108,6 +116,30 @@ describe("verbindungsZustand", () => {
     expect(verbindungen.find((v) => v.quelle === "garmin")?.meldung).toBeNull();
   });
 
+  it("macht aus einem abgelaufenen Garmin-Key eine kaputte Verbindung, auch ohne Marker", () => {
+    const verbindungen = verbindungsZustand("paul", ["user:paul:garmin"], {}, {
+      ablauf: "2026-11-01T00:00:00.000Z",
+      jetzt: new Date("2026-11-29T12:00:00Z"),
+    });
+
+    const garmin = verbindungen.find((v) => v.quelle === "garmin")!;
+    expect(garmin.zustand).toBe("kaputt");
+    expect(garmin.meldung).toContain("01.11.2026 abgelaufen");
+    expect(garmin.ablauf).toBe("2026-11-01T00:00:00.000Z");
+  });
+
+  it("reicht das Ablaufdatum eines gültigen Keys durch, bei Final Surge keins", () => {
+    const verbindungen = verbindungsZustand("paul", ["user:paul:garmin", "user:paul:finalsurge"], {}, {
+      ablauf: "2026-12-10T00:00:00.000Z",
+      jetzt: new Date("2026-11-29T12:00:00Z"),
+    });
+
+    expect(verbindungen.map((v) => [v.quelle, v.zustand, v.ablauf])).toEqual([
+      ["finalsurge", "verbunden", null],
+      ["garmin", "verbunden", "2026-12-10T00:00:00.000Z"],
+    ]);
+  });
+
   it("liefert die Quellen in stabiler Reihenfolge, jede genau einmal", () => {
     expect(verbindungsZustand("paul", []).map((v) => v.quelle)).toEqual([
       "finalsurge",
@@ -120,7 +152,7 @@ describe("leseVerbindungen", () => {
   it("setzt Einträge und Marker aus dem KV zusammen", async () => {
     const { kv } = fakeKv({
       "user:paul:finalsurge": "{}",
-      "user:paul:garmin": "{}",
+      "user:paul:garmin": ZUGANG,
       "user:paul:garmin:fehler": JSON.stringify({
         meldung: "Garmin antwortet nicht mehr.",
         seit: "2026-08-06T05:00:00Z",
@@ -135,7 +167,7 @@ describe("leseVerbindungen", () => {
 
   it("übersteht einen unlesbaren Marker, statt den Zustand zu kippen", async () => {
     const { kv } = fakeKv({
-      "user:paul:garmin": "{}",
+      "user:paul:garmin": ZUGANG,
       "user:paul:garmin:fehler": "kein JSON",
     });
 
@@ -146,7 +178,7 @@ describe("leseVerbindungen", () => {
     // Der Listen-Index ist *eventually consistent*: Nach `speichereFinalSurge` steht
     // der Eintrag da, im Index aber noch nicht. Genau in dieser Sekunde fragt die
     // Oberfläche nach — und zeigte den Schritt sonst bis zum Neuladen als offen.
-    const { kv } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv } = fakeKv({ "user:paul:garmin": ZUGANG });
     const kvMitHinkendemIndex = {
       ...kv,
       list: async () => ({ keys: [], list_complete: true, cursor: "0" }),
@@ -165,15 +197,24 @@ describe("leseVerbindungen", () => {
 });
 
 describe("istVerbunden", () => {
+  it("hält ein DI-Bündel von vor der Personal API nicht für eine Garmin-Verbindung", async () => {
+    const { kv } = fakeKv({
+      "user:paul:garmin": JSON.stringify({ di_token: "t", di_refresh_token: "r", di_client_id: "c" }),
+    });
+
+    expect(await istVerbunden(kv, "paul", "garmin")).toBe(false);
+    expect(zustaende(await leseVerbindungen(kv, "paul")).garmin).toBe("fehlt");
+  });
+
   it("erkennt eine eingerichtete Quelle und eine fehlende", async () => {
-    const { kv } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv } = fakeKv({ "user:paul:garmin": ZUGANG });
 
     expect(await istVerbunden(kv, "paul", "garmin")).toBe(true);
     expect(await istVerbunden(kv, "paul", "finalsurge")).toBe(false);
   });
 
   it("bleibt trotz Fehler-Marker verbunden — benutzt wird sie trotzdem", async () => {
-    const { kv } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv } = fakeKv({ "user:paul:garmin": ZUGANG });
     await meldeFehler(kv, "paul", "garmin", "kaputt");
 
     expect(await istVerbunden(kv, "paul", "garmin")).toBe(true);
@@ -182,7 +223,7 @@ describe("istVerbunden", () => {
 
 describe("beobachte", () => {
   it("löscht den Marker nach einem geglückten Aufruf", async () => {
-    const { kv, daten } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv, daten } = fakeKv({ "user:paul:garmin": ZUGANG });
     await meldeFehler(kv, "paul", "garmin", "von gestern");
 
     const ergebnis = await beobachte(kv, "paul", "garmin", async () => 42);
@@ -192,7 +233,7 @@ describe("beobachte", () => {
   });
 
   it("setzt den Marker bei einem gescheiterten Aufruf und lässt den Fehler weiterfliegen", async () => {
-    const { kv, daten } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv, daten } = fakeKv({ "user:paul:garmin": ZUGANG });
 
     await expect(
       beobachte(kv, "paul", "garmin", async () => {
@@ -218,7 +259,7 @@ describe("beobachte", () => {
   });
 
   it("meldet Erfolg, ohne dass vorher ein Marker lag", async () => {
-    const { kv, daten } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv, daten } = fakeKv({ "user:paul:garmin": ZUGANG });
 
     await beobachte(kv, "paul", "garmin", async () => "ok");
 
@@ -228,7 +269,7 @@ describe("beobachte", () => {
 
 describe("meldeErfolg", () => {
   it("löscht einen gesetzten Marker", async () => {
-    const { kv, daten } = fakeKv({ "user:paul:garmin": "{}" });
+    const { kv, daten } = fakeKv({ "user:paul:garmin": ZUGANG });
     await meldeFehler(kv, "paul", "garmin", "kaputt");
 
     await meldeErfolg(kv, "paul", "garmin");
@@ -254,39 +295,28 @@ describe("speichereFinalSurge", () => {
 });
 
 describe("speichereGarmin", () => {
-  it("legt ausschließlich das DI-Bündel und den displayName ab", async () => {
-    const { kv, daten } = fakeKv();
+  it("legt genau die vier Felder des Zugangs ab und räumt Reste des alten Logins weg", async () => {
+    const { kv, daten } = fakeKv({
+      "user:paul:garmin:profile": JSON.stringify({ display_name: "paul-garmin" }),
+    });
+    await meldeFehler(kv, "paul", "garmin", "alter Key");
 
     await speichereGarmin(kv, "paul", {
-      di_token: "t",
-      di_refresh_token: "r",
-      di_client_id: "c",
-      display_name: "paul-garmin",
-    });
-
-    expect(JSON.parse(daten.get("user:paul:garmin")!)).toEqual({
-      di_token: "t",
-      di_refresh_token: "r",
-      di_client_id: "c",
-    });
-    expect(JSON.parse(daten.get("user:paul:garmin:profile")!)).toEqual({
-      display_name: "paul-garmin",
-    });
-  });
-
-  it("trägt kein durchgereichtes Feld mit ins Bündel — Auflage aus Spike #38", async () => {
-    const { kv, daten } = fakeKv();
-
-    await speichereGarmin(kv, "paul", {
-      di_token: "t",
-      di_refresh_token: "r",
-      di_client_id: "c",
-      display_name: "paul-garmin",
-      // Ein Aufrufer, der versehentlich mehr durchreicht, als das Bündel kennt.
+      key: "key-123",
+      ablauf: "2027-02-27T12:00:00.000Z",
+      token: "jwt",
+      token_ablauf: "2026-11-30T12:00:00.000Z",
+      // Ein Aufrufer, der versehentlich mehr durchreicht, als der Zugang kennt.
       password: "darf-nie-im-kv-landen",
     } as never);
 
-    expect(daten.get("user:paul:garmin")).not.toContain("darf-nie-im-kv-landen");
-    expect(daten.get("user:paul:garmin:profile")).not.toContain("darf-nie-im-kv-landen");
+    expect(JSON.parse(daten.get("user:paul:garmin")!)).toEqual({
+      key: "key-123",
+      ablauf: "2027-02-27T12:00:00.000Z",
+      token: "jwt",
+      token_ablauf: "2026-11-30T12:00:00.000Z",
+    });
+    expect(daten.has("user:paul:garmin:profile")).toBe(false);
+    expect(daten.has("user:paul:garmin:fehler")).toBe(false);
   });
 });
