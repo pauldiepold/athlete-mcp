@@ -59,7 +59,7 @@ Das JWT, das der Personal API Key gegen `POST …/personal-api-key/token` eintau
 _Vermeide_: Session, DI-Token
 
 **Ablauf-Hinweis**:
-Die Erinnerung ab 14 Tagen vor dem gerechneten Ablauf des Personal API Keys — auf der Startseite (neben dem Verbindungs-Hinweis, bewusst nicht gelb: die Verbindung trägt ja noch) und als eigene Zeile in den Antworten der Garmin-Tools, damit Claude den Athleten anspricht. Nach dem Ablauf verschwindet er; dann meldet die unterbrochene Verbindung dasselbe deutlicher. Die Rechnung liegt in `keyAblauf`, damit Server und Browser denselben Tag meinen.
+Die Erinnerung ab `ABLAUF_HINWEIS_TAGE` Tagen vor dem gerechneten Ablauf des Personal API Keys — auf der Startseite (neben dem Verbindungs-Hinweis, bewusst nicht gelb: die Verbindung trägt ja noch) und als eigene Zeile in den Antworten der Garmin-Tools, damit Claude den Athleten anspricht. Nach dem Ablauf verschwindet er; dann meldet die unterbrochene Verbindung dasselbe deutlicher. Die Rechnung und die Sätze über das Datum liegen in `keyAblauf`, damit Server und Browser denselben Tag meinen und ihn gleich nennen; die Zahl der Tage steht nur in der Konstante.
 _Vermeide_: Warnung, Ablauf-Warnung
 
 **VO2max**:

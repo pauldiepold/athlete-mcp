@@ -1,5 +1,12 @@
 # Körperdaten intraday: ereignisbasiert statt abgetastet, laufender Tag nie aus dem Archiv
 
+> **Zugang ersetzt durch [ADR-0004](./0004-garmin-personal-api-aktivitaeten-statt-strava.md).**
+> Die Personal API liefert keine Training Readiness; die Readings samt `trigger`
+> stehen nur noch in Altzeilen des Archivs. Weiter gelten die Body-Battery-Ereignisse,
+> die ungenutzten Messkurven und „heute und gestern immer live". Wo unten von
+> Endpunkten pro Tag, Refresh oder der inoffiziellen API die Rede ist, ist der alte
+> Zugang gemeint.
+
 Ein Teil der Körperdaten ändert sich **über den Tag**. Wir bilden das **ereignisbasiert** ab: `training_readiness` wird von einem Objekt zu einer **Liste von Readings** (je mit Zeitpunkt, `trigger` und `recovery_time_minutes`), `body_battery` bekommt eine **Event-Liste** (Schlaf/Aktivität mit Start, Dauer und `impact`). Die dichten Messkurven (Stress, Body-Battery-Level) bleiben **ungenutzt**. Damit die Readings überhaupt ankommen, werden **heute und gestern nie aus dem Archiv** gelesen, sondern immer live geholt; scheitert der Live-Abruf, liefern wir den archivierten Stand plus einen Prosa-Hinweis als eigenen MCP-Content-Block.
 
 Auslöser: Ein Training Readiness-Score, der nach einer Abendeinheit erwartungsgemäß einbricht, war für Claude nicht von einem echten Erholungsdefizit zu unterscheiden — die Information, dass es sich um ein Post-Exercise-Reading handelt, warfen wir weg.
