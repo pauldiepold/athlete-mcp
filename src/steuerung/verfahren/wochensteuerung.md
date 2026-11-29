@@ -23,7 +23,7 @@ Alles über MCP-Tools:
 - `list_weeks()` + `get_week(kw)` → letzte 1–2 Wochen für Kontinuität, inklusive subjektivem Feedback (das steht in keiner Aktivitätsdatenquelle).
 - **Wochen-Key `YYYY-Www` = die komplette Akte der Woche:** Entwurf (geschrieben am Sonntag davor) **+** Rückblick (geschrieben am Sonntag danach) **+** subjektive Notizen. Die Vorschau einer Woche lebt im Key DIESER Woche.
 - **Coach-Plan (Final Surge, falls vorhanden):** `get_upcoming_workouts` (nächste 7 Tage) bzw. `get_planned_workouts` (expliziter Zeitraum). ⚠️ Kann Einträge **anderer Athleten** enthalten → geplantes Rennen ≠ vom Athleten gelaufenes Rennen, immer bestätigen lassen.
-- **Ist-Läufe (Strava):** `list_activities`, Schlüsseleinheiten via `get_activity_performance`/`get_activity_streams`, HF-Zonen via `get_athlete_zones`. ⚠️ Liefert meist nur **Titel + Metriken, nicht die private Notiz** — Subjektives kommt aus dem Wochen-Key oder vom Athleten.
+- **Ist (Garmin):** `get_activities(start_date, end_date)` liefert alle Aktivitäten eines Zeitraums, standardmäßig **mit Runden** — das reicht für Soll/Ist, Wochen-km und die Bewertung einer Schlüsseleinheit. **Verläufe** (HF, Pace, Höhe über die Zeit) bei Bedarf über `get_activity(id, streams: true)`, etwa für HF-Drift oder einen Pace-Einbruch. `get_training_load(start_date, end_date)` fasst Umfang und Zeit in HF-Zonen je Woche und Sportart zusammen. ⚠️ Enthält **Metriken, keine Notizen** — Subjektives kommt aus dem Wochen-Key oder vom Athleten; RPE und Feel stehen nur da, wenn der Athlet sie auf der Uhr angegeben hat. Ein eigener Strava-Connector in Claude ist optional für Beschreibungen und Kommentare, aber nicht die Quelle des Ist.
 - **Körperdaten (Garmin):** `get_body_metrics(date)` / `get_body_metrics_range(start, end)` → Erholungs-Overlay.
 
 Ist eine Quelle noch nicht verbunden, sagen ihre Tools das mitsamt dem Link zur Einrichtung — dann mit dem arbeiten, was da ist, und den Link weiterreichen.
@@ -77,15 +77,15 @@ Am realen Coach-Plan und Block prüfen, kein Modell über die Realität legen.
 
 Gilt für Tabellen, Splits, Zwischenrechnungen und jeden Nebensatz:
 
-- **Pace in min/km** (`M:SS/km`). Aktivitäts-Connectoren liefern oft m/s: `min/km = 60 / (m_pro_s × 3,6)`. m/s und km/h tauchen in der Ausgabe nie auf.
-- **Kadenz in Schritten pro Minute** (`spm`, beide Beine — wie Garmin es anzeigt, typisch ~160–185). Connectoren liefern Schritte pro Bein (~80–92) → **mit 2 multiplizieren**, bevor der Wert irgendwo auftaucht. Ein 80er Kadenzwert in der Ausgabe ist immer ein Fehler.
+- **Pace in min/km** (`M:SS/km`). `get_activities` und `get_activity` liefern sie schon so; andere Quellen liefern oft m/s: `min/km = 60 / (m_pro_s × 3,6)`. m/s und km/h tauchen in der Ausgabe nie auf.
+- **Kadenz in Schritten pro Minute** (`spm`, beide Beine — wie Garmin es anzeigt, typisch ~160–185). `cadence_spm` aus `get_activities` ist schon so gezählt; andere Quellen liefern oft Schritte pro Bein (~80–92) → **mit 2 multiplizieren**, bevor der Wert irgendwo auftaucht. Ein 80er Kadenzwert in der Ausgabe ist immer ein Fehler.
 - Distanzen in km (Meter ÷ 1000), Höhe in m.
 
 ## Wochentabelle: km pro Tag + Σ (hart, immer)
 
 Jede Tages-Tabelle einer Woche — Rückblick, Entwurf, ad hoc gezeigt — trägt rechts eine **km-Spalte** und unten eine **Summenzeile**.
 
-- **Durchgeführter Tag → Ist** aus `list_activities` (Wochen-Bereich Mo 00:00 – So 23:59). Wert = **Tagessumme aller Läufe** (Ein-/Auslaufen + Hauptteil + separat geloggte wu/cd), Meter ÷ 1000, eine Nachkommastelle (`8,0`).
+- **Durchgeführter Tag → Ist** aus `get_activities` (Wochen-Bereich Mo – So). Wert = **Tagessumme aller Läufe** (Ein-/Auslaufen + Hauptteil + separat geloggte wu/cd), Meter ÷ 1000, eine Nachkommastelle (`8,0`).
 - **Geplanter Tag → Schätzung** aus der geplanten Einheit, markiert als `~15 (Plan)`. Zeit-Vorgaben über die Easy-/Ziel-Pace umrechnen (80' easy @ ~4:50 ≈ 16 km), Workout-Tage inkl. wu/cd.
 - **Σ Woche:** solange die Woche läuft **Ist + Plan getrennt** (`Ist 17,8 + Plan ~62 ≈ ~80`), nach Abschluss **reines Ist** (`Σ 96`).
 - **Multisport** (Rad/Schwimmen/Wandern, auch Alltagsradfahren) ist aerobe Cross-Last: als Gesamtbelastung einordnen, außerhalb der Lauf-km und ohne Verrechnung gegen das Lauf-Soll.

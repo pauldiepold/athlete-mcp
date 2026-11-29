@@ -23,7 +23,7 @@ _Vermeide_: Credentials, Account-Daten
 Warum ein Login gescheitert ist — `zugangsdaten` (Final Surge hat den Athleten abgelehnt) oder `nicht_erreichbar` (Final Surge hat *uns* abgelehnt oder geschwiegen). Die einzige Unterscheidung, die für ihn einen Unterschied macht: prüfen oder abwarten. Ein falsches Passwort meldet Final Surge als HTTP 200 mit `success: false`, nicht als 401 — die Einordnung hängt deshalb am Feld, nicht am Status.
 
 **Absolvierter Lauf**:
-Das tatsächlich gelaufene Ergebnis. Liegt außerhalb dieses Servers — kommt über den Strava-Connector. Dieser Server vermischt Plan und Ist bewusst nicht.
+Das tatsächlich gelaufene Ergebnis. Liegt außerhalb dieses Kontexts — es kommt seit [src/garmin/ADR-0004](../garmin/docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md) aus Garmin (*Aktivität*, siehe [Garmin](../garmin/CONTEXT.md)). Final Surge liefert die Ist-Daten zwar mit, sie werden aber bewusst verworfen: Plan und Ist werden nicht vermischt.
 
 **Ruhetag**:
 Ein Workout, dessen Aktivität den `activity_type_name` „Ruhetag" trägt (Account-Sprache Deutsch). Markiert einen geplanten Ruhetag — kein Lauf.

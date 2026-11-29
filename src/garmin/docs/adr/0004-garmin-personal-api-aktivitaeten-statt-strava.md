@@ -69,3 +69,19 @@ Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten lieg
 - Jeder Athlet muss einmal einen Key anlegen und ihn je nach Laufzeit erneuern. Die Erinnerung übernimmt das System.
 - Readiness und Hauttemperatur sind ab dem Umstieg Lücken. Für Altdaten bleibt das Archiv die Quelle.
 - Die Bedingungen erlauben den Key nur dem Inhaber für eigene Tools. Bei uns trägt jeder Athlet seinen eigenen Key zu seinem eigenen Konto ein, für den persönlichen Gebrauch.
+
+## Nachtrag (Issue #77): Umsetzung der Aktivitäten
+
+Was bei der Umsetzung dazukam, weil die Entscheidungen oben es offenließen:
+
+- **Abgefragte Tage** (`aktivitaet_tag` neben `aktivitaet`): Ein Tag ohne Aktivität hinterlässt keine Zeile. Ohne Markierung fragte jeder Read-Through über einen Ruhetag erneut bei Garmin nach. Markiert wird ein Tag erst, wenn alle seine Aktivitäten im Archiv sind.
+- **Der Cron sucht das ganze Nachlauffenster ab**, nicht nur Lücken: Die Suche kostet einen Abruf, schon archivierte Aktivitäten werden nie wieder heruntergeladen, und eine spät synchronisierte Uhr fällt so trotzdem auf.
+- **Ein Tool-Aufruf lädt höchstens 20 neue Aktivitäten** (je Detail + FIT), die neuesten zuerst. Eine Frage nach Monaten, die noch nicht im Archiv liegen, ließe den Chat sonst minutenlang warten. Der Rest bleibt offen, ein Hinweis sagt es, der nächste Aufruf holt weiter. Das Jahr füllt die Queue (#78).
+- **`get_activity` liest nur das Archiv**: Die Id kommt aus `get_activities`, und dabei ist die Aktivität schon importiert.
+- **Einheiten schon im Archiv**: Pace als `M:SS` je km, Kadenz in Schritten pro Minute (beim Laufen verdoppelt), Distanzen in km. Die Verläufe in R2 bleiben roh (m/s, m), umgerechnet und ausgedünnt wird beim Abruf.
+- **Von Hand angelegte Aktivitäten** haben kein FIT. Sie werden mit Eckdaten und ohne Runden archiviert, die Session-Werte kommen dann aus der Suche.
+- Der **download-service** antwortet auf `Accept: application/json` mit 406. Das ZIP wird mit `*/*` geholt.
+- **Ein FIT, das sich nicht lesen lässt**, gilt nicht als gescheiterter Import. Sonst bliebe sein Tag für immer offen. Archiviert werden dann Eckdaten ohne Runden, das Original liegt trotzdem in R2. Ein gescheiterter Download wird dagegen wiederholt.
+- **Die Erstbefüllung startet auch, wenn nur Aktivitäts-Tage offen sind.** Ihr Zustand beschreibt weiter nur die Körperdaten. Sonst bekäme ein Athlet, dessen Körperdaten der Cron längst gefüllt hat, seine 30 Tage Aktivitäten nie.
+- **`get_training_load` sagt ausdrücklich, wenn seine Summen zu niedrig sind**, weil noch Aktivitäten aufgeschoben sind.
+- Die Zeitraum-Tools heißen wie die übrigen `start_date`/`end_date` statt `from`/`to`.

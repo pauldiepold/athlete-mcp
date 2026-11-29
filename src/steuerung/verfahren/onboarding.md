@@ -12,21 +12,22 @@ Der Weg vom leeren Store zum ersten Steuerungsplan. Das Technische — Konto, Ve
    **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nicht überschreiben, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ins Wochenverfahren übergeben.
 2. `get_upcoming_workouts()` — liefert entweder Coach-Einheiten oder den Satz, dass Final Surge noch nicht verbunden ist (mitsamt Link). Beides ist eine Antwort auf die Frage „hat er einen Coach-Plan?".
 3. `get_body_metrics_range(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage, weil die Erstbefüllung beim Verbinden genau diesen Zeitraum holt. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
-4. **Aktivitäts-Historie (Strava)** — der ergiebigste Block, siehe nächster Abschnitt.
+4. **Aktivitäts-Historie** (`get_training_load`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
 5. `get_web_links()` — die Browser-Links (Startseite, Körperdaten-Verläufe, Trainingsbuch, Tages-Detail, Einstellungen). Die brauchst du gleich mehrfach.
 
 Erzähl dem Athleten in **einem** Satz, was du vorgefunden hast („Final Surge ist verbunden, Garmin noch nicht"), statt ihn nach seinem eigenen Setup zu befragen.
 
 ## Aus der Aktivitäts-Historie ableiten (statt fragen)
 
-Der Strava-Connector kennt Monate an Ist-Daten. Die halbe Form-Anamnese steht dort schon — **erst ableiten, dann höchstens validieren**. Fehlt der Connector, rutschen diese Punkte bewusst zurück ins Interview.
+Garmin kennt die Ist-Daten des Athleten. Die halbe Form-Anamnese steht dort schon — **erst ableiten, dann höchstens validieren**. Ist Garmin nicht verbunden, rutschen diese Punkte bewusst zurück ins Interview.
 
 Ziehen:
 
-- `get_athlete_profile()` — Stammdaten (Gewicht, Geschlecht, Ort), sofern gepflegt.
-- `list_activities` über die **letzten 12 Wochen** — die Basis für fast alles unten. Bei erkennbarem Aufbau/Wiedereinstieg zusätzlich 6–12 Monate grob überfliegen.
-- `get_activity_performance` / `get_activity_streams` für die **2–3 aussagekräftigsten Einheiten** (jüngstes Rennen, härtester Workout, längster Longrun).
-- `get_athlete_zones()` — HF-Zonen und, falls gesetzt, Schwellen-HF.
+- `get_training_load` über die **letzten 12 Wochen** — Umfang, Anzahl, Höhenmeter und Zeit in HF-Zonen je Woche und Sportart, die Basis für fast alles unten. Bei erkennbarem Aufbau/Wiedereinstieg zusätzlich 6–12 Monate grob überfliegen.
+- `get_activities` über dieselbe Spanne bzw. einzelne Wochen daraus — Struktur, Longruns und Qualitätseinheiten samt Runden.
+- `get_activity(id, streams: true)` für die **2–3 aussagekräftigsten Einheiten** (jüngstes Rennen, härtester Workout, längster Longrun).
+- Was beim Verbinden noch nicht geholt war, holt ein Abruf nach — bei Monaten nur einen Teil auf einmal, die Antwort sagt dann, dass etwas fehlt. Denselben Zeitraum noch einmal abrufen, bis der Hinweis verschwindet, und erst dann Zahlen ableiten.
+- Hat Claude zusätzlich einen eigenen Strava-Connector, taugt er optional für Titel und Beschreibungen — die Zahlen kommen aus Garmin.
 
 Ableiten und in Zahlen fassen:
 
@@ -36,7 +37,7 @@ Ableiten und in Zahlen fassen:
 - **Form-Anker:** bestes jüngeres Rennen bzw. Benchmark-Workout → Fitness-Kennzahl → Anker-Paces (MP, Schwelle, VO2/5K). Als *abgeleitet* markieren, nicht als gemessen.
 - **Erholung:** typische HF bei Easy-Pace als grobe Referenz, falls Zonen gepflegt sind.
 
-⚠️ **Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace kommt oft als m/s: `min/km = 60 / (m_pro_s × 3,6)`, Ausgabe als `M:SS/km` (m/s und km/h tauchen nie auf). Kadenz kommt pro Bein (~80–92) → **mit 2 multiplizieren** (`spm`, ~160–185).
+⚠️ **Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace und Kadenz liefert `get_activities` schon als `M:SS/km` und `spm`; aus anderen Quellen kommt Pace oft als m/s (`min/km = 60 / (m_pro_s × 3,6)`, m/s und km/h tauchen nie auf) und Kadenz pro Bein (~80–92) → **mit 2 multiplizieren** (`spm`, ~160–185).
 
 **Validieren statt fragen.** Leg ihm das abgeleitete Bild als kurze Liste hin und lass es bestätigen oder korrigieren — das ist eine Frage, nicht sechs:
 
@@ -85,7 +86,7 @@ Aus Abgeleitetem und Antworten via `set_training_profile(content)` einen **schla
 
 **Konfiguration** (Coach ja/nein + Quelle, Zielrennen mit Datum, Nebenrennen mit Priorität) · **Wer & Ziel** (inkl. Erfahrung/Historie, soweit bekannt) · **Form-Snapshot** (Stand-Datum, Fitness-Kennzahl, Anker-Paces: MP, Schwelle, VO2/5K, dazu Umfang-Median und Struktur aus der Historie) · **Rahmen & Verfügbarkeit** (Trainingstage, Longrun-Tag, Zeitfenster, harte Grenzen, bekannte Abwesenheiten) · **Gesundheit & Historie** (Beschwerden, Verletzungen, Ausfallzeiten) · **Erholungs-Baseline** (sofern Körperdaten vorliegen) · **Strategische Entscheidungen** · **Trainingsblock** (grobe Phasen bis zum Rennen) · **Offene Punkte** (was im Interview offen blieb) · **Datenquellen** · **Änderungslog** (erste Zeile: angelegt am, beim Einstieg).
 
-Kein Roman. Was du nicht weißt, kommt unter „Offene Punkte", nicht als erfundene Zahl in den Snapshot. **Abgeleitete Werte als abgeleitet kennzeichnen** (Quelle + Zeitraum, z. B. „Umfang-Median 62 km — Strava, letzte 8 Wochen"), bestätigte als bestätigt. Anker-Paces aus der Fitness-Kennzahl ableiten und als Orientierung markieren.
+Kein Roman. Was du nicht weißt, kommt unter „Offene Punkte", nicht als erfundene Zahl in den Snapshot. **Abgeleitete Werte als abgeleitet kennzeichnen** (Quelle + Zeitraum, z. B. „Umfang-Median 62 km — Garmin, letzte 8 Wochen"), bestätigte als bestätigt. Anker-Paces aus der Fitness-Kennzahl ableiten und als Orientierung markieren.
 
 **Das Vorhandensein des Steuerungsplans _ist_ das Fertig-Signal** des Einstiegs — abgeleitet, nicht gemeldet; ein Flag daneben gibt es nicht. Dieser Schreibvorgang ist der Moment, in dem das Setup aufhört, Setup zu sein.
 

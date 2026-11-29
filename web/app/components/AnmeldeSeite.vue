@@ -118,8 +118,8 @@ const saeulen = [
   {
     icon: 'i-lucide-activity',
     titel: 'Claude hat deine Zahlen',
-    text: 'Schlaf, HRV und Belastung von der Garmin-Uhr, der Trainingsplan deines '
-      + 'Coaches, später auch Strava — im Chat sofort da. Ohne Abtippen, ohne '
+    text: 'Deine Läufe mit allen Runden, Schlaf und HRV von der Garmin-Uhr, der '
+      + 'Trainingsplan deines Coaches — im Chat sofort da. Ohne Abtippen, ohne '
       + 'Screenshots.',
   },
   {

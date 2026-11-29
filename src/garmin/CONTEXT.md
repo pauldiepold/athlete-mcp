@@ -1,11 +1,11 @@
 # Garmin
 
-Stellt die täglichen **Körperdaten** der Athleten aus Garmin Connect bereit, damit Claude den physiologischen Zustand neben dem Trainingsplan lesen kann. Angebunden seit [ADR-0004](./docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md) über die offizielle **Garmin Personal API** mit einem Key, den jeder Athlet selbst anlegt — vorher über die inoffizielle Connect-App-API mit SSO-Login. Archive-first in D1 (siehe [ADR-0001](./docs/adr/0001-koerperdaten-live-api-archive-first.md)).
+Stellt die täglichen **Körperdaten** der Athleten aus Garmin Connect bereit, damit Claude den physiologischen Zustand neben dem Trainingsplan lesen kann — und seit Issue #77 die absolvierten **Aktivitäten**, das Ist, mit Runden und Verläufen. Angebunden seit [ADR-0004](./docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md) über die offizielle **Garmin Personal API** mit einem Key, den jeder Athlet selbst anlegt — vorher über die inoffizielle Connect-App-API mit SSO-Login. Archive-first in D1 (siehe [ADR-0001](./docs/adr/0001-koerperdaten-live-api-archive-first.md)); die großen Teile der Aktivitäten liegen in R2.
 
 ## Sprache
 
 **Körperdaten**:
-Die täglichen physiologischen Messwerte eines Athleten aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body Battery, VO2max). Der dritte Datentyp neben dem geplanten *Workout* (Final Surge) und dem *absolvierten Lauf* — und keiner von beiden. Training Readiness und Hauttemperatur gehörten bis ADR-0004 dazu; die Personal API liefert sie nicht, Altzeilen im Archiv tragen sie weiter.
+Die täglichen physiologischen Messwerte eines Athleten aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body Battery, VO2max). Der dritte Datentyp neben dem geplanten *Workout* (Final Surge) und der absolvierten *Aktivität* — und keiner von beiden, obwohl die Aktivität aus derselben Quelle kommt. Training Readiness und Hauttemperatur gehörten bis ADR-0004 dazu; die Personal API liefert sie nicht, Altzeilen im Archiv tragen sie weiter.
 _Vermeide_: Wellness, Gesundheitsdaten, Vitaldaten, Metriken
 
 **Tagesform**:
@@ -24,7 +24,7 @@ Die letzten 14 Tage, die der tägliche Cron bei jedem Lauf auf fehlende Archivze
 _Vermeide_: Retry, Backfill (der ist der manuelle, unbegrenzte Lauf)
 
 **Erstbefüllung**:
-Die letzten 30 Tage Körperdaten, die direkt nach dem Herstellen der Garmin-Verbindung **im Hintergrund** geholt werden (`waitUntil`), damit das Dashboard nicht bis zum nächsten Cron-Lauf um 5 Uhr leer bleibt. Ausgelöst durch das Hinterlegen des *Personal API Keys*. Sie füllt den Bereich, den ein neues Konto noch gar nicht hat — anders als das *Nachlauffenster* frischt sie nichts auf: **ein Tag mit Archivzeile wird nie erneut abgerufen**, auch heute nicht. Weil ein Hintergrundlauf keine Zustellgarantie hat, ist sie vom Athleten **wiederholbar** und hinterlässt einen beobachtbaren Zustand (`user:<id>:garmin:erstbefuellung`: `laeuft` / `fertig` / `gescheitert`) — ohne den wäre „lädt gerade" von „verbunden, aber leer" nicht zu unterscheiden, und ein zweiter Lauf liefe in ein ratelimitetes Garmin. Ein *laufender* Zustand sperrt den nächsten und läuft nach 15 Minuten von selbst ab, damit ein verschwundener Lauf das Konto nicht dauerhaft blockiert. Die 30 Tage passen in ein *Stück*, also vier Abrufe. Ein Jahr über eine Queue ist ein eigenes Issue (#78).
+Die letzten 30 Tage Körperdaten, die direkt nach dem Herstellen der Garmin-Verbindung **im Hintergrund** geholt werden (`waitUntil`), damit das Dashboard nicht bis zum nächsten Cron-Lauf um 5 Uhr leer bleibt. Ausgelöst durch das Hinterlegen des *Personal API Keys*. Sie füllt den Bereich, den ein neues Konto noch gar nicht hat — anders als das *Nachlauffenster* frischt sie nichts auf: **ein Tag mit Archivzeile wird nie erneut abgerufen**, auch heute nicht. Weil ein Hintergrundlauf keine Zustellgarantie hat, ist sie vom Athleten **wiederholbar** und hinterlässt einen beobachtbaren Zustand (`user:<id>:garmin:erstbefuellung`: `laeuft` / `fertig` / `gescheitert`) — ohne den wäre „lädt gerade" von „verbunden, aber leer" nicht zu unterscheiden, und ein zweiter Lauf liefe in ein ratelimitetes Garmin. Ein *laufender* Zustand sperrt den nächsten und läuft nach 15 Minuten von selbst ab, damit ein verschwundener Lauf das Konto nicht dauerhaft blockiert. Die 30 Tage passen in ein *Stück*, also vier Abrufe. Seit Issue #77 nimmt sie die *Aktivitäten* derselben 30 Tage mit (heute eingeschlossen); die zählen nicht in ihren Zustand, der beschreibt die Körperdaten. Angestoßen wird sie deshalb auch, wenn nur Aktivitäts-Tage offen sind — sonst bekäme ein Athlet, dessen Körperdaten der Cron längst gefüllt hat, seine Aktivitäten nie über sie. Ein Jahr über eine Queue ist ein eigenes Issue (#78).
 _Vermeide_: Backfill (das ist das lokale CLI), Nachlauf, Import, Sync
 
 **Verschleppte Tage**:
@@ -81,6 +81,27 @@ _Vermeide_: Kalenderwoche (mehrdeutig zwischen Nummer und Schlüssel), KW-Nummer
 
 **Body-Battery-Bilanz**:
 Geladen minus verbraucht über einen Tag. Positiv an einem Ladetag, negativ an einem Zehrtag. Fehlt eine der beiden Seiten, ist die Bilanz eine Lücke — eine fehlende Seite als Null zu rechnen würde einen Tag erfinden.
+
+**Aktivität**:
+Eine absolvierte Einheit aus Garmin — das **Ist** (Issue #77, ADR-0004). In D1 (`aktivitaet`, je `activity_id`) liegt die schlanke Form, aus der die Tools lesen (`formatAktivitaet`): Eckdaten aus der Aktivitätssuche (Typ, lokaler Start, Distanz, Zeit, Pace, Höhenmeter, Ø/Max-HF, Kadenz, Leistung, Kalorien, die Zeit in HF-Zonen), Werte der Uhr aus der Session des FIT (Training Effect aerob/anaerob, RPE/Feel, NP, Laufdynamik) und die *Runden*. In R2 liegen daneben das FIT-ZIP, das rohe Detail-JSON und die *Verläufe* — vernichtet wird nichts. Ihr **Tag** ist das lokale Datum des Starts. Eine einmal archivierte Aktivität wird nie wieder heruntergeladen. Die **Sportart** (`sport`) ist die grobe des FIT (Laufband und Halle sind `running`), ohne FIT aus Garmins Typ abgeleitet — nach ihr fasst `get_training_load` zusammen.
+Einheiten wie in den Verfahren: km, Pace als `M:SS` je km, Kadenz in **Schritten pro Minute** (das FIT zählt beim Laufen je Bein und wird verdoppelt, beim Rad nicht).
+_Vermeide_: Lauf (es gibt auch Krafttraining), Workout (das ist der Plan aus Final Surge), absolvierter Lauf (Strava)
+
+**Runde**:
+Eine Lap-Message aus dem FIT-Original — so, wie die Uhr sie aufgezeichnet hat, automatisch je km oder je Schritt eines Workouts: Distanz, Zeit, Pace, Ø/Max-HF, Kadenz, Leistung, Höhenmeter und Garmins Einordnung (`intensity`: `warmup`, `active`, `rest`, `cooldown`, `interval`). Nur das FIT kennt sie; das Detail-JSON fasst sie nach Typ zusammen und taugt deshalb nicht. Runden kommen bei jeder Aktivität mit, weil eine Schlüsseleinheit ohne sie nicht prüfbar ist.
+_Vermeide_: Split (Garmins `splitSummaries` sind etwas anderes), Lap (im Gespräch)
+
+**Verlauf**:
+Eine Messgröße einer Aktivität über die Zeit (HF, Geschwindigkeit, Höhe, Kadenz, Leistung, Distanz), aus den 1-Hz-Records des FIT. Liegt **spaltenweise** und in voller Auflösung in R2 und wird erst beim Abruf ausgedünnt (`get_activity` mit `streams`, gemittelt auf `resolution` Punkte, Default 500). GPS gehört nicht dazu — das bleibt im Original.
+_Vermeide_: Stream (im Gespräch), Zeitreihe (reserviert, siehe *Körperdaten-Serie*), Körperdaten-Serie
+
+**Abgefragter Tag**:
+Ein Tag, dessen Aktivitäten vollständig im Archiv sind (`aktivitaet_tag`). Nötig, weil ein Tag ohne Aktivität — der Normalfall — anders als ein *leerer Tag* der Körperdaten keine Zeile hinterlässt; ohne die Markierung fragte jeder Read-Through über einen Ruhetag erneut bei Garmin. Scheitert der Import einer Aktivität oder wird er aufgeschoben, bleibt ihr Tag **offen** und wird beim nächsten Abruf wieder versucht. Heute und gestern holt der Read-Through trotzdem immer live, und der Cron sucht jeden Morgen das ganze *Nachlauffenster* ab, unabhängig von Markierungen — die Suche kostet einen Abruf, und so fällt auch eine spät synchronisierte Uhr auf.
+_Vermeide_: geprüfter Tag, Sync-Marker
+
+**Import** (einer Aktivität):
+Detail-JSON und FIT-ZIP holen, das FIT parsen, die schlanke Form in D1 und die Blobs in R2 schreiben (`importiereAktivitaeten`) — die gemeinsame Stelle von Read-Through, Cron und Erstbefüllung. Das Gegenstück zum *Hol-Lauf* der Körperdaten, aber bewusst **kein** Hol-Lauf: Er setzt keinen Fehler-Marker. Ein Tool-Aufruf lädt höchstens 20 neue Aktivitäten herunter (`IMPORT_JE_ABRUF`), die neuesten zuerst; der Rest bleibt offen, ein Hinweis sagt es, und der nächste Aufruf holt die nächsten. Der Aktivitäts-Teil von Cron und Erstbefüllung setzt keinen Fehler-Marker und färbt deren Bilanz nicht — er loggt und wird beim nächsten Lauf wiederholt.
+_Vermeide_: Sync, Backfill
 
 **SSO-Widget-Flow, DI-Bündel, MFA-Zwischenzustand** *(entfallen mit ADR-0004)*:
 Der inoffizielle Login bei Garmin (`/sso/embed` → `/sso/signin` → Service-Ticket → Tausch bei `diauth.garmin.com`), das daraus gespeicherte Token-Bündel (`di_token`, `di_refresh_token`, `di_client_id`) und der kurzlebige Zwischenzustand einer offenen Zwei-Faktor-Abfrage (`garmin:mfa:<handle>`). Alles samt Code und Tests entfernt; ersetzt durch *Personal API Key* und *Token*. Alte DI-Bündel können noch unter `user:<id>:garmin` liegen und gelten als nicht verbunden; `user:<id>:garmin:profile` (der `display_name` für den alten Schlaf-Endpunkt) wird beim Hinterlegen eines Keys gelöscht.
