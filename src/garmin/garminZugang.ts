@@ -64,9 +64,11 @@ export class GarminKeyUngueltig extends Error {
  * Eigener Satz neben `FEHLER_MELDUNG.garmin`, weil die Aufgabe eine andere ist: Hier
  * hilft kein Abwarten, nur ein neuer Key.
  *
- * Steht neben `GarminKeyUngueltig` und nicht in `verbindungen`: Der Satz ist
- * Garmin-Wissen, und `verbindungen` hängt von `garmin/` ab, nicht umgekehrt
- * (Issue #79).
+ * Steht neben `GarminKeyUngueltig` und nicht in `verbindungen` (Issue #79): Der Satz
+ * ist Garmin-Wissen. `garmin/` nimmt aus `verbindungen` nur das Allgemeine — Marker
+ * setzen und löschen, die Meldung für eine gewöhnliche Störung —, während
+ * `verbindungen` den Garmin-Zugang selbst liest. Ein Garmin-Satz in `verbindungen`,
+ * den `garmin/` sich wieder abholt, wäre die verkehrte Richtung.
  */
 export const GARMIN_KEY_ABGELEHNT =
   "Garmin hat deinen Personal API Key abgelehnt — vermutlich ist er abgelaufen oder " +
