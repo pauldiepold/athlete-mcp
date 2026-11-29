@@ -15,9 +15,18 @@
  *
  * Fehler bleiben lokal: ein gescheiterter Tag blockiert die übrigen Tage desselben
  * Athleten nicht und ein gescheiterter Athlet nicht die übrigen.
+ *
+ * Seit ADR-0004 holt derselbe Lauf auch die **Aktivitäten** des Nachlauffensters —
+ * gleiche Quelle, gleicher Key. Er sucht dafür jeden Morgen das ganze Fenster ab: Die
+ * Suche kostet einen Abruf, schon archivierte Aktivitäten werden nicht noch einmal
+ * heruntergeladen, und so fällt auch eine Einheit auf, die die Uhr erst Tage später
+ * synchronisiert hat.
  */
 
 import { listKvKeys } from "../kvKeys.js";
+import type { AktivitaetStore } from "./aktivitaetImport.js";
+import { holeAktivitaetenZeitraum } from "./aktivitaetenZeitraum.js";
+import type { AktivitaetenLaufBilanz } from "./aktivitaetenZeitraum.js";
 import { meldeFehler } from "../verbindungen.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
@@ -52,12 +61,20 @@ export interface KoerperdatenCronBilanz {
    * Key mehr). Dann ist `offen` 0, obwohl Tage offen wären.
    */
   fehler?: string;
+  /** Was der Aktivitäts-Teil desselben Laufs erreicht hat; fehlt, wenn er nicht lief. */
+  aktivitaeten?: AktivitaetenLaufBilanz;
 }
 
 export interface KoerperdatenCronOptions {
   kv: KVNamespace;
   /** Dieselbe Archiv-Schnittstelle wie im Read-through; `KoerperdatenArchive` erfüllt sie. */
   archiv: KoerperdatenStore;
+  /**
+   * Das Aktivitäten-Archiv (`AktivitaetArchive`). Ohne läuft nur der Körperdaten-Teil —
+   * optional, damit die Tests des Körperdaten-Teils ohne zweites Archiv auskommen; der
+   * Nitro-Task reicht es immer herein.
+   */
+  aktivitaeten?: AktivitaetStore;
   /** Heutiges Datum YYYY-MM-DD in der Zeitzone des Athleten. */
   heute: string;
   /**
@@ -92,6 +109,7 @@ export async function listGarminUsers(kv: KVNamespace): Promise<string[]> {
 export async function laufeKoerperdatenCron({
   kv,
   archiv,
+  aktivitaeten,
   heute,
   buildClient,
   fetchLive,
@@ -125,7 +143,27 @@ export async function laufeKoerperdatenCron({
         logFehler,
       });
 
-      bilanzen.push({ userId, ...bilanz });
+      // Die Aktivitäten erst nach den Körperdaten: Scheitert schon der Client
+      // (kein Key), ist der Athlet im `catch` unten gelandet und hier gar nicht erst.
+      const aktivitaetenBilanz = aktivitaeten
+        ? await holeAktivitaetenZeitraum({
+            kv,
+            store: aktivitaeten,
+            userId,
+            start: fensterStart(heute),
+            end: addDays(heute, -1),
+            etikett: "Cron Aktivitäten",
+            buildClient,
+            log,
+            logFehler,
+          })
+        : undefined;
+
+      bilanzen.push({
+        userId,
+        ...bilanz,
+        ...(aktivitaetenBilanz ? { aktivitaeten: aktivitaetenBilanz } : {}),
+      });
     } catch (err) {
       const fehler = (err as Error).message;
 

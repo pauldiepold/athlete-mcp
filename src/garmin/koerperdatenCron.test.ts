@@ -7,6 +7,8 @@ import type { GarminClient } from "./garminClient.js";
 import { GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang.js";
 import { addDays } from "./koerperdatenNachlauf.js";
 import { GARMIN_KEY_ABGELEHNT } from "../verbindungen.js";
+import { garminAttrappe, speicherArchiv } from "./fixtures/aktivitaetAttrappen.js";
+import { AKTIVITAET_LAUF } from "./fixtures/personalApiAntworten.js";
 
 /**
  * Fake-KV mit `list({ prefix, cursor })`. `seitengroesse` erzwingt Pagination —
@@ -325,5 +327,50 @@ describe("laufeKoerperdatenCron und der Fehler-Marker", () => {
     });
 
     expect(kv.geschrieben.has(MARKER)).toBe(false);
+  });
+});
+
+describe("laufeKoerperdatenCron: Aktivitäten im selben Lauf", () => {
+  const HEUTE_A = "2026-03-02";
+  const LAUF_GESTERN = { ...AKTIVITAET_LAUF, activityId: 3001, startTimeLocal: "2026-03-01 08:00:00" };
+  const LAUF_ALT = { ...AKTIVITAET_LAUF, activityId: 3002, startTimeLocal: "2026-02-10 08:00:00" };
+
+  it("sucht das ganze Nachlauffenster ab und importiert, was fehlt", async () => {
+    const quelle = garminAttrappe([LAUF_GESTERN, LAUF_ALT]);
+    const aktivitaeten = speicherArchiv();
+
+    const [bilanz] = await laufeKoerperdatenCron({
+      kv: fakeKv(["user:paul:garmin"]),
+      archiv: fakeArchiv().archiv,
+      aktivitaeten,
+      heute: HEUTE_A,
+      buildClient: async () => quelle as unknown as GarminClient,
+      fetchLive: zeitraum,
+      ...stilleLogs,
+    });
+
+    // Das Fenster reicht 14 Tage zurück bis gestern — der Lauf vom 10.02. liegt davor.
+    expect(quelle.sucheAktivitaeten).toHaveBeenCalledWith("2026-02-16", "2026-03-01");
+    expect([...aktivitaeten.zeilen.keys()]).toEqual([3001]);
+    expect(bilanz!.aktivitaeten).toEqual({ gefunden: 1, importiert: 1, gescheitert: [] });
+  });
+
+  it("lässt die Körperdaten stehen, wenn die Aktivitätssuche scheitert", async () => {
+    const quelle = garminAttrappe([]);
+    quelle.sucheAktivitaeten.mockRejectedValue(new Error("HTTP 503"));
+    const { archiv, geschrieben } = fakeArchiv();
+
+    const [bilanz] = await laufeKoerperdatenCron({
+      kv: fakeKv(["user:paul:garmin"]),
+      archiv,
+      aktivitaeten: speicherArchiv(),
+      heute: HEUTE_A,
+      buildClient: async () => quelle as unknown as GarminClient,
+      fetchLive: zeitraum,
+      ...stilleLogs,
+    });
+
+    expect(geschrieben.length).toBeGreaterThan(0);
+    expect(bilanz!.aktivitaeten).toEqual({ fehler: "HTTP 503" });
   });
 });

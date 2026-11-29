@@ -1,6 +1,7 @@
 /**
  * Tiefes Modul: kapselt die **Garmin Personal API** (ADR-0004) — Pendant zu
- * FinalSurgeClient. Token-Quelle rein, rohe Körperdaten eines Zeitraums raus.
+ * FinalSurgeClient. Token-Quelle rein, rohe Körperdaten eines Zeitraums bzw. rohe
+ * Aktivitäten (Suche, Detail, FIT-Original) raus.
  * Versteckt Basis-URL, Endpunkte, ihre jeweilige Hülle (`{ data }`,
  * `{ hrvSummaries }`, nackte Liste), Bearer-Auth und den einmaligen Neu-Tausch bei
  * einem 401. Die Formatierung auf die schlanke Körperdaten-Form bleibt bei
@@ -20,6 +21,13 @@ import type {
 } from "./formatKoerperdaten.js";
 import { GarminKeyUngueltig, PERSONAL_API_BASIS } from "./garminZugang.js";
 import type { TokenQuelle } from "./garminZugang.js";
+import type { RawAktivitaetSuche } from "./formatAktivitaet.js";
+
+/**
+ * Seitengröße der Aktivitätssuche. `limit=1000` beantwortet Garmin mit einer 500
+ * (ADR-0004); 100 trägt, und geblättert wird über `start`.
+ */
+export const AKTIVITAETEN_JE_SEITE = 100;
 
 /**
  * Die längste Spanne, die ein einzelner Abruf abdecken darf. Die Schlaf-Summaries sind
@@ -79,6 +87,41 @@ export class GarminClient {
   }
 
   /**
+   * Alle Aktivitäten mit lokalem Startdatum in [start, end] (inklusive), neueste
+   * zuerst, wie Garmin sie liefert. Geblättert wird, solange eine Seite voll ist —
+   * eine Woche passt in eine Seite, ein Jahr braucht mehrere.
+   */
+  async sucheAktivitaeten(start: string, end: string): Promise<RawAktivitaetSuche[]> {
+    const alle: RawAktivitaetSuche[] = [];
+    for (let versatz = 0; ; versatz += AKTIVITAETEN_JE_SEITE) {
+      const seite = await this.get<RawAktivitaetSuche[]>(
+        `/activitylist-service/activities/search/activities?startDate=${start}&endDate=${end}` +
+          `&limit=${AKTIVITAETEN_JE_SEITE}&start=${versatz}`,
+      );
+      const treffer = Array.isArray(seite) ? seite : [];
+      alle.push(...treffer);
+      if (treffer.length < AKTIVITAETEN_JE_SEITE) return alle;
+    }
+  }
+
+  /**
+   * Das Detail-JSON einer Aktivität als **rohen Text** — es wird unverändert in R2
+   * archiviert, nicht gelesen (es enthält weder Runden noch Verläufe, ADR-0004).
+   */
+  async getAktivitaetDetail(id: number): Promise<string> {
+    const res = await this.abrufMitNeuTausch(`/activity-service/activity/${id}`);
+    return res.text();
+  }
+
+  /** Das FIT-Original einer Aktivität: ein ZIP mit genau einer `.fit`, als Bytes. */
+  async getAktivitaetFit(id: number): Promise<Uint8Array> {
+    // Mit `Accept: application/json` antwortet der download-service mit 406 — das ZIP
+    // ist kein JSON. Live geprüft am 29.11.2026.
+    const res = await this.abrufMitNeuTausch(`/download-service/files/activity/${id}`, "*/*");
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  /**
    * Ein Abruf. Ein leerer Body (204 No Content) ist kein Fehler, sondern „für diesen
    * Zeitraum gibt es nichts" und wird zu `null` — der Aufrufer macht daraus die leere
    * Liste (ADR-0003).
@@ -89,23 +132,30 @@ export class GarminClient {
    * einmal 401, gilt der Key ebenso als ungültig.
    */
   private async get<T>(pfad: string): Promise<T | null> {
-    let res = await this.abruf(pfad, await this.tokens.token());
+    const body = await (await this.abrufMitNeuTausch(pfad)).text();
+    return body.trim() === "" ? null : (JSON.parse(body) as T);
+  }
+
+  /** Der Abruf samt Neu-Tausch bei 401 und Fehler bei jedem anderen Nicht-2xx. */
+  private async abrufMitNeuTausch(
+    pfad: string,
+    accept: string = "application/json",
+  ): Promise<Response> {
+    let res = await this.abruf(pfad, await this.tokens.token(), accept);
     if (res.status === 401) {
-      res = await this.abruf(pfad, await this.tokens.token({ erzwingen: true }));
+      res = await this.abruf(pfad, await this.tokens.token({ erzwingen: true }), accept);
       if (res.status === 401) throw new GarminKeyUngueltig(401);
     }
 
     if (!res.ok) {
       throw new Error(`Garmin Personal API HTTP ${res.status} (${pfad.split("?")[0]})`);
     }
-
-    const body = await res.text();
-    return body.trim() === "" ? null : (JSON.parse(body) as T);
+    return res;
   }
 
-  private abruf(pfad: string, token: string): Promise<Response> {
+  private abruf(pfad: string, token: string, accept: string): Promise<Response> {
     return fetch(`${this.basis}${pfad}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      headers: { Authorization: `Bearer ${token}`, Accept: accept },
     });
   }
 }

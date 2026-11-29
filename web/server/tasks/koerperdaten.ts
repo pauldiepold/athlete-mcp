@@ -17,6 +17,7 @@
  * `pnpm dev:cron` + `curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"`.
  */
 
+import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { laufeKoerperdatenCron } from '@shared/garmin/koerperdatenCron'
 import { heuteInBerlin } from '@shared/zeitzone'
@@ -24,7 +25,7 @@ import { heuteInBerlin } from '@shared/zeitzone'
 export default defineTask({
   meta: {
     name: 'koerperdaten',
-    description: 'Holt pro Garmin-Athlet die offenen Körperdaten-Tage nach',
+    description: 'Holt pro Garmin-Athlet die offenen Körperdaten-Tage und die Aktivitäten des Nachlauffensters nach',
   },
   async run({ context }) {
     const env = (context as { cloudflare?: { env?: Env } }).cloudflare?.env
@@ -35,6 +36,8 @@ export default defineTask({
     const bilanzen = await laufeKoerperdatenCron({
       kv: env.SESSION_KV,
       archiv: new KoerperdatenArchive(env.ATHLETE_DB),
+      // Seit Issue #77 holt derselbe Lauf die Aktivitäten des Nachlauffensters mit.
+      aktivitaeten: new AktivitaetArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET),
       heute: heuteInBerlin(),
     })
 

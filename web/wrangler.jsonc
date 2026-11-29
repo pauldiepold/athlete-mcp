@@ -33,7 +33,7 @@
   //
   // Vererbung ist dabei die Falle: `main`, `compatibility_date`, `assets` und
   // `observability` erbt die Umgebung von hier — `routes`, `vars`, `kv_namespaces`,
-  // `d1_databases` und `triggers` erbt sie **nicht**. Was unten fehlt, ist nicht
+  // `d1_databases`, `r2_buckets` und `triggers` erbt sie **nicht**. Was unten fehlt, ist nicht
   // "wie oben", sondern weg.
   "routes": [{ "pattern": "dev.training.pauldiepold.de", "custom_domain": true }],
 
@@ -77,6 +77,14 @@
       "migrations_dir": "../migrations",
       "remote": true
     }
+  ],
+
+  // Die Aktivitäten-Blobs (Issue #77, src/garmin/ADR-0004): je Aktivität das FIT-ZIP,
+  // das rohe Detail-JSON und die Verläufe in voller Auflösung. Groß und selten gelesen —
+  // deshalb R2 und nicht D1; die schlanke Form mit den Runden liegt in D1 (`aktivitaet`).
+  // Eigener Bucket je Umgebung, benannt wie die D1 daneben.
+  "r2_buckets": [
+    { "binding": "ACTIVITY_BUCKET", "bucket_name": "athlete-dev-aktivitaeten", "remote": true }
   ],
 
   // Bewusst **kein** "triggers.crons": Der Körperdaten-Cron läuft allein in der
@@ -132,6 +140,11 @@
           "migrations_dir": "../migrations",
           "remote": true
         }
+      ],
+
+      // Wie oben, eigener Bucket der Produktion — `r2_buckets` erbt die Umgebung nicht.
+      "r2_buckets": [
+        { "binding": "ACTIVITY_BUCKET", "bucket_name": "athlete-mcp-aktivitaeten", "remote": true }
       ],
 
       // Der Körperdaten-Cron, hier und nur hier. Der Ausdruck muss zeichengleich zu

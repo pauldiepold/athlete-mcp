@@ -136,3 +136,63 @@ describe("GarminClient.getKoerperdaten", () => {
     ).rejects.toBeInstanceOf(GarminKeyUngueltig);
   });
 });
+
+describe("GarminClient: Aktivitäten", () => {
+  it("blättert die Suche in Seiten zu 100 durch, bis eine Seite nicht mehr voll ist", async () => {
+    const seite = (von: number, anzahl: number) =>
+      Array.from({ length: anzahl }, (_, i) => ({ activityId: von + i }));
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const start = Number(new URL(input.toString()).searchParams.get("start"));
+      return new Response(JSON.stringify(start === 0 ? seite(0, 100) : seite(100, 7)));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const treffer = await new GarminClient(tokenQuelle().quelle, "https://garmin.test")
+      .sucheAktivitaeten("2026-03-01", "2026-03-31");
+
+    expect(treffer).toHaveLength(107);
+    expect(fetchMock.mock.calls.map(([u]) => u.toString())).toEqual([
+      "https://garmin.test/activitylist-service/activities/search/activities?startDate=2026-03-01&endDate=2026-03-31&limit=100&start=0",
+      "https://garmin.test/activitylist-service/activities/search/activities?startDate=2026-03-01&endDate=2026-03-31&limit=100&start=100",
+    ]);
+  });
+
+  it("liefert eine leere Suche (204) als leere Liste", async () => {
+    vi.stubGlobal("fetch", routeFetch({}));
+
+    expect(
+      await new GarminClient(tokenQuelle().quelle).sucheAktivitaeten("2026-03-01", "2026-03-01"),
+    ).toEqual([]);
+  });
+
+  it("holt das Detail als rohen Text, damit es unverändert archiviert werden kann", async () => {
+    const roh = '{"activityId": 7,  "summaryDTO": {}}';
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(roh)));
+
+    expect(await new GarminClient(tokenQuelle().quelle).getAktivitaetDetail(7)).toBe(roh);
+  });
+
+  it("holt das FIT-ZIP als Bytes, auch nach einem Neu-Tausch", async () => {
+    const { quelle } = tokenQuelle(["alt", "neu"]);
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      if (auth === "Bearer alt") return new Response("", { status: 401 });
+      return new Response(new Uint8Array([0x50, 0x4b, 3, 4]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const zip = await new GarminClient(quelle, "https://garmin.test").getAktivitaetFit(7);
+
+    expect(Array.from(zip)).toEqual([0x50, 0x4b, 3, 4]);
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url.toString()).toBe("https://garmin.test/download-service/files/activity/7");
+    // Mit `Accept: application/json` antwortet Garmin hier 406.
+    expect((init?.headers as Record<string, string>).Accept).toBe("*/*");
+  });
+
+  it("lässt einen gescheiterten Download scheitern", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+
+    await expect(new GarminClient(tokenQuelle().quelle).getAktivitaetFit(7)).rejects.toThrow("HTTP 500");
+  });
+});

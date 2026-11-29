@@ -4,8 +4,8 @@
  * Domänen-Bibliothek unter `src/` ein MCP-Server wird.
  *
  * Vorher lag das in `src/index.ts` an einer `McpAgent`-Unterklasse — also im
- * Durable Object. Beide sind weg: alle zehn Tools sind reine Request/Response-Aufrufe
- * gegen KV und D1, und stateless Streamable HTTP leistet dafür funktional dasselbe.
+ * Durable Object. Beide sind weg: alle Tools sind reine Request/Response-Aufrufe
+ * gegen KV, D1 und R2, und stateless Streamable HTTP leistet dafür funktional dasselbe.
  * `src/` bleibt dadurch eine Bibliothek ohne Framework-Bezug; die Verdrahtung mit
  * Nitro liegt hier.
  *
@@ -23,6 +23,9 @@ import { formatWorkout } from '@shared/finalsurge/formatWorkout'
 import { FinalSurgeClient, login } from '@shared/finalsurge/finalSurgeClient'
 import { SessionCache } from '@shared/finalsurge/sessionCache'
 import { buildDashboardLinks } from '@shared/dashboardLink'
+import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
+import { getAktivitaetenRange, IMPORT_JE_ABRUF } from '@shared/garmin/aktivitaetenReadThrough'
+import { importiereAktivitaeten } from '@shared/garmin/aktivitaetImport'
 import { GarminClient } from '@shared/garmin/garminClient'
 import { GarminTokenQuelle, istGueltig, leseGarminZugang } from '@shared/garmin/garminZugang'
 import { ablaufAlsDatum, ablaufHinweisFaellig, tageBisAblauf } from '@shared/garmin/keyAblauf'
@@ -30,6 +33,8 @@ import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
 import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { getKoerperdatenRange } from '@shared/garmin/koerperdatenReadThrough'
+import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
+import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 import { SteuerungStore } from '@shared/steuerung/steuerungStore'
@@ -70,6 +75,8 @@ export interface McpKontext {
   userId: string
   kv: KVNamespace
   db: D1Database
+  /** Die Aktivitäten-Blobs (FIT-Original, Detail-JSON, Verläufe) — seit Issue #77. */
+  bucket: R2Bucket
   /**
    * Die Origin dieses Requests (`https://…`, ohne Schrägstrich am Ende) — die Basis
    * der von `get_web_links` ausgegebenen Browser-Links. Seit ADR-0007 liegen
@@ -81,15 +88,25 @@ export interface McpKontext {
 
 const PLAN_HINT =
   'Liefert die GEPLANTEN Coach-Vorgaben aus Final Surge (Plan-Seite). ' +
-  'Absolvierte Läufe (HR, Pace, Power) kommen separat über den Strava-Connector.'
+  'Absolvierte Aktivitäten (das Ist) liefert get_activities aus Garmin.'
 
 const BODY_HINT =
   'Liefert rohe KÖRPERDATEN aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body ' +
   'Battery, VO2max beim Laufen) — den täglichen physiologischen Zustand. Training ' +
   'Readiness und Hauttemperatur liefert Garmin über diesen Zugang nicht; ältere Tage ' +
   'können sie noch tragen. ' +
-  'Das sind NICHT absolvierte Läufe (HR/Pace/Power → Strava) und NICHT der geplante ' +
+  'Das sind NICHT die absolvierten Aktivitäten (die liefert get_activities) und NICHT der geplante ' +
   'Trainingsinhalt (Final Surge), sondern Rohwerte ohne interpretierte Tagesform.'
+
+const AKTIVITAET_HINT =
+  'Absolvierte Aktivitäten aus Garmin — das IST (archive-first; heute und gestern immer ' +
+  'live). Je Aktivität Eckdaten (Typ, Start, Distanz, Zeit, Pace in min/km, Höhenmeter, ' +
+  'Ø/Max-HF, Kadenz in Schritten/min beider Beine, Leistung, Kalorien), Werte der Uhr ' +
+  '(Training Effect aerob/anaerob, RPE 1–10, Feel 0–100 mit 50 = normal, NP, ' +
+  'Laufdynamik), Zeit in HF-Zonen 1–5 und die RUNDEN (Distanz, Zeit, Pace, Ø/Max-HF, ' +
+  'Kadenz, Leistung, Höhenmeter, Intensität). Das ist NICHT der Coach-Plan (Final ' +
+  'Surge) und NICHT die Körperdaten. Notizen und Beschreibungen des Athleten sind nicht ' +
+  'enthalten.'
 
 const STEUERUNG_HINT =
   'Das vom Athleten SELBST geschriebene Trainingsbuch (rohes Markdown, UTF-8, ' +
@@ -208,13 +225,18 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
  * Körperdaten aus der Zeit vor dem Umstieg. Sie Claude vorzuenthalten, bis ein neuer
  * Key da ist, wäre eine Strafe für einen Wechsel, den nicht sie entschieden haben.
  */
-function ohneGueltigenKey(origin: string, ablauf: string | null, hatArchiv: boolean): string {
+function ohneGueltigenKey(
+  origin: string,
+  ablauf: string | null,
+  hatArchiv: boolean,
+  was: 'Körperdaten' | 'Aktivitäten' = 'Körperdaten',
+): string {
   const link = buildDashboardLinks(origin).einrichtung
   const grund = ablauf
     ? `Der Personal API Key, mit dem der Athlet Garmin verbunden hat, ist am ${ablaufAlsDatum(ablauf)} abgelaufen`
     : 'Für Garmin ist kein Personal API Key hinterlegt'
   return (
-    `${grund} — deshalb kommen gerade keine neuen Körperdaten an. `
+    `${grund} — deshalb kommen gerade keine neuen ${was} an. `
     + 'Der Athlet legt in Garmin Connect einen Personal API Key an und trägt ihn in seinen '
     + `Einstellungen ein, dort steht auch die Anleitung: ${link}`
     + (hatArchiv
@@ -237,16 +259,60 @@ function ablaufHinweis(origin: string, ablauf: string): string {
   )
 }
 
-/** Garmin-Kontext: archive-first aus D1 lesen; heute/gestern und Lücken live nachladen + upserten. */
-function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontext): void {
-  // Hinweise gehen als eigener Text-Block VOR das JSON; das JSON selbst bleibt ein
-  // nacktes Array, wie die Verfahren es erwarten.
-  const antwort = (hinweise: string[], koerperdaten: unknown[] | null) => ({
+/**
+ * Die Antwort der Garmin-Tools: Hinweise als eigener Text-Block VOR dem JSON, das JSON
+ * selbst bleibt nackt (bei den Körperdaten ein Array, wie die Verfahren es erwarten).
+ * `null` heißt: kein JSON-Block.
+ */
+function antwortMitHinweisen(hinweise: string[], daten: unknown) {
+  return {
     content: [
       ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
-      ...(koerperdaten ? [{ type: 'text' as const, text: JSON.stringify(koerperdaten, null, 2) }] : []),
+      ...(daten !== null ? [{ type: 'text' as const, text: JSON.stringify(daten, null, 2) }] : []),
     ],
-  })
+  }
+}
+
+/**
+ * Der zweite Zustand aus Issue #44 für die Garmin-Tools, von Hand statt über
+ * `beobachte`: Die Read-Throughs werfen nicht, sie sammeln gescheiterte Abrufe als
+ * Hinweise ein (archive-first, ADR-0001). Beobachtet wird deshalb der Live-Pfad selbst.
+ *
+ * Die Auswertung ist bewusst asymmetrisch: **ein** geglückter Abruf beweist, dass die
+ * Verbindung trägt; kaputt ist sie erst, wenn *kein* Versuch durchkam. Und wo gar nicht
+ * live geholt wurde (alles im Archiv), sagt der Aufruf über die Verbindung nichts aus —
+ * dann bleibt der Marker, wie er war.
+ */
+function garminLiveBeobachter(kv: KVNamespace, userId: string) {
+  let versuche = 0
+  let erfolge = 0
+  let letzterFehler: unknown = null
+  return {
+    /** Einen Live-Abruf ausführen und mitzählen; Fehler werden weitergeworfen. */
+    async versuch<T>(abruf: () => Promise<T>): Promise<T> {
+      versuche++
+      try {
+        const ergebnis = await abruf()
+        erfolge++
+        return ergebnis
+      } catch (err) {
+        letzterFehler = err
+        throw err
+      }
+    },
+    /** Den Fehler-Marker nach der Regel oben setzen oder löschen. */
+    async melde(): Promise<void> {
+      if (versuche === 0) return
+      await (erfolge > 0
+        ? meldeErfolg(kv, userId, 'garmin')
+        : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
+    },
+  }
+}
+
+/** Garmin-Kontext: archive-first aus D1 lesen; heute/gestern und Lücken live nachladen + upserten. */
+function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontext): void {
+  const antwort = antwortMitHinweisen
 
   const fetchRange = async (start: string, end: string) => {
     const archiv = new KoerperdatenArchive(db)
@@ -261,43 +327,19 @@ function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontex
     }
 
     const client = new GarminClient(new GarminTokenQuelle(kv, userId))
-
-    // Der zweite Zustand aus Issue #44, hier von Hand statt über `beobachte`:
-    // `getKoerperdatenRange` wirft nicht, es sammelt gescheiterte Abrufe als Hinweise
-    // ein (archive-first, ADR-0001). Beobachtet wird deshalb der Live-Pfad selbst.
-    //
-    // Die Auswertung ist bewusst asymmetrisch: **ein** geglückter Abruf beweist, dass
-    // die Verbindung trägt; kaputt ist sie erst, wenn *kein* Versuch durchkam. Und wo
-    // gar nicht live geholt wurde (alles im Archiv), sagt der Aufruf über die
-    // Verbindung nichts aus — dann bleibt der Marker, wie er war.
-    let liveVersuche = 0
-    let liveErfolge = 0
-    let letzterFehler: unknown = null
+    const live = garminLiveBeobachter(kv, userId)
 
     const { koerperdaten, hinweise } = await getKoerperdatenRange({
       store: archiv,
-      fetchLive: async (von: string, bis: string) => {
-        liveVersuche++
-        try {
-          const daten = await fetchKoerperdatenLive(client, von, bis)
-          liveErfolge++
-          return daten
-        } catch (err) {
-          letzterFehler = err
-          throw err
-        }
-      },
+      fetchLive: (von: string, bis: string) =>
+        live.versuch(() => fetchKoerperdatenLive(client, von, bis)),
       userId,
       start,
       end,
       heute: heuteInBerlin(),
     })
 
-    if (liveVersuche > 0) {
-      await (liveErfolge > 0
-        ? meldeErfolg(kv, userId, 'garmin')
-        : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
-    }
+    await live.melde()
 
     return antwort(
       [...(ablaufHinweisFaellig(zugang.ablauf) ? [ablaufHinweis(origin, zugang.ablauf)] : []), ...hinweise],
@@ -328,6 +370,164 @@ function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontex
       },
     },
     ({ start_date, end_date }) => fetchRange(start_date, end_date),
+  )
+}
+
+/**
+ * Aktivitäten (Issue #77, ADR-0004): dasselbe Muster wie die Körperdaten — archive-first
+ * aus D1, heute/gestern und nie abgefragte Tage live über den Import, der Runden aus dem
+ * FIT zieht und Original, Detail und Verläufe in R2 ablegt.
+ */
+function registerAktivitaeten(server: McpServer, { userId, kv, db, bucket, origin }: McpKontext): void {
+  const antwort = antwortMitHinweisen
+
+  /**
+   * Die Aktivitäten eines Zeitraums samt Hinweisen — der gemeinsame Lesepfad von
+   * `get_activities` und `get_training_load`. Beobachtet die Verbindung wie die
+   * Körperdaten (`garminLiveBeobachter`).
+   */
+  const leseZeitraum = async (start: string, end: string) => {
+    const archiv = new AktivitaetArchive(db, bucket)
+    const zugang = await leseGarminZugang(kv, userId)
+
+    if (!zugang || !istGueltig(zugang)) {
+      const archiviert = await archiv.readRange(userId, start, end)
+      return {
+        hinweise: [ohneGueltigenKey(origin, zugang?.ablauf ?? null, archiviert.length > 0, 'Aktivitäten')],
+        aktivitaeten: archiviert,
+        unvollstaendig: false,
+      }
+    }
+
+    const client = new GarminClient(new GarminTokenQuelle(kv, userId))
+    const live = garminLiveBeobachter(kv, userId)
+    // Ein Budget für den ganzen Aufruf, nicht je Stück: Sonst lüde ein Quartal in drei
+    // Stücken dreimal so viel herunter.
+    let budget = IMPORT_JE_ABRUF
+
+    const { aktivitaeten, hinweise, aufgeschoben } = await getAktivitaetenRange({
+      store: archiv,
+      importiere: (von, bis, tage) => live.versuch(async () => {
+        const bilanz = await importiereAktivitaeten({
+          quelle: client,
+          store: archiv,
+          userId,
+          start: von,
+          end: bis,
+          tage,
+          hoechstens: budget,
+        })
+        budget = Math.max(0, budget - bilanz.importiert - bilanz.gescheitert.length)
+        return bilanz
+      }),
+      userId,
+      start,
+      end,
+      heute: heuteInBerlin(),
+    })
+
+    await live.melde()
+
+    return {
+      hinweise: [...(ablaufHinweisFaellig(zugang.ablauf) ? [ablaufHinweis(origin, zugang.ablauf)] : []), ...hinweise],
+      aktivitaeten,
+      unvollstaendig: aufgeschoben > 0,
+    }
+  }
+
+  server.registerTool(
+    'get_activities',
+    {
+      title: 'Aktivitäten (Zeitraum)',
+      annotations: LESEN_EXTERN,
+      description:
+        'Alle absolvierten Aktivitäten eines Datumsbereichs, standardmäßig MIT Runden — '
+        + 'das ist der Normalfall für Soll/Ist, Wochen-km und die Bewertung von '
+        + 'Schlüsseleinheiten. Verläufe (HF, Pace, Höhe über die Zeit) liefert bei Bedarf '
+        + `get_activity. ${AKTIVITAET_HINT}`,
+      inputSchema: {
+        start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
+        end_date: z.string().describe('Enddatum YYYY-MM-DD (inklusive)'),
+      },
+    },
+    async ({ start_date, end_date }) => {
+      const { hinweise, aktivitaeten } = await leseZeitraum(start_date, end_date)
+      return antwort(hinweise, aktivitaeten)
+    },
+  )
+
+  server.registerTool(
+    'get_activity',
+    {
+      title: 'Aktivität',
+      // Liest nur das Archiv (D1 + R2): Die Id kennt Claude aus get_activities, und
+      // dabei ist die Aktivität schon importiert worden.
+      annotations: LESEN_INTERN,
+      description:
+        'Eine einzelne Aktivität (Id aus get_activities), auf Wunsch mit VERLÄUFEN: HF, '
+        + 'Pace, Höhe, Kadenz, Leistung und Distanz über die Zeit, spaltenweise und auf '
+        + '`resolution` Punkte ausgedünnt (gemittelt). Für den genauen Blick auf eine '
+        + 'Schlüsseleinheit: HF-Drift, Pace-Einbruch, Anstiege. '
+        + `${AKTIVITAET_HINT}`,
+      inputSchema: {
+        id: z.number().int().describe('Die Id der Aktivität aus get_activities'),
+        streams: z.boolean().default(false).describe('Verläufe mitliefern (Default: nein)'),
+        resolution: z
+          .number()
+          .int()
+          .min(10)
+          .max(5000)
+          .default(500)
+          .describe('Höchstens so viele Punkte je Verlauf (Default 500)'),
+      },
+    },
+    async ({ id, streams, resolution }) => {
+      const archiv = new AktivitaetArchive(db, bucket)
+      const aktivitaet = await archiv.read(userId, id)
+      if (!aktivitaet) {
+        return text(
+          `Eine Aktivität mit der Id ${id} liegt nicht im Archiv. Die Ids liefert `
+          + 'get_activities für den Zeitraum, in dem die Aktivität stattfand — der Abruf '
+          + 'holt sie dabei auch von Garmin.',
+        )
+      }
+      if (!streams) return text(JSON.stringify(aktivitaet, null, 2))
+
+      const verlaeufe = aktivitaet.has_streams ? await archiv.leseVerlaeufe(userId, id) : null
+      return antwort(
+        verlaeufe ? [] : ['Zu dieser Aktivität gibt es keine Verläufe (die Uhr hat keine aufgezeichnet).'],
+        { ...aktivitaet, streams: verlaeufe ? verlaufAusduennen(verlaeufe, resolution) : null },
+      )
+    },
+  )
+
+  server.registerTool(
+    'get_training_load',
+    {
+      title: 'Umfang und Intensität',
+      annotations: LESEN_EXTERN,
+      description:
+        'Umfang je ISO-Woche (Wochen-Key YYYY-Www wie im Trainingsbuch) und Sportart: '
+        + 'Anzahl, km, Zeit, Höhenmeter und die Zeit in HF-Zonen 1–5, wie Garmin sie je '
+        + 'Aktivität rechnet. Sonst wird nichts berechnet — keine Belastungsmodelle; die '
+        + 'Deutung bleibt beim Gespräch. Für Trends über Wochen und Monate. '
+        + 'Grundlage sind dieselben Aktivitäten wie bei get_activities.',
+      inputSchema: {
+        start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
+        end_date: z.string().describe('Enddatum YYYY-MM-DD (inklusive)'),
+      },
+    },
+    async ({ start_date, end_date }) => {
+      const { hinweise, aktivitaeten, unvollstaendig } = await leseZeitraum(start_date, end_date)
+      // Summen sehen vollständig aus, auch wenn sie es nicht sind — deshalb hier ein
+      // Satz mehr als bei get_activities, wo eine fehlende Einheit auffällt.
+      return antwort(
+        unvollstaendig
+          ? ['Die Summen unten sind zu niedrig: Noch nicht alle Aktivitäten des Zeitraums sind geholt. Denselben Zeitraum noch einmal abrufen, bis dieser Hinweis verschwindet.', ...hinweise]
+          : hinweise,
+        trainingsUmfang(aktivitaeten),
+      )
+    },
   )
 }
 
@@ -539,6 +739,7 @@ export function buildMcpServer(kontext: McpKontext): McpServer {
 
   registerFinalSurge(server, kontext)
   registerGarmin(server, kontext)
+  registerAktivitaeten(server, kontext)
   registerSteuerung(server, kontext)
   registerDashboard(server, kontext)
   registerVerfahren(server)

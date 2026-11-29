@@ -15,5 +15,9 @@
     "typescript": "^5.5.0",
     "vitest": "^2.0.0",
     "wrangler": "^4.19.0"
+  },
+  "dependencies": {
+    "@garmin/fitsdk": "^21.222.0",
+    "fflate": "^0.8.3"
   }
 }

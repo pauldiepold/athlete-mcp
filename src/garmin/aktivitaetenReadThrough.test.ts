@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+
+import { importiereAktivitaeten } from "./aktivitaetImport.js";
+import { getAktivitaetenRange } from "./aktivitaetenReadThrough.js";
+import { garminAttrappe, speicherArchiv } from "./fixtures/aktivitaetAttrappen.js";
+import { AKTIVITAET_LAUF } from "./fixtures/personalApiAntworten.js";
+
+const ALT = { ...AKTIVITAET_LAUF, activityId: 2001, startTimeLocal: "2026-02-10 08:00:00" };
+const GESTERN = { ...AKTIVITAET_LAUF, activityId: 2002, startTimeLocal: "2026-03-01 08:00:00" };
+const HEUTE = "2026-03-02";
+
+/** Read-Through gegen das Speicher-Archiv; `importiere` zählt mit, welche Stücke live gingen. */
+function aufbau(treffer = [ALT, GESTERN], fitFehler: number[] = []) {
+  const archiv = speicherArchiv();
+  const quelle = garminAttrappe(treffer, fitFehler);
+  const stuecke: string[] = [];
+  const lies = (start: string, end: string) =>
+    getAktivitaetenRange({
+      store: archiv,
+      importiere: (von, bis, tage) => {
+        stuecke.push(`${von}–${bis}`);
+        return importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: von, end: bis, tage, logFehler: () => {} });
+      },
+      userId: "paul",
+      start,
+      end,
+      heute: HEUTE,
+    });
+  return { archiv, quelle, stuecke, lies };
+}
+
+describe("getAktivitaetenRange", () => {
+  it("holt nicht abgefragte Tage live und liest sie danach aus dem Archiv", async () => {
+    const { lies, stuecke } = aufbau();
+
+    const { aktivitaeten, hinweise } = await lies("2026-02-09", "2026-02-11");
+
+    expect(aktivitaeten.map((a) => a.id)).toEqual([2001]);
+    expect(hinweise).toEqual([]);
+    expect(stuecke).toEqual(["2026-02-09–2026-02-11"]);
+  });
+
+  it("fragt abgefragte ältere Tage nicht noch einmal — auch nicht die ohne Aktivität", async () => {
+    const { lies, stuecke } = aufbau();
+    await lies("2026-02-09", "2026-02-11");
+    stuecke.length = 0;
+
+    await lies("2026-02-09", "2026-02-11");
+
+    expect(stuecke).toEqual([]);
+  });
+
+  it("holt heute und gestern immer live, auch wenn sie schon abgefragt sind", async () => {
+    const { lies, stuecke, quelle } = aufbau();
+    await lies("2026-02-28", HEUTE);
+    stuecke.length = 0;
+    quelle.getAktivitaetFit.mockClear();
+
+    const { aktivitaeten } = await lies("2026-02-28", HEUTE);
+
+    expect(stuecke).toEqual(["2026-03-01–2026-03-02"]);
+    expect(aktivitaeten.map((a) => a.id)).toEqual([2002]);
+    // Die Aktivität von gestern ist schon im Archiv: Suche ja, Download nein.
+    expect(quelle.getAktivitaetFit).not.toHaveBeenCalled();
+  });
+
+  it("liefert bei gescheiterter Suche das Archiv und einen Hinweis", async () => {
+    const { lies, quelle } = aufbau();
+    await lies("2026-02-28", HEUTE);
+    quelle.sucheAktivitaeten.mockRejectedValue(new Error("HTTP 503"));
+
+    const { aktivitaeten, hinweise } = await lies("2026-02-28", HEUTE);
+
+    expect(aktivitaeten.map((a) => a.id)).toEqual([2002]);
+    expect(hinweise).toHaveLength(1);
+    expect(hinweise[0]).toContain("2026-03-01 und 2026-03-02");
+    expect(hinweise[0]).toContain("fehlgeschlagen");
+  });
+
+  it("nennt eine Aktivität, deren Import scheiterte, beim Datum", async () => {
+    const { lies, archiv } = aufbau([ALT], [2001]);
+
+    const { aktivitaeten, hinweise } = await lies("2026-02-10", "2026-02-10");
+
+    expect(aktivitaeten).toEqual([]);
+    expect(hinweise).toEqual([
+      expect.stringContaining("Aktivität vom 2026-02-10 (2001)"),
+    ]);
+    expect(archiv.tage.has("2026-02-10")).toBe(false);
+  });
+
+  it("sagt, wenn Aktivitäten aufgeschoben wurden, und dass ein erneuter Abruf sie holt", async () => {
+    const archiv = speicherArchiv();
+
+    const { hinweise, aufgeschoben } = await getAktivitaetenRange({
+      store: archiv,
+      importiere: async () => ({ gefunden: 30, importiert: 20, gescheitert: [], aufgeschoben: 10 }),
+      userId: "paul",
+      start: "2026-01-01",
+      end: "2026-01-31",
+      heute: HEUTE,
+    });
+
+    expect(hinweise).toEqual([expect.stringContaining("10 weitere Aktivitäten")]);
+    expect(hinweise[0]).toContain("erneuter Abruf");
+    expect(aufgeschoben).toBe(10);
+  });
+});

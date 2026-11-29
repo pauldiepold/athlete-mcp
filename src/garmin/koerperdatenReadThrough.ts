@@ -52,7 +52,7 @@ export interface KoerperdatenRangeErgebnis {
  * Morgen danach läuft und der Vortag davor sonst einen eingefrorenen
  * Zwischenstand trüge.
  */
-function laufendeTage(heute: string): Set<string> {
+export function laufendeTage(heute: string): Set<string> {
   const gestern = new Date(`${heute}T00:00:00Z`);
   gestern.setUTCDate(gestern.getUTCDate() - 1);
   return new Set([heute, gestern.toISOString().slice(0, 10)]);

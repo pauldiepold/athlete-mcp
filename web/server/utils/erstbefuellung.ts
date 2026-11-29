@@ -1,8 +1,10 @@
 import type { H3Event } from 'h3'
+import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import type { ErstbefuellungLauf } from '@shared/garmin/koerperdatenErstbefuellung'
 import {
   fuehreErstbefuellungAus,
+  offeneAktivitaetsTage,
   offeneErstbefuellungsTage,
   reserviereErstbefuellung,
 } from '@shared/garmin/koerperdatenErstbefuellung'
@@ -51,13 +53,22 @@ export async function starteErstbefuellungImHintergrund(
   env: Env,
 ): Promise<ErstbefuellungLauf | null> {
   const archiv = new KoerperdatenArchive(env.ATHLETE_DB)
+  const aktivitaeten = new AktivitaetArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET)
   const heute = heuteInBerlin()
 
   // Der Blick ins Archiv **vor** der Reservierung. Scheitert er, wird trotzdem
   // angestoßen: Ein unlesbares Archiv ist keins, das nichts zu tun hätte, und der Lauf
   // hinterlässt dafür den Fehler-Marker, den der Athlet sonst nie zu sehen bekäme.
+  //
+  // Beide Seiten zählen (Issue #77): Wer seine Körperdaten schon vom Cron hat, aber
+  // noch keine Aktivitäten, soll beim Hinterlegen eines Keys trotzdem einen Lauf
+  // bekommen.
   try {
-    if ((await offeneErstbefuellungsTage(archiv, userId, heute)).length === 0) return null
+    const offen = [
+      ...(await offeneErstbefuellungsTage(archiv, userId, heute)),
+      ...(await offeneAktivitaetsTage(aktivitaeten, userId, heute)),
+    ]
+    if (offen.length === 0) return null
   } catch (err) {
     console.error(`Erstbefüllung ${userId}: Archiv nicht lesbar:`, err)
   }
@@ -75,6 +86,7 @@ export async function starteErstbefuellungImHintergrund(
   const ausfuehrung = fuehreErstbefuellungAus({
     kv: env.SESSION_KV,
     archiv,
+    aktivitaeten,
     userId,
     heute,
     begonnen: lauf.begonnen,

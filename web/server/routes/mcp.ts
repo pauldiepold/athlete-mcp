@@ -11,8 +11,8 @@
  *
  * Was dadurch entfällt: der Durable Object (er hielt bei `McpAgent` nur
  * MCP-*Session*-Zustand — SSE-Resumability und server-initiierte Notifications), das
- * SSE-GET und jeder selbst geschriebene JSON-RPC-Handler. Alle zehn Tools sind reine
- * Request/Response-Aufrufe gegen KV und D1; keiner braucht davon etwas. Preis: keine
+ * SSE-GET und jeder selbst geschriebene JSON-RPC-Handler. Alle Tools sind reine
+ * Request/Response-Aufrufe gegen KV, D1 und R2; keiner braucht davon etwas. Preis: keine
  * langlaufenden Tools mit Progress-Updates, ohne den DO zurückzuholen.
  *
  * **Eine URL für alle** (Issue #43): Der Pfad trägt seit dem eigenen
@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
     userId,
     kv: env.SESSION_KV,
     db: env.ATHLETE_DB,
+    bucket: env.ACTIVITY_BUCKET,
     origin: requestOrigin(event),
   })
 

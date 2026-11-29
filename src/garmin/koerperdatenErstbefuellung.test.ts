@@ -12,6 +12,7 @@ import {
   erstzubefuellendeTage,
   fuehreErstbefuellungAus,
   leseErstbefuellung,
+  offeneAktivitaetsTage,
   offeneErstbefuellungsTage,
   reserviereErstbefuellung,
   verschleppteTage,
@@ -19,6 +20,8 @@ import {
 import type { ErstbefuellungOptions } from "./koerperdatenErstbefuellung.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 import { fehlerKey } from "../verbindungen.js";
+import { garminAttrappe, speicherArchiv } from "./fixtures/aktivitaetAttrappen.js";
+import { AKTIVITAET_LAUF } from "./fixtures/personalApiAntworten.js";
 
 /** Fake-KV über einer Map — mehr braucht die Erstbefüllung nicht (kein `list`). */
 function fakeKv(inhalt: Record<string, string> = {}) {
@@ -439,5 +442,73 @@ describe("leseErstbefuellung", () => {
     expect(
       await leseErstbefuellung(fakeKv({ [erstbefuellungKey("paul")]: "{" }), "paul"),
     ).toBeNull();
+  });
+});
+
+describe("Erstbefüllung: Aktivitäten", () => {
+  const LAUF = { ...AKTIVITAET_LAUF, activityId: 4001, startTimeLocal: "2026-08-01 08:00:00" };
+
+  it("nimmt die Aktivitäten der 30 Tage mit, heute eingeschlossen", async () => {
+    const quelle = garminAttrappe([LAUF]);
+    const aktivitaeten = speicherArchiv();
+
+    const { lauf } = await laufe(
+      optionen({
+        kv: fakeKv(),
+        archiv: fakeArchiv().archiv,
+        aktivitaeten,
+        buildClient: async () => quelle as unknown as GarminClient,
+      }),
+    );
+
+    expect(lauf.status).toBe("fertig");
+    expect(quelle.sucheAktivitaeten).toHaveBeenCalledWith("2026-07-08", "2026-08-06");
+    expect([...aktivitaeten.zeilen.keys()]).toEqual([4001]);
+  });
+
+  it("holt Aktivitäten auch dann, wenn alle Körperdaten-Tage schon da sind", async () => {
+    const quelle = garminAttrappe([LAUF]);
+    const vorhanden = [];
+    for (let d = "2026-07-08"; d <= "2026-08-06"; d = addDays(d, 1)) vorhanden.push(tag(d));
+    const aktivitaeten = speicherArchiv();
+
+    await laufe(
+      optionen({
+        kv: fakeKv(),
+        archiv: fakeArchiv(vorhanden).archiv,
+        aktivitaeten,
+        buildClient: async () => quelle as unknown as GarminClient,
+      }),
+    );
+
+    expect(aktivitaeten.zeilen.has(4001)).toBe(true);
+  });
+
+  it("meldet den Lauf nicht als gescheitert, wenn nur die Aktivitäten scheitern", async () => {
+    const quelle = garminAttrappe([]);
+    quelle.sucheAktivitaeten.mockRejectedValue(new Error("HTTP 503"));
+
+    const { lauf } = await laufe(
+      optionen({
+        kv: fakeKv(),
+        archiv: fakeArchiv().archiv,
+        aktivitaeten: speicherArchiv(),
+        buildClient: async () => quelle as unknown as GarminClient,
+      }),
+    );
+
+    expect(lauf.status).toBe("fertig");
+  });
+});
+
+describe("offeneAktivitaetsTage", () => {
+  it("nennt die noch nicht abgefragten Tage des 30-Tage-Fensters", async () => {
+    const aktivitaeten = speicherArchiv();
+    for (let d = "2026-07-08"; d <= "2026-08-04"; d = addDays(d, 1)) aktivitaeten.tage.add(d);
+
+    expect(await offeneAktivitaetsTage(aktivitaeten, "paul", "2026-08-06")).toEqual([
+      "2026-08-05",
+      "2026-08-06",
+    ]);
   });
 });

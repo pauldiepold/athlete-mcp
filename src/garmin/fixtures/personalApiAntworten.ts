@@ -107,3 +107,68 @@ export const VO2MAX = [
     cycling: null,
   },
 ];
+
+/**
+ * Zwei Treffer der Aktivitätssuche (`activitylist-service/…/search/activities`) —
+ * die Suche liefert eine nackte Liste, neueste zuerst. Ein Lauf mit Zonenzeiten und
+ * ein Krafttraining ohne Distanz. **Keine Positionsfelder**: Die echte Antwort trägt
+ * Start- und Endkoordinaten, die hier weggelassen sind — der Formatierer liest sie
+ * nicht, und echte Orte kommen nicht ins Repo.
+ */
+export const AKTIVITAET_LAUF = {
+  activityId: 1001,
+  activityName: "Intervalle",
+  startTimeLocal: "2026-03-02 08:00:00",
+  startTimeGMT: "2026-03-02 07:00:00",
+  activityType: { typeId: 1, typeKey: "running", parentTypeId: 17 },
+  distance: 6100.4,
+  duration: 1682.5,
+  elapsedDuration: 1700.1,
+  movingDuration: 1675,
+  elevationGain: 10,
+  elevationLoss: 9,
+  averageSpeed: 3.626,
+  calories: 420,
+  averageHR: 148,
+  maxHR: 170,
+  averageRunningCadenceInStepsPerMinute: 176.4,
+  avgPower: 300,
+  maxPower: 450,
+  normPower: 320,
+  aerobicTrainingEffect: 3.3,
+  anaerobicTrainingEffect: 1.0,
+  avgVerticalOscillation: 8.9,
+  avgGroundContactTime: 231.4,
+  avgStrideLength: 124.0,
+  avgVerticalRatio: 7.1,
+  lapCount: 5,
+  manualActivity: false,
+  hrTimeInZone_1: 100.5,
+  hrTimeInZone_2: 600,
+  hrTimeInZone_3: 400,
+  hrTimeInZone_4: 500.2,
+  hrTimeInZone_5: 82,
+  splitSummaries: [{ noOfSplits: 2, splitType: "INTERVAL_ACTIVE" }],
+};
+
+export const AKTIVITAET_KRAFT = {
+  activityId: 1002,
+  activityName: "Kraft",
+  startTimeLocal: "2026-03-02 18:30:00",
+  startTimeGMT: "2026-03-02 17:30:00",
+  activityType: { typeId: 13, typeKey: "strength_training", parentTypeId: 29 },
+  distance: 0,
+  duration: 1800,
+  elapsedDuration: 1800,
+  movingDuration: 0,
+  calories: 150,
+  averageHR: 100,
+  maxHR: 130,
+  lapCount: 1,
+  manualActivity: false,
+  hrTimeInZone_1: 1500,
+  hrTimeInZone_2: 300,
+  hrTimeInZone_3: 0,
+  hrTimeInZone_4: 0,
+  hrTimeInZone_5: 0,
+};

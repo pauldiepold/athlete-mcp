@@ -30,6 +30,9 @@ const ERWARTETE_TOOLS = [
   { name: 'get_upcoming_workouts', title: 'Coach-Plan (nächste Tage)', required: [] },
   { name: 'get_body_metrics', title: 'Körperdaten (Tag)', required: ['date'] },
   { name: 'get_body_metrics_range', title: 'Körperdaten (Zeitraum)', required: ['start_date', 'end_date'] },
+  { name: 'get_activities', title: 'Aktivitäten (Zeitraum)', required: ['start_date', 'end_date'] },
+  { name: 'get_activity', title: 'Aktivität', required: ['id'] },
+  { name: 'get_training_load', title: 'Umfang und Intensität', required: ['start_date', 'end_date'] },
   { name: 'get_training_profile', title: 'Grundlagen lesen', required: [] },
   { name: 'set_training_profile', title: 'Grundlagen schreiben', required: ['content'] },
   { name: 'list_weeks', title: 'Wochen auflisten', required: [] },
@@ -59,6 +62,7 @@ function kontextOhneZugriff(): McpKontext {
     userId: 'paul',
     kv: explodiert as KVNamespace,
     db: explodiert as D1Database,
+    bucket: explodiert as R2Bucket,
     origin: ORIGIN,
   }
 }
@@ -366,6 +370,8 @@ describe('Tools ohne eingerichtete Verbindung', () => {
     { name: 'get_upcoming_workouts', args: {} },
     { name: 'get_body_metrics', args: { date: '2026-08-01' } },
     { name: 'get_body_metrics_range', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
+    { name: 'get_activities', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
+    { name: 'get_training_load', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
   ]
 
   it('bleiben alle registriert — ohne SSE gäbe es kein Nachreichen', async () => {
@@ -522,5 +528,124 @@ describe('Garmin-Tools und der Personal API Key', () => {
     )
 
     expect(text).not.toContain('läuft am')
+  })
+})
+
+/**
+ * Die Aktivitäten (Issue #77): archive-first aus D1, Verläufe aus R2. Ohne gültigen
+ * Key liefern die Tools wie die Körperdaten das Archiv samt Erklärung.
+ */
+describe('Aktivitäts-Tools', () => {
+  const LAUF = {
+    id: 1001,
+    date: '2020-01-01',
+    sport: 'running',
+    type: 'running',
+    start_local: '2020-01-01T08:00:00',
+    distance_km: 10,
+    duration_s: 3000,
+    elevation_gain_m: 20,
+    hr_time_in_zone_s: [0, 3000, 0, 0, 0],
+    laps: [{ nr: 1, distance_km: 10, pace: '5:00' }],
+    has_streams: true,
+  }
+  const VERLAEUFE = {
+    start: '2020-01-01T07:00:00.000Z',
+    time_s: [0, 1, 2, 3],
+    distance_m: [0, 3, 6, 9],
+    heart_rate: [100, 110, 120, 130],
+    speed_mps: [3, 3, 3, 3],
+    altitude_m: [40, 40, 40, 40],
+    cadence_spm: [170, 170, 170, 170],
+    power_w: [300, 300, 300, 300],
+  }
+  const ABGELOESTER_LOGIN = {
+    'user:paul:garmin': JSON.stringify({ di_token: 'a', di_refresh_token: 'b', di_client_id: 'c' }),
+  }
+
+  /** Wie `kontextMit`, dazu `first()` für die Einzelabfrage und ein Bucket über einer Map. */
+  function kontextAktivitaeten(aktivitaeten: typeof LAUF[], r2: Record<string, unknown> = {}): McpKontext {
+    const fakeDb = {
+      prepare() {
+        return {
+          bind(...werte: unknown[]) {
+            return {
+              async all() {
+                return { results: aktivitaeten.map((a) => ({ data: JSON.stringify(a) })) }
+              },
+              async first() {
+                const a = aktivitaeten.find((x) => werte.includes(x.id))
+                return a ? { data: JSON.stringify(a) } : null
+              },
+            }
+          },
+        }
+      },
+    }
+    const fakeBucket = {
+      async get(pfad: string) {
+        return pfad in r2 ? { json: async () => r2[pfad] } : null
+      },
+    }
+    return {
+      ...kontextMit(ABGELOESTER_LOGIN, []),
+      db: fakeDb as unknown as D1Database,
+      bucket: fakeBucket as unknown as R2Bucket,
+    }
+  }
+
+  it('get_activities liefert ohne gültigen Key das Archiv samt Erklärung', async () => {
+    const client = await verbinde(kontextAktivitaeten([LAUF]))
+
+    const ergebnis = await client.callTool({
+      name: 'get_activities',
+      arguments: { start_date: '2020-01-01', end_date: '2020-01-01' },
+    })
+    const text = textVon(ergebnis)
+
+    expect(ergebnis.isError).toBeFalsy()
+    expect(text).toContain('Personal API Key')
+    expect(text).toContain('"pace": "5:00"')
+  })
+
+  it('get_training_load fasst je Woche und Sportart zusammen', async () => {
+    const client = await verbinde(kontextAktivitaeten([LAUF]))
+
+    const text = textVon(await client.callTool({
+      name: 'get_training_load',
+      arguments: { start_date: '2020-01-01', end_date: '2020-01-01' },
+    }))
+
+    expect(text).toContain('"week": "2020-W01"')
+    expect(text).toContain('"distance_km": 10')
+  })
+
+  it('get_activity liefert eine Aktivität mit Runden, ohne Verläufe, wenn keine verlangt sind', async () => {
+    const client = await verbinde(kontextAktivitaeten([LAUF]))
+
+    const text = textVon(await client.callTool({ name: 'get_activity', arguments: { id: 1001 } }))
+
+    expect(JSON.parse(text)).toMatchObject({ id: 1001, laps: [{ nr: 1 }] })
+    expect(JSON.parse(text).streams).toBeUndefined()
+  })
+
+  it('get_activity dünnt die Verläufe aus R2 auf die verlangte Auflösung aus', async () => {
+    const client = await verbinde(kontextAktivitaeten([LAUF], { 'paul/1001/verlaeufe.json': VERLAEUFE }))
+
+    const text = textVon(await client.callTool({
+      name: 'get_activity',
+      arguments: { id: 1001, streams: true, resolution: 10 },
+    }))
+
+    expect(JSON.parse(text).streams).toMatchObject({ points: 4, pace: ['5:33', '5:33', '5:33', '5:33'] })
+  })
+
+  it('get_activity sagt bei einer unbekannten Id, woher die Ids kommen', async () => {
+    const client = await verbinde(kontextAktivitaeten([]))
+
+    const ergebnis = await client.callTool({ name: 'get_activity', arguments: { id: 42 } })
+
+    expect(ergebnis.isError).toBeFalsy()
+    expect(textVon(ergebnis)).toContain('get_activities')
   })
 })

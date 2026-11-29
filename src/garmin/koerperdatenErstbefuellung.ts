@@ -24,9 +24,18 @@
  * Seit ADR-0004 holt sie über die Range-Endpunkte der Personal API: 30 Tage passen in
  * **ein** Stück, also vier Abrufe plus ein Token-Tausch statt rund 150 Subrequests.
  * Die Pause zwischen den Stücken bleibt für den Fall, dass ein Lauf mehrere hat.
+ *
+ * Seit ADR-0004 nimmt sie die **Aktivitäten** desselben Fensters mit (Issue #77). Die
+ * zählen nicht in ihren Zustand: Der beschreibt die Körperdaten, an denen Startseite
+ * und Knopf hängen, und ein gescheiterter Aktivitäts-Import holt der nächste Cron bzw.
+ * Read-Through ohnehin nach. Damit auch ein Athlet mit vollständigen Körperdaten seine
+ * Aktivitäten bekommt, fragt der Web-Adapter vor dem Anstoßen beide Seiten
+ * (`offeneAktivitaetsTage`).
  */
 
 import { meldeFehler } from "../verbindungen.js";
+import type { AktivitaetStore } from "./aktivitaetImport.js";
+import { holeAktivitaetenZeitraum } from "./aktivitaetenZeitraum.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
 import { GarminKeyFehlt } from "./garminZugang.js";
@@ -168,6 +177,26 @@ export async function offeneErstbefuellungsTage(
 }
 
 /**
+ * Die Tage des Erstbefüllungs-Fensters, deren Aktivitäten noch nie abgefragt wurden.
+ * Für den Web-Adapter: Ein Athlet, dessen Körperdaten der Cron längst gefüllt hat,
+ * hätte sonst nie einen Grund für einen Lauf — und bekäme seine Aktivitäten nur über
+ * das 14-Tage-Fenster des Crons.
+ */
+export async function offeneAktivitaetsTage(
+  aktivitaeten: Pick<AktivitaetStore, "abgefragteTage">,
+  userId: string,
+  heute: string,
+): Promise<string[]> {
+  const start = erstbefuellungStart(heute);
+  const abgefragt = await aktivitaeten.abgefragteTage(userId, start, heute);
+  const offen: string[] = [];
+  for (let d = start; d <= heute; d = addDays(d, 1)) {
+    if (!abgefragt.has(d)) offen.push(d);
+  }
+  return offen;
+}
+
+/**
  * Die **verschleppten** Tage: die offenen Tage des Erstbefüllungs-Fensters, die
  * **außerhalb** des Nachlauffensters liegen — an die kommt der nächtliche Cron nicht
  * mehr heran.
@@ -261,6 +290,11 @@ export interface ErstbefuellungOptions {
   kv: KVNamespace;
   /** Dieselbe Archiv-Schnittstelle wie im Read-through; `KoerperdatenArchive` erfüllt sie. */
   archiv: KoerperdatenStore;
+  /**
+   * Das Aktivitäten-Archiv; ohne holt der Lauf nur Körperdaten. Der Web-Adapter reicht
+   * es immer herein.
+   */
+  aktivitaeten?: AktivitaetStore;
   userId: string;
   /** Heutiges Datum YYYY-MM-DD in der Zeitzone des Athleten. */
   heute: string;
@@ -293,6 +327,7 @@ export interface ErstbefuellungOptions {
 export async function fuehreErstbefuellungAus({
   kv,
   archiv,
+  aktivitaeten,
   userId,
   heute,
   begonnen,
@@ -332,6 +367,22 @@ export async function fuehreErstbefuellungAus({
       log,
       logFehler,
     });
+
+    // Die Aktivitäten derselben 30 Tage, heute eingeschlossen. Wirft nie und färbt
+    // den Zustand nicht: Der beschreibt die Körperdaten.
+    if (aktivitaeten) {
+      await holeAktivitaetenZeitraum({
+        kv,
+        store: aktivitaeten,
+        userId,
+        start: erstbefuellungStart(heute),
+        end: heute,
+        etikett: "Erstbefüllung Aktivitäten",
+        buildClient,
+        log,
+        logFehler,
+      });
+    }
 
     lauf = {
       // Kein einziger Tag durchgekommen, obwohl welche offen waren: Für den Athleten
