@@ -4,9 +4,8 @@ import { laufeKoerperdatenCron, listGarminUsers } from "./koerperdatenCron.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
-import { GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang.js";
+import { GARMIN_KEY_ABGELEHNT, GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang.js";
 import { addDays } from "./koerperdatenNachlauf.js";
-import { GARMIN_KEY_ABGELEHNT } from "../verbindungen.js";
 import { garminAttrappe, speicherArchiv } from "./fixtures/aktivitaetAttrappen.js";
 import { AKTIVITAET_LAUF } from "./fixtures/personalApiAntworten.js";
 

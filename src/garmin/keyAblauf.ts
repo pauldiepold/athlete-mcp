@@ -64,3 +64,21 @@ export function ablaufAlsDatum(ablauf: string): string {
   const [jahr, monat, tag] = ablauf.slice(0, 10).split("-");
   return `${tag}.${monat}.${jahr}`;
 }
+
+/*
+ * Die Sätze über den Ablauf, an einer Stelle (Issue #79). Sie standen dreimal — im
+ * Fehler-Marker, in den Garmin-Tools und im Hinweis auf der Startseite —, jedes Mal
+ * mit eigener Tag/Tagen-Unterscheidung, und drifteten bereits auseinander. Hier stehen
+ * nur die Satzteile über das Datum; wer spricht und an wen, bleibt beim Aufrufer.
+ */
+
+/** „am 13.12.2026 abgelaufen" — für einen Key, dessen Datum vorbei ist. */
+export function keyAbgelaufenAm(ablauf: string): string {
+  return `am ${ablaufAlsDatum(ablauf)} abgelaufen`;
+}
+
+/** „läuft am 13.12.2026 ab (in 14 Tagen)" — für den Ablauf-Hinweis. */
+export function keyLaeuftAb(ablauf: string, jetzt: Date = new Date()): string {
+  const tage = tageBisAblauf(ablauf, jetzt);
+  return `läuft am ${ablaufAlsDatum(ablauf)} ab (in ${tage} ${tage === 1 ? "Tag" : "Tagen"})`;
+}

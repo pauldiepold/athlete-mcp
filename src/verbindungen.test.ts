@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 
+import { GarminKeyFehlt, GarminTokenQuelle } from "./garmin/garminZugang.js";
+
 import {
   beobachte,
   FEHLER_MELDUNG,
@@ -218,6 +220,23 @@ describe("istVerbunden", () => {
     await meldeFehler(kv, "paul", "garmin", "kaputt");
 
     expect(await istVerbunden(kv, "paul", "garmin")).toBe(true);
+  });
+
+  // Issue #79: Oberfläche und Tools dürfen über denselben Eintrag nicht verschieden
+  // urteilen — sonst zeigt die eine „verbunden", während die andere „kein Key" sagt.
+  it.each([
+    ["ohne ablauf", { key: "key-123", token: null, token_ablauf: null }],
+    ["mit leerem ablauf", { key: "key-123", ablauf: "", token: null, token_ablauf: null }],
+    ["mit unlesbarem ablauf", { key: "key-123", ablauf: "bald", token: null, token_ablauf: null }],
+  ])("behandelt einen Key %s überall als nicht verbunden", async (_fall, eintrag) => {
+    const { kv } = fakeKv({ "user:paul:garmin": JSON.stringify(eintrag) });
+    const tausche = async () => ({ token: "t", token_ablauf: "2099-01-01T00:00:00.000Z" });
+
+    expect(await istVerbunden(kv, "paul", "garmin")).toBe(false);
+    expect(zustaende(await leseVerbindungen(kv, "paul")).garmin).toBe("fehlt");
+    await expect(new GarminTokenQuelle(kv, "paul", tausche).token()).rejects.toBeInstanceOf(
+      GarminKeyFehlt,
+    );
   });
 });
 

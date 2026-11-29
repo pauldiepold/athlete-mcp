@@ -13,6 +13,8 @@ import {
   ablaufHinweisFaellig,
   berechneAblauf,
   istAbgelaufen,
+  keyAbgelaufenAm,
+  keyLaeuftAb,
   tageBisAblauf,
 } from "./keyAblauf.js";
 
@@ -232,5 +234,11 @@ describe("keyAblauf", () => {
 
   it("hält ein unlesbares Datum für abgelaufen", () => {
     expect(istAbgelaufen("", JETZT)).toBe(true);
+  });
+
+  it("formuliert den Ablauf an einer Stelle, mit Tag und Tagen", () => {
+    expect(keyAbgelaufenAm("2026-11-01T00:00:00.000Z")).toBe("am 01.11.2026 abgelaufen");
+    expect(keyLaeuftAb("2026-12-13T12:00:00Z", JETZT)).toBe("läuft am 13.12.2026 ab (in 14 Tagen)");
+    expect(keyLaeuftAb("2026-11-30T11:00:00Z", JETZT)).toBe("läuft am 30.11.2026 ab (in 1 Tag)");
   });
 });

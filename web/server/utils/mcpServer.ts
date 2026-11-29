@@ -11,7 +11,7 @@
  *
  * Bewusst **synchron**: der Server wird pro Request neu gebaut (stateless), also darf
  * das Bauen selbst nichts abrufen. Alles, was I/O braucht — allen voran der
- * Garmin-Client mit seinem Token-Refresh —, entsteht erst im Tool-Aufruf. So kosten
+ * Garmin-Client mit seinem Token-Tausch —, entsteht erst im Tool-Aufruf. So kosten
  * `initialize` und `tools/list` keinen einzigen KV-Zugriff.
  */
 
@@ -24,15 +24,7 @@ import { FinalSurgeClient, login } from '@shared/finalsurge/finalSurgeClient'
 import { SessionCache } from '@shared/finalsurge/sessionCache'
 import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
-import { getAktivitaetenRange, IMPORT_JE_ABRUF } from '@shared/garmin/aktivitaetenReadThrough'
-import { importiereAktivitaeten } from '@shared/garmin/aktivitaetImport'
-import { GarminClient } from '@shared/garmin/garminClient'
-import { GarminTokenQuelle, istGueltig, leseGarminZugang } from '@shared/garmin/garminZugang'
-import { ablaufAlsDatum, ablaufHinweisFaellig, tageBisAblauf } from '@shared/garmin/keyAblauf'
-import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
-import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
 import { addDays } from '@shared/garmin/koerperdatenNachlauf'
-import { getKoerperdatenRange } from '@shared/garmin/koerperdatenReadThrough'
 import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
@@ -43,15 +35,11 @@ import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 import verfahrenMakro from '@shared/steuerung/verfahren/makroperiodisierung.md'
 import verfahrenOnboarding from '@shared/steuerung/verfahren/onboarding.md'
 import verfahrenWoche from '@shared/steuerung/verfahren/wochensteuerung.md'
-import {
-  beobachte,
-  DATENQUELLE_NAMEN,
-  istVerbunden,
-  meldeErfolg,
-  meldeFehler,
-} from '@shared/verbindungen'
+import { beobachte, DATENQUELLE_NAMEN, istVerbunden } from '@shared/verbindungen'
 import type { Datenquelle } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
+
+import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort } from './garminToolAntwort'
 
 /**
  * Annotations je Tool-Art (Issue #75). Ohne sie behandelt claude.ai jedes Tool als
@@ -215,137 +203,11 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
 }
 
 /**
- * Die Antwort der Garmin-Tools, wenn **kein gültiger Personal API Key** hinterlegt ist
- * (ADR-0004): nie eingerichtet, ein Login von vor dem Umstieg, oder abgelaufen.
- *
- * Adressat ist Claude: was der Athlet tun muss, und wo. Wie bei `nichtVerbunden` kein
- * `isError` — das ist ein Zustand, den Claude weiterreichen soll, kein Fehlschlag.
- *
- * Bewusst **mit** dem Archiv, wenn es etwas hat: Die Bestandsathleten haben Monate an
- * Körperdaten aus der Zeit vor dem Umstieg. Sie Claude vorzuenthalten, bis ein neuer
- * Key da ist, wäre eine Strafe für einen Wechsel, den nicht sie entschieden haben.
+ * Garmin-Kontext: archive-first aus D1 lesen; heute/gestern und Lücken live nachladen
+ * und upserten. Was dabei passiert, steht in `garminToolAntwort`.
  */
-function ohneGueltigenKey(
-  origin: string,
-  ablauf: string | null,
-  hatArchiv: boolean,
-  was: 'Körperdaten' | 'Aktivitäten' = 'Körperdaten',
-): string {
-  const link = buildDashboardLinks(origin).einrichtung
-  const grund = ablauf
-    ? `Der Personal API Key, mit dem der Athlet Garmin verbunden hat, ist am ${ablaufAlsDatum(ablauf)} abgelaufen`
-    : 'Für Garmin ist kein Personal API Key hinterlegt'
-  return (
-    `${grund} — deshalb kommen gerade keine neuen ${was} an. `
-    + 'Der Athlet legt in Garmin Connect einen Personal API Key an und trägt ihn in seinen '
-    + `Einstellungen ein, dort steht auch die Anleitung: ${link}`
-    + (hatArchiv
-      ? '\nGeliefert wird unten, was schon archiviert ist; die letzten Tage fehlen darin möglicherweise.'
-      : '')
-  )
-}
-
-/**
- * Die Zeile, die Claude ab 14 Tagen vor Ablauf des Keys mitbekommt — damit es den
- * Athleten darauf anspricht, bevor das Archiv still aufhört zu wachsen.
- */
-function ablaufHinweis(origin: string, ablauf: string): string {
-  const tage = tageBisAblauf(ablauf)
-  return (
-    `Hinweis für das Gespräch: Der Garmin Personal API Key des Athleten läuft am `
-    + `${ablaufAlsDatum(ablauf)} ab (in ${tage} ${tage === 1 ? 'Tag' : 'Tagen'}). Sprich ihn darauf an: `
-    + 'Er legt in Garmin Connect einen neuen Key an und hinterlegt ihn hier: '
-    + `${buildDashboardLinks(origin).einrichtung}`
-  )
-}
-
-/**
- * Die Antwort der Garmin-Tools: Hinweise als eigener Text-Block VOR dem JSON, das JSON
- * selbst bleibt nackt (bei den Körperdaten ein Array, wie die Verfahren es erwarten).
- * `null` heißt: kein JSON-Block.
- */
-function antwortMitHinweisen(hinweise: string[], daten: unknown) {
-  return {
-    content: [
-      ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
-      ...(daten !== null ? [{ type: 'text' as const, text: JSON.stringify(daten, null, 2) }] : []),
-    ],
-  }
-}
-
-/**
- * Der zweite Zustand aus Issue #44 für die Garmin-Tools, von Hand statt über
- * `beobachte`: Die Read-Throughs werfen nicht, sie sammeln gescheiterte Abrufe als
- * Hinweise ein (archive-first, ADR-0001). Beobachtet wird deshalb der Live-Pfad selbst.
- *
- * Die Auswertung ist bewusst asymmetrisch: **ein** geglückter Abruf beweist, dass die
- * Verbindung trägt; kaputt ist sie erst, wenn *kein* Versuch durchkam. Und wo gar nicht
- * live geholt wurde (alles im Archiv), sagt der Aufruf über die Verbindung nichts aus —
- * dann bleibt der Marker, wie er war.
- */
-function garminLiveBeobachter(kv: KVNamespace, userId: string) {
-  let versuche = 0
-  let erfolge = 0
-  let letzterFehler: unknown = null
-  return {
-    /** Einen Live-Abruf ausführen und mitzählen; Fehler werden weitergeworfen. */
-    async versuch<T>(abruf: () => Promise<T>): Promise<T> {
-      versuche++
-      try {
-        const ergebnis = await abruf()
-        erfolge++
-        return ergebnis
-      } catch (err) {
-        letzterFehler = err
-        throw err
-      }
-    },
-    /** Den Fehler-Marker nach der Regel oben setzen oder löschen. */
-    async melde(): Promise<void> {
-      if (versuche === 0) return
-      await (erfolge > 0
-        ? meldeErfolg(kv, userId, 'garmin')
-        : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
-    },
-  }
-}
-
-/** Garmin-Kontext: archive-first aus D1 lesen; heute/gestern und Lücken live nachladen + upserten. */
-function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontext): void {
-  const antwort = antwortMitHinweisen
-
-  const fetchRange = async (start: string, end: string) => {
-    const archiv = new KoerperdatenArchive(db)
-    const zugang = await leseGarminZugang(kv, userId)
-
-    if (!zugang || !istGueltig(zugang)) {
-      const archiviert = await archiv.readRange(userId, start, end)
-      return antwort(
-        [ohneGueltigenKey(origin, zugang?.ablauf ?? null, archiviert.length > 0)],
-        archiviert.length ? archiviert : null,
-      )
-    }
-
-    const client = new GarminClient(new GarminTokenQuelle(kv, userId))
-    const live = garminLiveBeobachter(kv, userId)
-
-    const { koerperdaten, hinweise } = await getKoerperdatenRange({
-      store: archiv,
-      fetchLive: (von: string, bis: string) =>
-        live.versuch(() => fetchKoerperdatenLive(client, von, bis)),
-      userId,
-      start,
-      end,
-      heute: heuteInBerlin(),
-    })
-
-    await live.melde()
-
-    return antwort(
-      [...(ablaufHinweisFaellig(zugang.ablauf) ? [ablaufHinweis(origin, zugang.ablauf)] : []), ...hinweise],
-      koerperdaten,
-    )
-  }
+function registerGarmin(server: McpServer, kontext: McpKontext): void {
+  const fetchRange = (start: string, end: string) => garminKoerperdatenAntwort(kontext, start, end)
 
   server.registerTool(
     'get_body_metrics',
@@ -376,64 +238,13 @@ function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontex
 /**
  * Aktivitäten (Issue #77, ADR-0004): dasselbe Muster wie die Körperdaten — archive-first
  * aus D1, heute/gestern und nie abgefragte Tage live über den Import, der Runden aus dem
- * FIT zieht und Original, Detail und Verläufe in R2 ablegt.
+ * FIT zieht und Original, Detail und Verläufe in R2 ablegt. Was dabei passiert, steht in
+ * `garminToolAntwort`.
  */
-function registerAktivitaeten(server: McpServer, { userId, kv, db, bucket, origin }: McpKontext): void {
+function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
+  const { userId, db, bucket } = kontext
   const antwort = antwortMitHinweisen
-
-  /**
-   * Die Aktivitäten eines Zeitraums samt Hinweisen — der gemeinsame Lesepfad von
-   * `get_activities` und `get_training_load`. Beobachtet die Verbindung wie die
-   * Körperdaten (`garminLiveBeobachter`).
-   */
-  const leseZeitraum = async (start: string, end: string) => {
-    const archiv = new AktivitaetArchive(db, bucket)
-    const zugang = await leseGarminZugang(kv, userId)
-
-    if (!zugang || !istGueltig(zugang)) {
-      const archiviert = await archiv.readRange(userId, start, end)
-      return {
-        hinweise: [ohneGueltigenKey(origin, zugang?.ablauf ?? null, archiviert.length > 0, 'Aktivitäten')],
-        aktivitaeten: archiviert,
-        unvollstaendig: false,
-      }
-    }
-
-    const client = new GarminClient(new GarminTokenQuelle(kv, userId))
-    const live = garminLiveBeobachter(kv, userId)
-    // Ein Budget für den ganzen Aufruf, nicht je Stück: Sonst lüde ein Quartal in drei
-    // Stücken dreimal so viel herunter.
-    let budget = IMPORT_JE_ABRUF
-
-    const { aktivitaeten, hinweise, aufgeschoben } = await getAktivitaetenRange({
-      store: archiv,
-      importiere: (von, bis, tage) => live.versuch(async () => {
-        const bilanz = await importiereAktivitaeten({
-          quelle: client,
-          store: archiv,
-          userId,
-          start: von,
-          end: bis,
-          tage,
-          hoechstens: budget,
-        })
-        budget = Math.max(0, budget - bilanz.importiert - bilanz.gescheitert.length)
-        return bilanz
-      }),
-      userId,
-      start,
-      end,
-      heute: heuteInBerlin(),
-    })
-
-    await live.melde()
-
-    return {
-      hinweise: [...(ablaufHinweisFaellig(zugang.ablauf) ? [ablaufHinweis(origin, zugang.ablauf)] : []), ...hinweise],
-      aktivitaeten,
-      unvollstaendig: aufgeschoben > 0,
-    }
-  }
+  const leseZeitraum = (start: string, end: string) => garminAktivitaetenZeitraum(kontext, start, end)
 
   server.registerTool(
     'get_activities',
