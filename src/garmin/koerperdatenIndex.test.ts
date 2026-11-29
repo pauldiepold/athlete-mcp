@@ -6,7 +6,7 @@ import { ACHSEN, berechneIndex, berechneTagesindex } from "./koerperdatenIndex.j
 import type { Achse, Beitrag, Tagesindex } from "./koerperdatenIndex.js";
 
 /**
- * Die vier Marker eines Tages, so knapp wie möglich notiert. Was nicht dasteht,
+ * Die drei Marker eines Tages, so knapp wie möglich notiert. Was nicht dasteht,
  * hat die Uhr nicht gemessen — also eine Lücke, keine Null.
  */
 interface TagSpec {
@@ -18,7 +18,10 @@ interface TagSpec {
   schlaf?: number;
   /** Ruhepuls der Nacht in Schlägen pro Minute. */
   ruhepuls?: number;
-  /** Morgenwert der Training Readiness. */
+  /**
+   * Morgenwert der Training Readiness — nur noch, um eine Altzeile von vor
+   * ADR-0004 nachzubauen. Der Index liest ihn nicht mehr.
+   */
   bereitschaft?: number;
 }
 
@@ -61,10 +64,11 @@ function blob(date: string, spec: TagSpec): Koerperdaten {
           },
     stress: null,
     body_battery: null,
-    training_readiness:
-      spec.bereitschaft === undefined
-        ? null
-        : [
+    vo2max: null,
+    ...(spec.bereitschaft === undefined
+      ? {}
+      : {
+          training_readiness: [
             {
               time: `${date}T06:37`,
               score: spec.bereitschaft,
@@ -75,7 +79,7 @@ function blob(date: string, spec: TagSpec): Koerperdaten {
               acute_load: null,
             },
           ],
-    skin_temp: null,
+        }),
   };
 }
 
@@ -161,17 +165,15 @@ describe("Schlaf-Achse", () => {
   });
 });
 
-describe("Bereitschafts-Achse", () => {
-  it("übernimmt den Morgenwert der Training Readiness als Punkte", () => {
-    const heute = letzterTagesindex([{ bereitschaft: 64 }]);
+describe("Altzeilen mit Training Readiness", () => {
+  it("rechnen ohne Bereitschafts-Achse — der Morgenwert zählt seit ADR-0004 nicht mehr", () => {
+    const mitReadiness = letzterTagesindex([
+      { hrv: 45, band: [35, 45], schlaf: 80, ruhepuls: 50, bereitschaft: 20 },
+    ]);
+    const ohne = letzterTagesindex([{ hrv: 45, band: [35, 45], schlaf: 80, ruhepuls: 50 }]);
 
-    expect(beitrag(heute, "bereitschaft").punkte).toBe(64);
-  });
-
-  it("lässt einen Tag ohne Morgenwert eine Lücke sein", () => {
-    const heute = letzterTagesindex([{ schlaf: 78 }]);
-
-    expect(beitrag(heute, "bereitschaft").punkte).toBeNull();
+    expect(mitReadiness.beitraege.map((b) => b.achse)).toEqual(["hrv", "schlaf", "ruhepuls"]);
+    expect(mitReadiness.index).toBe(ohne.index);
   });
 });
 
@@ -236,22 +238,21 @@ describe("Ruhepuls-Achse", () => {
   });
 });
 
-/** Ein Tag, an dem alle vier Marker gemessen wurden — mit zwei Tagen Historie davor. */
+/** Ein Tag, an dem alle drei Marker gemessen wurden — mit zwei Tagen Historie davor. */
 const VOLLSTAENDIGER_TAG: (TagSpec | null)[] = [
   { ruhepuls: 50 },
   { ruhepuls: 50 },
-  { hrv: 41, band: [35, 45], schlaf: 78, ruhepuls: 52, bereitschaft: 64 },
+  { hrv: 41, band: [35, 45], schlaf: 78, ruhepuls: 52 },
 ];
 
 describe("Gewichtung", () => {
-  it("gewichtet die vier Achsen mit 35, 25, 20 und 20 Prozent", () => {
+  it("gewichtet die drei Achsen mit 45, 30 und 25 Prozent", () => {
     const heute = letzterTagesindex(VOLLSTAENDIGER_TAG);
 
     expect(heute.beitraege.map((b) => [b.achse, b.gewicht])).toEqual([
-      ["hrv", 0.35],
-      ["schlaf", 0.25],
-      ["ruhepuls", 0.2],
-      ["bereitschaft", 0.2],
+      ["hrv", 0.45],
+      ["schlaf", 0.3],
+      ["ruhepuls", 0.25],
     ]);
   });
 
@@ -259,14 +260,13 @@ describe("Gewichtung", () => {
     const heute = letzterTagesindex(VOLLSTAENDIGER_TAG);
 
     // 88 Punkte HRV (oberes Drittel des Bands), 78 Schlaf, 60 Ruhepuls (zwei
-    // Schläge über dem eigenen Median), 64 Bereitschaft.
+    // Schläge über dem eigenen Median).
     expect(heute.beitraege.map((b) => [b.punkte, b.beitrag])).toEqual([
-      [88, 30.8],
-      [78, 19.5],
-      [60, 12],
-      [64, 12.8],
+      [88, 39.6],
+      [78, 23.4],
+      [60, 15],
     ]);
-    expect(heute.index).toBe(75.1);
+    expect(heute.index).toBe(78);
 
     const summe = heute.beitraege.reduce((s, b) => s + (b.beitrag ?? 0), 0);
     expect(summe).toBeCloseTo(heute.index!, 1);
@@ -284,12 +284,10 @@ describe("Renormalisierung bei fehlender Achse", () => {
       band: [35, 45],
       schlaf: 100,
       ruhepuls: 50,
-      bereitschaft: 100,
     };
     if (ohne.includes("hrv")) delete spec.hrv, delete spec.band;
     if (ohne.includes("schlaf")) delete spec.schlaf;
     if (ohne.includes("ruhepuls")) delete spec.ruhepuls;
-    if (ohne.includes("bereitschaft")) delete spec.bereitschaft;
     return [spec];
   }
 
@@ -309,30 +307,30 @@ describe("Renormalisierung bei fehlender Achse", () => {
   );
 
   it("behält das Verhältnis der übrigen Gewichte bei", () => {
-    // Ohne Bereitschaft bleiben 80 % übrig: 35/80, 25/80 und 20/80.
-    const heute = letzterTagesindex(volleTage(["bereitschaft"]));
+    // Ohne Ruhepuls bleiben 75 % übrig: 45/75 und 30/75.
+    const heute = letzterTagesindex(volleTage(["ruhepuls"]));
 
-    expect(heute.beitraege.map((b) => b.gewicht)).toEqual([
-      0.4375, 0.3125, 0.25, 0,
-    ]);
-  });
-
-  it("rechnet auch mit genau zwei fehlenden Achsen noch einen Index", () => {
-    const heute = letzterTagesindex(volleTage(["hrv", "ruhepuls"]));
-
-    // Übrig bleiben Schlaf (25 %) und Bereitschaft (20 %) — im Verhältnis 25:20.
-    expect(heute.index).toBe(100);
-    expect(heute.beitraege.map((b) => b.gewicht)).toEqual([
-      0, 0.5556, 0, 0.4444,
-    ]);
+    expect(heute.beitraege.map((b) => b.gewicht)).toEqual([0.6, 0.4, 0]);
   });
 });
 
 describe("Lücke statt Schätzung", () => {
-  it("rechnet bei mehr als zwei fehlenden Achsen gar keinen Index", () => {
-    const nurSchlaf = letzterTagesindex([{ schlaf: 78 }]);
+  it.each([
+    [["hrv", "ruhepuls"]],
+    [["hrv", "schlaf"]],
+    [["schlaf", "ruhepuls"]],
+  ] as Achse[][][])("rechnet ohne %j gar keinen Index — fehlt mehr als ein Marker", (ohne) => {
+    const heute = letzterTagesindex(
+      [{ hrv: 45, band: [35, 45], schlaf: 100, ruhepuls: 50 } as TagSpec].map((spec) => {
+        const s: TagSpec = { ...spec };
+        if (ohne.includes("hrv")) delete s.hrv, delete s.band;
+        if (ohne.includes("schlaf")) delete s.schlaf;
+        if (ohne.includes("ruhepuls")) delete s.ruhepuls;
+        return s;
+      }),
+    );
 
-    expect(nurSchlaf.index).toBeNull();
+    expect(heute.index).toBeNull();
   });
 
   it("weist die gemessenen Marker auch ohne Index noch aus", () => {
@@ -355,22 +353,21 @@ describe("Lücke statt Schätzung", () => {
 
 describe("berechneIndex", () => {
   /**
-   * Ein Tag mit allen vier Markern, dessen Index sich einfach nachrechnen lässt:
-   * HRV und Ruhepuls geben volle Punkte, Schlaf und Bereitschaft je `n`.
-   * Index = 35 + 20 + 0,45 × n.
+   * Ein Tag mit allen drei Markern, dessen Index sich einfach nachrechnen lässt:
+   * HRV und Ruhepuls geben volle Punkte, der Schlaf `n`.
+   * Index = 45 + 25 + 0,3 × n.
    */
   const voll = (n: number): TagSpec => ({
     hrv: 45,
     band: [35, 45],
     schlaf: n,
     ruhepuls: 50,
-    bereitschaft: n,
   });
 
   it("liefert einen Index je Tag der Achse, mit Lücken an Tagen ohne Index", () => {
     const { serie } = berechneIndex(serienAus([voll(80), voll(60), { schlaf: 78 }]));
 
-    expect(serie).toEqual([91, 82, null]);
+    expect(serie).toEqual([94, 88, null]);
   });
 
   it("nimmt als aktuellen Stand den jüngsten Tag mit Index", () => {
@@ -381,10 +378,10 @@ describe("berechneIndex", () => {
     );
 
     expect(aktuell.tag).toBe("2026-07-02");
-    expect(aktuell.wert).toBe(82);
-    expect(aktuell.schnitt_7).toBe(86.5);
-    expect(aktuell.delta).toBe(-4.5);
-    expect(aktuell.beitraege.map((b) => b.beitrag)).toEqual([35, 15, 20, 12]);
+    expect(aktuell.wert).toBe(88);
+    expect(aktuell.schnitt_7).toBe(91);
+    expect(aktuell.delta).toBe(-3);
+    expect(aktuell.beitraege.map((b) => b.beitrag)).toEqual([45, 18, 25]);
   });
 
   it("zeigt am Ende eines Zeitraums ganz ohne Index die Marker des letzten Tages", () => {

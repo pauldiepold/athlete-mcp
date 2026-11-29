@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Die Tages-Detailansicht (Issue #27): was der Verlauf im Dashboard verbirgt. Ein
 // Klick auf einen Tag führt hierher, und hier steht der volle archivierte Tagesblob
-// — die einzelnen Training-Readiness-Readings mit ihrem Auslöser und die
-// Body-Battery-Ereignisse mit Impact und Garmins Feedback. Genau die Information,
-// für die ADR-0002 die ereignisbasierte Form überhaupt eingeführt hat.
+// — die Body-Battery-Ereignisse mit Impact und Garmins Feedback und, an Tagen von vor
+// ADR-0004, die einzelnen Training-Readiness-Readings mit ihrem Auslöser. Genau die
+// Information, für die ADR-0002 die ereignisbasierte Form überhaupt eingeführt hat.
 //
 // Rein lesend. Die Seite bleibt dumm: der Endpunkt liefert den Blob unverändert,
 // die Darstellung liegt in TagesZeitachse und TagesRohwerte.

@@ -12,7 +12,7 @@ function eingabe(
     index?: number | null;
     hrv?: number | null;
     schlaf?: number | null;
-    last?: number | null;
+    vo2max?: number | null;
   }[],
 ): WochenEingabe {
   return {
@@ -20,21 +20,21 @@ function eingabe(
     indexSerie: tage.map((t) => t.index ?? null),
     hrvNachtwert: tage.map((t) => t.hrv ?? null),
     schlafStunden: tage.map((t) => t.schlaf ?? null),
-    akuteLast: tage.map((t) => t.last ?? null),
+    vo2max: tage.map((t) => t.vo2max ?? null),
   };
 }
 
 describe("berechneWochenAggregate", () => {
-  it("aggregiert eine volle Woche zu Ø Index, Ø Schlaf und Summe der akuten Last", () => {
+  it("aggregiert eine volle Woche zu Ø Index, Ø Schlaf und dem jüngsten VO2max", () => {
     const wochen = berechneWochenAggregate(
       eingabe([
-        { tag: "2026-06-08", index: 80, hrv: 40, schlaf: 7, last: 100 },
-        { tag: "2026-06-09", index: 90, hrv: 42, schlaf: 8, last: 110 },
-        { tag: "2026-06-10", index: 70, hrv: 38, schlaf: 6, last: 120 },
-        { tag: "2026-06-11", index: 80, hrv: 40, schlaf: 7, last: 90 },
-        { tag: "2026-06-12", index: 80, hrv: 40, schlaf: 7, last: 100 },
-        { tag: "2026-06-13", index: 80, hrv: 40, schlaf: 7, last: 100 },
-        { tag: "2026-06-14", index: 80, hrv: 40, schlaf: 7, last: 100 },
+        { tag: "2026-06-08", index: 80, hrv: 40, schlaf: 7, vo2max: 54.1 },
+        { tag: "2026-06-09", index: 90, hrv: 42, schlaf: 8 },
+        { tag: "2026-06-10", index: 70, hrv: 38, schlaf: 6, vo2max: 54.6 },
+        { tag: "2026-06-11", index: 80, hrv: 40, schlaf: 7 },
+        { tag: "2026-06-12", index: 80, hrv: 40, schlaf: 7 },
+        { tag: "2026-06-13", index: 80, hrv: 40, schlaf: 7 },
+        { tag: "2026-06-14", index: 80, hrv: 40, schlaf: 7 },
       ]),
       [],
     );
@@ -43,7 +43,7 @@ describe("berechneWochenAggregate", () => {
     expect(wochen[0]!.kw).toBe("2026-W24");
     expect(wochen[0]!.indexSchnitt).toBe(80);
     expect(wochen[0]!.schlafStundenSchnitt).toBe(7);
-    expect(wochen[0]!.akuteLastSumme).toBe(720);
+    expect(wochen[0]!.vo2maxStand).toBe(54.6);
     expect(wochen[0]!.hrvSerie).toEqual([40, 42, 38, 40, 40, 40, 40]);
     expect(wochen[0]!.hatSteuerungseintrag).toBe(false);
   });
@@ -68,7 +68,7 @@ describe("berechneWochenAggregate", () => {
         kw: "2026-W30",
         indexSchnitt: null,
         schlafStundenSchnitt: null,
-        akuteLastSumme: null,
+        vo2maxStand: null,
         hrvSerie: [],
         hatSteuerungseintrag: true,
       },
@@ -90,9 +90,9 @@ describe("berechneWochenAggregate", () => {
     // sind überhaupt Teil der Achse, keine erfundenen Tage danach.
     const wochen = berechneWochenAggregate(
       eingabe([
-        { tag: "2026-06-08", index: 90, schlaf: 8, last: 100 },
-        { tag: "2026-06-09", index: 80, schlaf: 7, last: 100 },
-        { tag: "2026-06-10", index: 70, schlaf: 6, last: 100 },
+        { tag: "2026-06-08", index: 90, schlaf: 8, vo2max: 50 },
+        { tag: "2026-06-09", index: 80, schlaf: 7, vo2max: 51 },
+        { tag: "2026-06-10", index: 70, schlaf: 6 },
       ]),
       [],
     );
@@ -100,7 +100,7 @@ describe("berechneWochenAggregate", () => {
     expect(wochen).toHaveLength(1);
     expect(wochen[0]!.indexSchnitt).toBe(80);
     expect(wochen[0]!.schlafStundenSchnitt).toBe(7);
-    expect(wochen[0]!.akuteLastSumme).toBe(300);
+    expect(wochen[0]!.vo2maxStand).toBe(51);
     expect(wochen[0]!.hrvSerie).toHaveLength(3);
   });
 

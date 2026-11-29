@@ -1,8 +1,8 @@
 /**
  * Reines Modul: die gemeinsame Datengrundlage der Steuerungs-Brücke (Issue #28).
  * Fasst die Tages-Serien aus `koerperdatenSerien`/`koerperdatenIndex` zu Wochen
- * zusammen — Ø Körperdaten-Index, Ø Schlafdauer, Summe der akuten Last, dazu die
- * HRV-Nachtwerte der Woche für die Mini-Kurve — und verschneidet sie über
+ * zusammen — Ø Körperdaten-Index, Ø Schlafdauer, der VO2max-Stand der Woche, dazu
+ * die HRV-Nachtwerte der Woche für die Mini-Kurve — und verschneidet sie über
  * `isoWoche` mit den vorhandenen Wochen-Keys des Steuerungs-Stores. Beide
  * Richtungen der Brücke lesen von hier: das Dashboard seine Wochenliste, die
  * Steuerungs-Wochenseite ihren Körperdaten-Streifen.
@@ -43,11 +43,6 @@ function mittel(werte: number[], stellen: number): number | null {
   return rund(werte.reduce((s, w) => s + w, 0) / werte.length, stellen);
 }
 
-/** Summe einer Zahlenfolge; `null` bei einer leeren Folge. */
-function summe(werte: number[], stellen: number): number | null {
-  if (werte.length === 0) return null;
-  return rund(werte.reduce((s, w) => s + w, 0), stellen);
-}
 
 /** Die vorhandenen Nicht-`null`-Werte einer Serie. */
 function vorhanden(werte: Serie): number[] {
@@ -64,8 +59,8 @@ export interface WochenEingabe {
   hrvNachtwert: Serie;
   /** Schlafdauer je Tag in Stunden (`serien.schlaf.gesamt_stunden`). */
   schlafStunden: Serie;
-  /** Akute Last je Tag (`serien.bereitschaft.akute_last`). */
-  akuteLast: Serie;
+  /** VO2max je Tag (`serien.vo2max`). */
+  vo2max: Serie;
 }
 
 /** Das Aggregat einer einzelnen Woche — die gemeinsame Datengrundlage der Brücke. */
@@ -76,8 +71,13 @@ export interface WochenAggregat {
   indexSchnitt: number | null;
   /** Ø Schlafdauer in Stunden über die Tage der Woche mit einer Messung; `null` ohne eine. */
   schlafStundenSchnitt: number | null;
-  /** Summe der akuten Last über die Tage der Woche mit einem Wert; `null` ohne einen. */
-  akuteLastSumme: number | null;
+  /**
+   * Der jüngste VO2max der Woche; `null` ohne einen. Bewusst kein Mittel: Garmin
+   * schätzt ihn nur nach manchen Einheiten neu, und ein Wert, der über Wochen kaum
+   * wandert, wird gelesen als „wo stehe ich", nicht als Schnitt. Hat die akute Last
+   * abgelöst, die die Personal API nicht liefert (ADR-0004).
+   */
+  vo2maxStand: number | null;
   /** HRV-Nachtwerte der Wochentage in Kalenderreihenfolge — die Mini-Kurve der Woche. */
   hrvSerie: Serie;
   /** Ob der Steuerungs-Store zu dieser Woche einen Eintrag hat. */
@@ -88,7 +88,7 @@ interface WochenGruppe {
   index: number[];
   hrv: Serie;
   schlaf: number[];
-  last: number[];
+  vo2max: number[];
 }
 
 /**
@@ -105,7 +105,7 @@ export function berechneWochenAggregate(
   eingabe.tage.forEach((tag, i) => {
     const kw = isoWoche(tag);
     if (!nachWoche.has(kw)) {
-      nachWoche.set(kw, { index: [], hrv: [], schlaf: [], last: [] });
+      nachWoche.set(kw, { index: [], hrv: [], schlaf: [], vo2max: [] });
     }
     const gruppe = nachWoche.get(kw)!;
 
@@ -117,8 +117,8 @@ export function berechneWochenAggregate(
     const schlaf = eingabe.schlafStunden[i] ?? null;
     if (schlaf !== null) gruppe.schlaf.push(schlaf);
 
-    const last = eingabe.akuteLast[i] ?? null;
-    if (last !== null) gruppe.last.push(last);
+    const vo2max = eingabe.vo2max[i] ?? null;
+    if (vo2max !== null) gruppe.vo2max.push(vo2max);
   });
 
   const steuerungsWochenSet = new Set(steuerungsWochen);
@@ -132,7 +132,7 @@ export function berechneWochenAggregate(
       = gruppe !== undefined
         && (gruppe.index.length > 0
           || gruppe.schlaf.length > 0
-          || gruppe.last.length > 0
+          || gruppe.vo2max.length > 0
           || vorhanden(gruppe.hrv).length > 0);
 
     if (!hatSignal && !hatSteuerungseintrag) continue;
@@ -141,7 +141,7 @@ export function berechneWochenAggregate(
       kw,
       indexSchnitt: gruppe ? mittel(gruppe.index, 1) : null,
       schlafStundenSchnitt: gruppe ? mittel(gruppe.schlaf, 2) : null,
-      akuteLastSumme: gruppe ? summe(gruppe.last, 1) : null,
+      vo2maxStand: gruppe?.vo2max.at(-1) ?? null,
       hrvSerie: gruppe ? gruppe.hrv : [],
       hatSteuerungseintrag,
     });

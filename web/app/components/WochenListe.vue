@@ -73,7 +73,7 @@ const text = (wert: number | null, stellen = 0, einheit = '') =>
         <div class="flex shrink-0 gap-3 text-xs text-muted tabular-nums sm:text-sm">
           <span title="Ø Körperdaten-Index">Ø Index {{ text(woche.indexSchnitt, 1) }}</span>
           <span title="Ø Schlafdauer">Ø Schlaf {{ text(woche.schlafStundenSchnitt, 1, ' h') }}</span>
-          <span title="Summe der akuten Last">Last {{ text(woche.akuteLastSumme, 0) }}</span>
+          <span title="Jüngster VO2max der Woche">VO2max {{ text(woche.vo2maxStand, 1) }}</span>
         </div>
 
         <p class="min-w-0 flex-1 truncate text-sm text-dimmed">

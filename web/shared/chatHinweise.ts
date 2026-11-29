@@ -68,7 +68,7 @@ export const CHAT_HINWEISE: ChatHinweis[] = [
   },
   {
     titel: 'Lass dir deine Zahlen erklären',
-    text: 'HRV, Body Battery, Bereitschaft: Statt der nackten Kurve die Einordnung, '
+    text: 'HRV, Body Battery, VO2max: Statt der nackten Kurve die Einordnung, '
       + 'was davon in deiner Trainingsphase überhaupt eine Aussage ist.',
     satz: 'Erklär mir, was meine Körperdaten der letzten zwei Wochen aussagen.',
   },

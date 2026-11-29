@@ -1,13 +1,13 @@
 /**
- * Tiefes Modul: der **Körperdaten-Index** — eine mechanisch aus vier Markern
- * gerechnete Zahl von 0 bis 100. Hier liegt die gesamte Bewertungspolitik dieser
+ * Tiefes Modul: der **Körperdaten-Index** — eine mechanisch aus drei Markern
+ * (HRV, Schlaf, Ruhepuls) gerechnete Zahl von 0 bis 100. Hier liegt die gesamte Bewertungspolitik dieser
  * Fläche: welche Marker zählen, wie ein Messwert zu Punkten wird, wie stark er
  * wiegt und wann gar nicht gerechnet wird. Die Oberfläche bekommt nur Zahlen und
  * urteilt nicht selbst.
  *
  * Der Index ist ausdrücklich **nicht die Tagesform** (siehe CONTEXT.md und
  * ADR-0006). Er ist gerechnet, nicht gedeutet — deshalb ist die
- * **Aufschlüsselung Teil des Vertrags**: zu jedem Index gehören die vier
+ * **Aufschlüsselung Teil des Vertrags**: zu jedem Index gehören die drei
  * Beiträge, aus denen er entstanden ist, damit an der Oberfläche eine Rechnung
  * mit sichtbaren Bestandteilen steht und kein Urteil.
  *
@@ -16,7 +16,12 @@
  *   `KALIBRIERUNG`. Nachjustieren ist eine Zeile plus ein Test und fasst die
  *   Oberfläche nicht an — die Zahlen sind eine Setzung, kein Naturgesetz.
  * - **Lücke statt Schätzung.** Fehlt ein Marker, tragen die übrigen seinen
- *   Anteil mit (Renormalisierung). Fehlen mehr als zwei, gibt es keinen Index.
+ *   Anteil mit (Renormalisierung). Fehlt mehr als einer, gibt es keinen Index.
+ *
+ * Bis ADR-0004 war Garmins Training Readiness (der Morgenwert) eine vierte Achse.
+ * Die Personal API liefert sie nicht; weil der Index nirgends gespeichert, sondern
+ * bei jeder Anfrage gerechnet wird, gilt die neue Rechnung auch rückwirkend —
+ * Readiness-Werte im Archiv bleiben stehen, der Index liest sie nicht mehr.
  *
  * Rein — kein D1, kein Netz, keine Uhr. Eingabe sind die Serien aus
  * `koerperdatenSerien`, also bereits die dichte Kalender-Achse samt ihren
@@ -26,10 +31,10 @@
 import { MITTEL_FENSTER, rollierendesMittel } from "./koerperdatenSerien.js";
 import type { Kennzahl, KoerperdatenSerien, Serie } from "./koerperdatenSerien.js";
 
-/** Die vier Achsen in der Reihenfolge, in der sie überall auftauchen. */
-export const ACHSEN = ["hrv", "schlaf", "ruhepuls", "bereitschaft"] as const;
+/** Die drei Achsen in der Reihenfolge, in der sie überall auftauchen. */
+export const ACHSEN = ["hrv", "schlaf", "ruhepuls"] as const;
 
-/** Eine der vier Achsen, aus denen sich der Index zusammensetzt. */
+/** Eine der drei Achsen, aus denen sich der Index zusammensetzt. */
 export type Achse = (typeof ACHSEN)[number];
 
 /** Was eine einzelne Achse zum Index eines Tages beiträgt. */
@@ -47,7 +52,7 @@ export interface Beitrag {
 export interface Tagesindex {
   /** 0–100; `null`, wenn zu viele Marker fehlen. */
   index: number | null;
-  /** Immer alle vier Achsen, in fester Reihenfolge. */
+  /** Immer alle drei Achsen, in fester Reihenfolge. */
   beitraege: Beitrag[];
 }
 
@@ -62,12 +67,15 @@ function rund(wert: number, stellen: number): number {
  * ist damit eine Zeile hier plus ein Test, kein Eingriff in die Oberfläche.
  */
 export const KALIBRIERUNG = {
-  /** Wie stark die vier Achsen in den Index eingehen; Summe 1. */
+  /**
+   * Wie stark die drei Achsen in den Index eingehen; Summe 1. Die frühere
+   * Bereitschafts-Achse (20 %) ist nicht gleichmäßig verteilt worden: HRV trägt
+   * als das empfindlichste Erholungssignal den größten Teil (ADR-0004).
+   */
   gewichte: {
-    hrv: 0.35,
-    schlaf: 0.25,
-    ruhepuls: 0.2,
-    bereitschaft: 0.2,
+    hrv: 0.45,
+    schlaf: 0.3,
+    ruhepuls: 0.25,
   } satisfies Record<Achse, number>,
   hrv: {
     /** Punkte an der unteren Grenze des eigenen Baseline-Bands. */
@@ -92,10 +100,11 @@ export const KALIBRIERUNG = {
     null_bei_abweichung: 5,
   },
   /**
-   * Wie viele der vier Achsen fehlen dürfen, ohne dass der Index verfällt.
-   * Darüber gibt es keine Zahl — eine Lücke statt einer Schätzung.
+   * Wie viele der drei Achsen fehlen dürfen, ohne dass der Index verfällt.
+   * Darüber gibt es keine Zahl — eine Lücke statt einer Schätzung: Ein einzelner
+   * Marker auf 100 % hochgerechnet sähe aus wie ein Gesamtbild und wäre keins.
    */
-  hoechstens_fehlende_achsen: 2,
+  hoechstens_fehlende_achsen: 1,
 } as const;
 
 /**
@@ -189,15 +198,12 @@ export function berechneTagesindex(
     // ihn umzurechnen hieße, eine fremde Skala neu zu erfinden.
     schlaf: direkt(serien.schlaf.score[i] ?? null),
     ruhepuls: ruhepulsPunkte(serien.ruhepuls, i),
-    // Der Morgenwert — das einzige über Tage vergleichbare Reading (ADR-0002).
-    // Auch er ist schon 0–100 und geht deshalb unverändert ein.
-    bereitschaft: direkt(serien.bereitschaft.morgenwert[i] ?? null),
   };
 
   // Nur die gemessenen Achsen tragen — ihre Gewichte werden auf 1 renormalisiert,
   // damit ein fehlender Marker den Index nicht rechnerisch nach unten zieht.
   // Bleiben zu wenige übrig, wird gar nicht gerechnet: eine Lücke ist ehrlicher
-  // als eine Zahl, die auf ein oder zwei Markern beruht und wie ein Gesamtbild
+  // als eine Zahl, die auf einem einzigen Marker beruht und wie ein Gesamtbild
   // aussieht. Die gemessenen Punkte bleiben trotzdem sichtbar.
   const vorhanden = ACHSEN.filter((achse) => punkte[achse] !== null);
   const traegt =
@@ -215,7 +221,7 @@ export function berechneTagesindex(
     }
 
     const gewicht = rund(KALIBRIERUNG.gewichte[achse] / gesamtgewicht, 4);
-    // Zwei Nachkommastellen: fein genug, dass sich die vier Beiträge auch nach
+    // Zwei Nachkommastellen: fein genug, dass sich die Beiträge auch nach
     // der Renormalisierung noch zum ausgewiesenen Index summieren.
     return { achse, punkte: eigene, gewicht, beitrag: rund(eigene * gewicht, 2) };
   });
@@ -247,7 +253,7 @@ export interface AktuellerIndex extends Kennzahl {
    * Zeitraum: `null`.
    */
   tag: string | null;
-  /** Die Aufschlüsselung dieses Tages — die vier Achsen in fester Reihenfolge. */
+  /** Die Aufschlüsselung dieses Tages — die drei Achsen in fester Reihenfolge. */
   beitraege: Beitrag[];
 }
 

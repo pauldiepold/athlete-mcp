@@ -125,7 +125,7 @@ function oeffneTag(tag: string) {
         <ZeitreihenChart
           :id="VERLAUF_ANKER.index"
           class="scroll-mt-20"
-          titel="Körperdaten-Index: die vier Marker zu einer Zahl gerechnet"
+          titel="Körperdaten-Index: die drei Marker zu einer Zahl gerechnet"
           :tage="data.serien.tage"
           :reihen="[
             { label: 'Körperdaten-Index', werte: data.index.serie, farbe: 'primaer' },
@@ -151,31 +151,6 @@ function oeffneTag(tag: string) {
           @tag-klick="oeffneTag"
         />
 
-        <!-- Die akute Last liegt als ruhige Fläche hinter dem Morgenwert: sie ist
-             der Zusammenhang, nicht die Aussage. Zweite Achse, weil ein Score
-             (0–100) und die Last nicht dieselbe Skala haben. -->
-        <ZeitreihenChart
-          :id="VERLAUF_ANKER.bereitschaft"
-          class="scroll-mt-20"
-          titel="Bereitschaft am Morgen gegen die akute Last"
-          :tage="data.serien.tage"
-          :reihen="[
-            {
-              label: 'Akute Last',
-              werte: data.serien.bereitschaft.akute_last,
-              art: 'flaeche',
-              achse: 'rechts',
-              farbe: 'tertiaer',
-            },
-            {
-              label: 'Bereitschaft (morgens)',
-              werte: data.serien.bereitschaft.morgenwert,
-              farbe: 'primaer',
-            },
-          ]"
-          @tag-klick="oeffneTag"
-        />
-
         <ZeitreihenChart
           :id="VERLAUF_ANKER.schlaf"
           class="scroll-mt-20"
@@ -193,28 +168,19 @@ function oeffneTag(tag: string) {
           @tag-klick="oeffneTag"
         />
 
-        <!-- Ruhepuls und Hauttemperatur gehören zusammen (das klassische
-             Frühwarnmuster). Die Hauttemperatur ist in vielen Zeilen gar nicht
-             gemessen — sie bleibt dann leer, ohne den Ruhepuls mitzunehmen.
-             Die Ruhepuls-Achse beginnt nicht bei null: die paar Schläge
-             Abweichung sind die Aussage, und von 0 bpm an wären sie nicht mehr
-             zu sehen. -->
+        <!-- Die Ruhepuls-Achse beginnt nicht bei null: die paar Schläge Abweichung
+             sind die Aussage, und von 0 bpm an wären sie nicht mehr zu sehen. Die
+             Hauttemperatur, die hier bis ADR-0004 danebenstand, liefert die Personal
+             API nicht. -->
         <ZeitreihenChart
           :id="VERLAUF_ANKER.ruhepuls"
           class="scroll-mt-20"
-          titel="Ruhepuls und Hauttemperatur-Abweichung"
+          titel="Ruhepuls"
           einheit="bpm"
-          einheit-rechts="°C"
           enge-achse
           :tage="data.serien.tage"
           :reihen="[
             { label: 'Ruhepuls', werte: data.serien.ruhepuls, farbe: 'primaer' },
-            {
-              label: 'Hauttemperatur-Abweichung',
-              werte: data.serien.hauttemperatur_abweichung,
-              achse: 'rechts',
-              farbe: 'warnung',
-            },
           ]"
           @tag-klick="oeffneTag"
         />
@@ -231,6 +197,22 @@ function oeffneTag(tag: string) {
               art: 'balken',
               vorzeichenfarben: true,
             },
+          ]"
+          @tag-klick="oeffneTag"
+        />
+
+        <!-- VO2max (seit ADR-0004, anstelle von Bereitschaft und akuter Last): der
+             einzige Leistungsindikator der Fläche. Garmin schätzt ihn nur nach
+             manchen Einheiten neu, deshalb Punkte statt einer durchgezogenen Linie —
+             und eine enge Achse, weil sich die Aussage in Zehnteln abspielt. -->
+        <ZeitreihenChart
+          :id="VERLAUF_ANKER.vo2max"
+          class="scroll-mt-20"
+          titel="VO2max beim Laufen"
+          enge-achse
+          :tage="data.serien.tage"
+          :reihen="[
+            { label: 'VO2max', werte: data.serien.vo2max, farbe: 'sekundaer', punkte: true },
           ]"
           @tag-klick="oeffneTag"
         />

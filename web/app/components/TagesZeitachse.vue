@@ -3,7 +3,10 @@ import type { BodyBatteryEvent, TrainingReadinessReading } from '@shared/garmin/
 
 // Die 24-Stunden-Achse der Tages-Detailansicht (Issue #27) — der Kern dieser Seite.
 // Oben liegen die Training-Readiness-Readings als Punkte (Höhe = Score), darunter
-// die Body-Battery-Ereignisse als Balken. Beide Spuren teilen sich **eine** Achse,
+// die Body-Battery-Ereignisse als Balken. Readings tragen seit ADR-0004 nur noch
+// Altzeilen — die Personal API liefert keine Readiness. Ihre Spur erscheint deshalb
+// nur, wo es sie gibt; an einem neuen Tag stünde sonst eine leere Überschrift über
+// etwas, das gar nicht mehr gemessen wird. Beide Spuren teilen sich **eine** Achse,
 // deshalb stehen sie auch in einem Bauteil: nur so ist garantiert, dass der Punkt
 // um 17:22 senkrecht über dem Balken liegt, der um 17:22 beginnt.
 //
@@ -139,12 +142,8 @@ const eventsOhneOrt = computed(() => props.events.length - balken.value.length)
   <div class="space-y-4">
     <!-- Spur 1: die Readings. Die Höhe eines Punktes ist sein Score; die
          gestrichelte Führungslinie verbindet ihn mit seinem Label unter der Achse. -->
-    <section>
+    <section v-if="readings.length">
       <h3 class="mb-1 text-sm font-medium">Training Readiness im Tagesverlauf</h3>
-
-      <p v-if="!punkte.length && !readingsOhneOrt" class="py-6 text-center text-sm text-muted">
-        Keine Readings für diesen Tag archiviert.
-      </p>
 
       <template v-if="punkte.length">
         <div class="relative h-40 sm:h-48">

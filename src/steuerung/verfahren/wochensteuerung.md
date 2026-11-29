@@ -114,11 +114,12 @@ Körperdaten als **Belastungs-/Regenerations-Schicht** über die Lauf-Daten lege
 - **Ruhepuls (RHR):** verlässlichstes Signal, Wochentrend gegen die Baseline.
 - **HRV:** **Wochenmittel** gegen die Baseline-Spanne — Einzelnächte sind zu volatil.
 - **Schlaf:** Phasen, Dauer, `resting_heart_rate`. Kurznächte crashen die Folgetag-Marker.
-- **Stress** (avg/max), **Hauttemp** (`deviation_celsius`), **Body Battery** (`charged`/`drained`, kein verlässlicher Absolutstand). Die `events`-Liste zeigt, *was* die Batterie bewegt hat (Schlaf/Aktivität mit `impact`) — nützlich, um einen schlechten Tag der Einheit statt der Erholung zuzuordnen.
+- **Stress** (avg/max), **Body Battery** (`charged`/`drained`, kein verlässlicher Absolutstand). Die `events`-Liste zeigt, *was* die Batterie bewegt hat (Schlaf/Aktivität mit `impact`) — nützlich, um einen schlechten Tag der Einheit statt der Erholung zuzuordnen.
+- **VO2max** (`vo2max`, Laufen): Garmin schätzt ihn nur nach manchen Einheiten neu, dazwischen steht `null`. Ein Leistungstrend über Wochen, kein Erholungssignal — Bewegungen um wenige Zehntel sind Rauschen.
 
-**Warnsignal-Cluster (proaktiv flaggen):** RHR hoch **+** HRV am Floor **+** Stress hoch **+** Hauttemp deutlich positiv (>~1 °C) = beginnende Überlastung oder Infekt → Training rausnehmen oder reduzieren. Einzelne Marker schwanken; erst das Cluster ist das Signal.
+**Warnsignal-Cluster (proaktiv flaggen):** RHR hoch **+** HRV am Floor **+** Stress hoch **+** Schlaf schlecht = beginnende Überlastung oder Infekt → Training rausnehmen oder reduzieren. Einzelne Marker schwanken; erst das Cluster ist das Signal.
 
-**Training Readiness** ist ein **nachrangiger Korroborations-Indikator**, kein Primär-Call: Deckt er sich mit den Roh-Markern, bestätigt er (das tut er oft). **Widerspricht er, schlagen Roh-Marker + Trainingskontext den Aggregat** — ein niedriger Score kippt keine geplante harte Einheit, wenn RHR/HRV/Schlaf sauber sind. Hintergrund: für Ausdauerathleten konservativ verzerrt. Readiness kommt als **Liste von Readings** pro Tag (Garmin rechnet mehrfach neu), jedes mit `time` und `trigger`:
+**Ältere Tage** können noch `training_readiness` und `skin_temp` tragen — aktuelle Tage nicht mehr, Garmin liefert beides über diesen Zugang nicht. Wo **Training Readiness** steht, ist sie ein **nachrangiger Korroborations-Indikator**, kein Primär-Call: Deckt er sich mit den Roh-Markern, bestätigt er (das tut er oft). **Widerspricht er, schlagen Roh-Marker + Trainingskontext den Aggregat** — ein niedriger Score kippt keine geplante harte Einheit, wenn RHR/HRV/Schlaf sauber sind. Hintergrund: für Ausdauerathleten konservativ verzerrt. Readiness kommt als **Liste von Readings** pro Tag (Garmin rechnet mehrfach neu), jedes mit `time` und `trigger`:
 
 - Ein Reading mit `trigger: "AFTER_POST_EXERCISE_RESET"` misst den Zustand *nach* der Belastung, ist erwartungsgemäß niedrig und sagt nichts über die Tagesform — das ist die normale Trainingsantwort, kein Warnsignal.
 - Für die Steuerung zählt das letzte Reading **vor** der Einheit (typisch `AFTER_WAKEUP_RESET`).
@@ -146,7 +147,7 @@ Wöchentliche Standortbestimmung, vom Athleten selbst getriggert (**kein Schedul
 
 ## Unter der Woche
 
-**Tägliche Autoregulation:** Fragt der Athlet nach einer Einheit oder spricht über seine Tagesform → `get_body_metrics(heute)` + die für heute geplante Einheit → anpassen (entschärfen, schieben, grünes Licht). Roh-Marker lesen, Readiness nachrangig.
+**Tägliche Autoregulation:** Fragt der Athlet nach einer Einheit oder spricht über seine Tagesform → `get_body_metrics(heute)` + die für heute geplante Einheit → anpassen (entschärfen, schieben, grünes Licht). Roh-Marker lesen.
 
 **Subjektives Feedback fließt über den Chat in den Store:** Erwähnt der Athlet, wie sich eine Einheit angefühlt hat, geht das — nach der inhaltlichen Antwort — via `set_week(laufende KW, …)` in die laufende Woche. Wird dabei ein durchgeführter Tag erwähnt oder bestätigt, gleich die km-Spalte dieses Tags auf Ist nachziehen und Σ aktualisieren.
 

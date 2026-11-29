@@ -101,7 +101,7 @@ Kurz, mit den Links aus `get_web_links()`:
 
 - **Startseite** (`start`): der Einstieg — aktueller Stand der Körperdaten und ein Vorschlag, was sich gerade im Chat lohnt. Wenn du ihn allgemein „in den Browser" schickst, ist das der Link; die anderen nur, wenn du genau ihren Inhalt meinst.
 - **Trainingsbuch** (`/steuerung`): die eben geschriebenen **Grundlagen** plus je ein Eintrag pro Kalenderwoche. Der Athlet kann **alles selbst editieren** — Claude und Mensch schreiben dasselbe Dokument, zuletzt gespeichert gewinnt. Ihn dort einmal hinschicken: seine eigenen Grundlagen im Browser zu sehen, macht sie erst real. (Der Pfad heißt aus historischen Gründen `/steuerung` — das Wort dafür bleibt trotzdem *Trainingsbuch*.)
-- **Körperdaten** (`dashboard`): die Verläufe aus Garmin — HRV, Schlaf, Ruhepuls, Stress, Body Battery, Hauttemperatur — plus Tages-Detail. Die Fläche heißt „Körperdaten"; `/dashboard` ist nur die Adresse.
+- **Körperdaten** (`dashboard`): die Verläufe aus Garmin — HRV, Schlaf, Ruhepuls, Stress, Body Battery, VO2max — plus Tages-Detail. Die Fläche heißt „Körperdaten"; `/dashboard` ist nur die Adresse.
 - **Körperdaten-Index:** die gerechnete Zahl von 0 bis 100 auf dieser Fläche (HRV, Schlaf, Ruhepuls, Bereitschaft, gewichtet) mit sichtbarer Aufschlüsselung. **Wofür er gut ist:** ein Einstieg am Morgen, „wie stehe ich gerade da", und ein Verlauf über Wochen. **Wofür nicht:** Er ist keine Tagesform und kein Urteil über die geplante Einheit — die entsteht hier im Chat aus Plan, Kontext und Rohwerten. Eine niedrige Zahl kippt keine Einheit; das tun Roh-Marker im Zusammenspiel mit dem Trainingskontext.
 
 ## Die Grundlagen wachsen mit

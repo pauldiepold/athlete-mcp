@@ -2,9 +2,8 @@
  * Tiefes Modul: macht aus den archivierten Tagesblobs benannte, chartfertige
  * Serien (`berechneSerien`) und daraus den aktuellen Stand je Marker
  * (`berechneKennzahlen`). Versteckt vor der Oberfläche (a) die Form des Blobs,
- * (b) die dichte Kalender-Achse, (c) die Lückenbehandlung und (d) die Auswahl,
- * welches Reading eines Tages überhaupt gemeint ist — die Vue-Schicht bekommt nur
- * noch gleich lange Arrays und muss über Körperdaten nichts wissen.
+ * (b) die dichte Kalender-Achse und (c) die Lückenbehandlung — die Vue-Schicht
+ * bekommt nur noch gleich lange Arrays und muss über Körperdaten nichts wissen.
  *
  * Leitsatz: **Lücken sind Lücken.** Ein Tag ohne Wert ist `null`, nie ein
  * geschätzter oder fortgeschriebener Wert. Die Achse (`tage`) ist deshalb der
@@ -14,13 +13,10 @@
  *
  * Rein — kein D1, kein Netz, keine Uhr (das Bezugsdatum kommt hinein). Gelesen
  * wird ausschließlich über KoerperdatenArchive.readRange. Siehe ADR-0001
- * (archive-first) und ADR-0002 (ereignisbasierte Intraday-Form).
+ * (archive-first) und ADR-0004 (Form seit der Personal API).
  */
 
-import type {
-  Koerperdaten,
-  TrainingReadinessReading,
-} from "./formatKoerperdaten.js";
+import type { Koerperdaten } from "./formatKoerperdaten.js";
 
 /** Ein Wert je Tag der Achse; `null` ist eine Lücke, kein Nullwert. */
 export type Serie = (number | null)[];
@@ -51,39 +47,11 @@ export interface HrvSerien {
 }
 
 /**
- * Der Auslöser, der ein Training-Readiness-Reading als Morgen-Reset ausweist.
- * Garmin rechnet den Score mehrfach am Tag neu; nur dieses eine Reading ist
- * über Tage hinweg vergleichbar (ADR-0002).
- */
-const AUSLOESER_MORGEN = "AFTER_WAKEUP_RESET";
-
-/**
  * Das Fenster aller rollierenden Mittel dieser Fläche: eine Woche. Kurz genug,
  * um einer Änderung zu folgen, lang genug, um eine einzelne Nacht nicht
  * durchschlagen zu lassen.
  */
 export const MITTEL_FENSTER = 7;
-
-/**
- * Die Bereitschafts-Sicht: der über Tage vergleichbare Morgenwert gegen den
- * Tagesendstand der akuten Last.
- */
-export interface BereitschaftSerien {
-  /**
-   * Score des Readings mit dem Auslöser `AFTER_WAKEUP_RESET`. Bewusst **kein**
-   * Rückfall auf „das früheste Reading des Tages": ein Post-Exercise-Reading ist
-   * mit einem Morgen-Reading nicht vergleichbar, und Readings ohne Auslöser (u. a.
-   * ältere) sagen nicht, was sie sind. Ein Tag ohne Morgen-Reading ist eine
-   * Lücke, kein geschätzter Wert (ADR-0002).
-   */
-  morgenwert: Serie;
-  /**
-   * Der Tagesendstand von Garmins akuter Last: die `acute_load` des **spätesten**
-   * Readings des Tages. Anders als beim Morgenwert ist hier gerade der jüngste
-   * Stand gefragt — die Last des Tages ist am Abend vollständig.
-   */
-  akute_last: Serie;
-}
 
 /**
  * Die Schlaf-Sicht. Dauern kommen im Blob in Sekunden und gehen hier in
@@ -128,37 +96,20 @@ export interface KoerperdatenSerien {
   /** Jeder Kalendertag des Zeitraums, aufsteigend — die gemeinsame x-Achse. */
   tage: string[];
   hrv: HrvSerien;
-  bereitschaft: BereitschaftSerien;
   schlaf: SchlafSerien;
   /** Ruhepuls der Nacht in Schlägen pro Minute (`sleep.resting_heart_rate`). */
   ruhepuls: Serie;
   /**
-   * Abweichung der nächtlichen Hauttemperatur von der eigenen Norm, in Grad
-   * Celsius. Nur, wenn die Uhr sie tatsächlich gemessen hat: `data_exists:
-   * false` ist keine Abweichung von 0, sondern eine Lücke — und in vielen Zeilen
-   * der Normalfall.
+   * VO2max beim Laufen (`vo2max`). Garmin schätzt ihn nur nach manchen Einheiten
+   * neu — die Serie ist deshalb dünn, und das ist ihr Normalzustand, keine
+   * Störung. Hat mit ADR-0004 Bereitschaft, akute Last und Hauttemperatur
+   * abgelöst, die die Personal API nicht liefert; deren Werte im Archiv bleiben
+   * stehen, werden hier aber nicht mehr gelesen.
    */
-  hauttemperatur_abweichung: Serie;
+  vo2max: Serie;
   /** Tagesdurchschnitt des Stresslevels (`stress.avg`). */
   stress: Serie;
   body_battery: BodyBatterySerien;
-}
-
-/**
- * Das späteste Reading eines Tages. `formatKoerperdaten` sortiert die Liste zwar
- * bereits, aber die Reihenfolge im Blob ist nichts, worauf sich eine Rechnung
- * verlassen sollte — hier wird sie über den Zeitpunkt selbst festgestellt.
- */
-function spaetestesReading(
-  readings: TrainingReadinessReading[],
-): TrainingReadinessReading | null {
-  return readings.reduce<TrainingReadinessReading | null>(
-    (spaetestes, r) =>
-      spaetestes === null || (r.time ?? "") >= (spaetestes.time ?? "")
-        ? r
-        : spaetestes,
-    null,
-  );
 }
 
 /**
@@ -253,16 +204,6 @@ export function berechneSerien(
       band_unten: serie((t) => t.hrv?.baseline_low ?? null),
       band_oben: serie((t) => t.hrv?.baseline_high ?? null),
     },
-    bereitschaft: {
-      morgenwert: serie(
-        (t) =>
-          t.training_readiness?.find((r) => r.trigger === AUSLOESER_MORGEN)
-            ?.score ?? null,
-      ),
-      akute_last: serie(
-        (t) => spaetestesReading(t.training_readiness ?? [])?.acute_load ?? null,
-      ),
-    },
     schlaf: {
       gesamt_stunden: schlafGesamt,
       tief_stunden: serie((t) => stunden(t.sleep?.deep_seconds)),
@@ -273,9 +214,7 @@ export function berechneSerien(
       gesamt_mittel_7: rollierendesMittel(schlafGesamt, MITTEL_FENSTER),
     },
     ruhepuls: serie((t) => t.sleep?.resting_heart_rate ?? null),
-    hauttemperatur_abweichung: serie((t) =>
-      t.skin_temp?.data_exists ? (t.skin_temp.deviation_celsius ?? null) : null,
-    ),
+    vo2max: serie((t) => t.vo2max ?? null),
     stress: serie((t) => t.stress?.avg ?? null),
     body_battery: {
       geladen: serie((t) => t.body_battery?.charged ?? null),
@@ -320,8 +259,7 @@ export interface Kennzahlen {
   schlaf_score: Kennzahl;
   ruhepuls: Kennzahl;
   body_battery_bilanz: Kennzahl;
-  bereitschaft_morgenwert: Kennzahl;
-  akute_last: Kennzahl;
+  vo2max: Kennzahl;
 }
 
 /** Index des jüngsten vorhandenen Werts einer Serie; -1, wenn es keinen gibt. */
@@ -369,7 +307,6 @@ export function berechneKennzahlen(serien: KoerperdatenSerien): Kennzahlen {
     schlaf_score: kennzahl(serien.schlaf.score),
     ruhepuls: kennzahl(serien.ruhepuls),
     body_battery_bilanz: kennzahl(serien.body_battery.bilanz),
-    bereitschaft_morgenwert: kennzahl(serien.bereitschaft.morgenwert),
-    akute_last: kennzahl(serien.bereitschaft.akute_last),
+    vo2max: kennzahl(serien.vo2max),
   };
 }

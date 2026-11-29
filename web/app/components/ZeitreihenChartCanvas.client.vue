@@ -22,7 +22,7 @@ import type { Band, Reihe } from '~/types/zeitreihe'
 //   - Lücken bleiben Lücken: spanGaps ist aus, eine Linie zieht nie über einen Tag
 //     ohne Messwert hinweg, und ein Balken fehlt dort ganz
 //   - zwei y-Achsen, damit zwei Größen mit verschiedenen Einheiten nebeneinander
-//     lesbar sind (Bereitschaft gegen akute Last, Schlafdauer gegen Schlafscore)
+//     lesbar sind (Schlafdauer gegen Schlafscore)
 //   - Stapel nur, wo einer gemeint ist: jede Reihe bekommt eine eigene Stapel-Gruppe,
 //     nur gleichnamige Gruppen werden übereinandergesetzt. Ohne das würde Chart.js
 //     alle Balken eines Charts in einen Stapel werfen
@@ -198,7 +198,9 @@ const data = computed(() => {
           borderColor: linienFarbe,
           borderWidth: flaeche ? 1 : 2,
           borderDash: reihe.gestrichelt ? [4, 4] : undefined,
-          pointRadius: 0,
+          // Dünne Reihen zeigen ihre Messpunkte: Eine Linie entsteht nur zwischen zwei
+          // benachbarten Tagen, und ein Wert alle paar Tage wäre sonst unsichtbar.
+          pointRadius: reihe.punkte ? 3 : 0,
           pointHoverRadius: 4,
           tension: 0.25,
         }

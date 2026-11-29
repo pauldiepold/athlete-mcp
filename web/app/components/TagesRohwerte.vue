@@ -4,7 +4,8 @@ import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 // Die Rohwert-Tabelle der Tages-Detailansicht (Issue #27): alles, was für diesen Tag
 // archiviert ist, Feld für Feld. Sie ist der Beleg unter dem Bild — was die Achse
 // oben zeigt, steht hier noch einmal als Zahl, samt der Felder, die auf einer
-// Zeitachse keinen Platz haben (Feedback, Erholungszeit, akute Last).
+// Zeitachse keinen Platz haben (Feedback, VO2max, bei Altzeilen Erholungszeit und
+// akute Last).
 //
 // Bewusst **generisch** über den Blob gelaufen statt als handgeschriebene Liste von
 // Zeilen: eine feste Liste würde ein später hinzukommendes Feld still verschlucken,

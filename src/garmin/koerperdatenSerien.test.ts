@@ -3,6 +3,7 @@ import type {
   Koerperdaten,
   TrainingReadinessReading,
 } from "./formatKoerperdaten.js";
+
 import {
   berechneKennzahlen,
   berechneSerien,
@@ -27,8 +28,7 @@ function tag(
     sleep: null,
     stress: null,
     body_battery: null,
-    training_readiness: null,
-    skin_temp: null,
+    vo2max: null,
     ...bloecke,
   };
 }
@@ -203,122 +203,46 @@ describe("berechneSerien", () => {
   });
 });
 
-describe("Morgenwert der Training Readiness", () => {
-  it("nimmt den Score des Readings mit dem Auslöser AFTER_WAKEUP_RESET", () => {
+describe("VO2max", () => {
+  it("liest den VO2max und lässt Tage ohne Neuschätzung als Lücke", () => {
     const serien = berechneSerien(
-      [
-        tag("2026-07-01", {
-          training_readiness: [
-            reading({
-              time: "2026-07-01T06:37",
-              score: 85,
-              trigger: "AFTER_WAKEUP_RESET",
-            }),
-            reading({
-              time: "2026-07-01T17:22",
-              score: 70,
-              trigger: "AFTER_POST_EXERCISE_RESET",
-            }),
-          ],
-        }),
-      ],
-      { von: "2026-07-01", bis: "2026-07-01" },
+      [tag("2026-07-01", { vo2max: 54.3 }), tag("2026-07-03", { vo2max: 54.6 })],
+      { von: "2026-07-01", bis: "2026-07-03" },
     );
 
-    expect(serien.bereitschaft.morgenwert).toEqual([85]);
+    expect(serien.vo2max).toEqual([54.3, null, 54.6]);
   });
 
-  it("lässt einen Tag nur mit Post-Exercise-Readings als Lücke stehen", () => {
-    const serien = berechneSerien(
-      [
-        tag("2026-07-01", {
-          training_readiness: [
-            reading({
-              time: "2026-07-01T17:22",
-              score: 70,
-              trigger: "AFTER_POST_EXERCISE_RESET",
-            }),
-            reading({
-              time: "2026-07-01T20:05",
-              score: 64,
-              trigger: "UPDATE_REALTIME_VARIABLES",
-            }),
-          ],
-        }),
-      ],
-      { von: "2026-07-01", bis: "2026-07-01" },
-    );
-
-    expect(serien.bereitschaft.morgenwert).toEqual([null]);
-  });
-
-  it("lässt Readings ohne Auslöser als Lücke stehen, statt das früheste zu nehmen", () => {
-    const serien = berechneSerien(
-      [
-        // Ältere Readings tragen gar kein inputContext (→ trigger: null). Was sie
-        // waren, ist nicht mehr feststellbar — also kein Morgenwert.
-        tag("2024-03-04", {
-          training_readiness: [
-            reading({ time: "2024-03-04T05:58", score: 88 }),
-            reading({ time: "2024-03-04T19:12", score: 61 }),
-          ],
-        }),
-      ],
-      { von: "2024-03-04", bis: "2024-03-04" },
-    );
-
-    expect(serien.bereitschaft.morgenwert).toEqual([null]);
-  });
-
-  it("lässt einen Tag ganz ohne Readings als Lücke stehen", () => {
-    const serien = berechneSerien([tag("2026-07-01")], {
+  it("liest eine Altzeile ohne VO2max-Feld als Lücke", () => {
+    const { vo2max: _, ...altzeile } = tag("2026-07-01");
+    const serien = berechneSerien([altzeile as Koerperdaten], {
       von: "2026-07-01",
       bis: "2026-07-01",
     });
 
-    expect(serien.bereitschaft.morgenwert).toEqual([null]);
+    expect(serien.vo2max).toEqual([null]);
   });
 });
 
-describe("akute Last", () => {
-  it("nimmt den Tagesendstand — die akute Last des spätesten Readings", () => {
-    const serien = berechneSerien(
-      [
-        tag("2026-07-01", {
-          training_readiness: [
-            reading({
-              time: "2026-07-01T06:37",
-              acute_load: 436,
-              trigger: "AFTER_WAKEUP_RESET",
-            }),
-            reading({
-              time: "2026-07-01T17:22",
-              acute_load: 502,
-              trigger: "AFTER_POST_EXERCISE_RESET",
-            }),
-          ],
-        }),
+/**
+ * Altzeilen von vor ADR-0004 tragen noch Readiness und Hauttemperatur. Sie bleiben
+ * lesbar — nichts bricht —, die Serien greifen aber nicht mehr darauf zu.
+ */
+describe("Altzeilen mit Readiness und Hauttemperatur", () => {
+  it("lesen sich ohne Fehler und tragen nichts in neue Serien ein", () => {
+    const altzeile = tag("2026-07-01", {
+      training_readiness: [
+        reading({ time: "2026-07-01T06:37", score: 85, trigger: "AFTER_WAKEUP_RESET" }),
       ],
-      { von: "2026-07-01", bis: "2026-07-01" },
-    );
+      skin_temp: { deviation_celsius: -0.4, data_exists: true },
+    });
+    delete altzeile.vo2max;
 
-    expect(serien.bereitschaft.akute_last).toEqual([502]);
-  });
+    const serien = berechneSerien([altzeile], { von: "2026-07-01", bis: "2026-07-01" });
 
-  it("nimmt das späteste Reading auch dann, wenn die Liste unsortiert ankommt", () => {
-    const serien = berechneSerien(
-      [
-        tag("2026-07-01", {
-          training_readiness: [
-            reading({ time: "2026-07-01T17:22", acute_load: 502 }),
-            reading({ time: "2026-07-01T06:37", acute_load: 436 }),
-          ],
-        }),
-      ],
-      { von: "2026-07-01", bis: "2026-07-01" },
-    );
-
-    expect(serien.bereitschaft.akute_last).toEqual([502]);
+    expect(serien).not.toHaveProperty("bereitschaft");
+    expect(serien).not.toHaveProperty("hauttemperatur_abweichung");
+    expect(serien.vo2max).toEqual([null]);
   });
 });
 
@@ -384,7 +308,7 @@ describe("Schlaf", () => {
   });
 });
 
-describe("Ruhepuls und Hauttemperatur-Abweichung", () => {
+describe("Ruhepuls", () => {
   it("liest den Ruhepuls aus dem Schlaf-Block", () => {
     const serien = berechneSerien(
       [tagMitSchlaf("2026-07-01", { resting_heart_rate: 47 })],
@@ -392,46 +316,6 @@ describe("Ruhepuls und Hauttemperatur-Abweichung", () => {
     );
 
     expect(serien.ruhepuls).toEqual([47]);
-  });
-
-  it("lässt die Hauttemperatur leer, wenn die Uhr sie nicht gemessen hat — der Ruhepuls bleibt", () => {
-    // data_exists: false ist der Normalfall vieler Zeilen. Die Abweichung ist
-    // dann keine Null, sondern gar nicht vorhanden.
-    const serien = berechneSerien(
-      [
-        tag("2026-07-01", {
-          sleep: {
-            duration_seconds: null,
-            deep_seconds: null,
-            light_seconds: null,
-            rem_seconds: null,
-            awake_seconds: null,
-            score: null,
-            score_qualifier: null,
-            avg_stress: null,
-            resting_heart_rate: 47,
-          },
-          skin_temp: { deviation_celsius: 0, data_exists: false },
-        }),
-      ],
-      { von: "2026-07-01", bis: "2026-07-01" },
-    );
-
-    expect(serien.hauttemperatur_abweichung).toEqual([null]);
-    expect(serien.ruhepuls).toEqual([47]);
-  });
-
-  it("übernimmt die Abweichung, wenn die Uhr sie gemessen hat", () => {
-    const serien = berechneSerien(
-      [
-        tag("2026-07-01", {
-          skin_temp: { deviation_celsius: -0.4, data_exists: true },
-        }),
-      ],
-      { von: "2026-07-01", bis: "2026-07-01" },
-    );
-
-    expect(serien.hauttemperatur_abweichung).toEqual([-0.4]);
   });
 });
 
@@ -559,14 +443,7 @@ describe("berechneKennzahlen", () => {
               resting_heart_rate: 47,
             },
             body_battery: { charged: 62, drained: 30 },
-            training_readiness: [
-              reading({
-                time: "2026-07-01T06:37",
-                score: 85,
-                acute_load: 436,
-                trigger: "AFTER_WAKEUP_RESET",
-              }),
-            ],
+            vo2max: 54.3,
           }),
         ],
         { von: "2026-07-01", bis: "2026-07-01" },
@@ -577,8 +454,7 @@ describe("berechneKennzahlen", () => {
     expect(kennzahlen.schlaf_score.wert).toBe(77);
     expect(kennzahlen.ruhepuls.wert).toBe(47);
     expect(kennzahlen.body_battery_bilanz.wert).toBe(32);
-    expect(kennzahlen.bereitschaft_morgenwert.wert).toBe(85);
-    expect(kennzahlen.akute_last.wert).toBe(436);
+    expect(kennzahlen.vo2max.wert).toBe(54.3);
   });
 });
 

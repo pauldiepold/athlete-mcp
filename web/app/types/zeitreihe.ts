@@ -21,7 +21,7 @@ export interface Reihe {
   /**
    * Auf welcher der beiden y-Achsen die Reihe liegt. Zwei Achsen sind nötig,
    * sobald zwei Größen mit verschiedenen Einheiten nebeneinander gehören
-   * (Bereitschaft gegen akute Last, Schlafdauer gegen Schlafscore).
+   * (Schlafdauer gegen Schlafscore).
    */
   achse?: 'links' | 'rechts'
   /**
@@ -37,6 +37,12 @@ export interface Reihe {
   vorzeichenfarben?: boolean
   /** Gestrichelt zeichnen — für abgeleitete Linien wie ein rollierendes Mittel. */
   gestrichelt?: boolean
+  /**
+   * Die Messpunkte sichtbar machen — für dünne Reihen wie den VO2max, den Garmin nur
+   * nach manchen Einheiten neu schätzt. Weil Lücken Lücken bleiben, gäbe es zwischen
+   * zwei Messungen keine Linie, und ein einzelner Punkt hätte keine Größe.
+   */
+  punkte?: boolean
 }
 
 /** Eine Fläche zwischen zwei Grenzserien, z. B. das eigene HRV-Baseline-Band. */

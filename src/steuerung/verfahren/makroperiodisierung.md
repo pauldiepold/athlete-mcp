@@ -60,7 +60,9 @@ Hier zählt der **chronische Trend** über Wochen und Monate (`get_body_metrics_
 - **HRV-Baseline-Drift:** Wandert das HRV-Wochenmittel über die Wochen nach oben (Adaptation) oder schleichend nach unten (Eingraben)? Beim Volumen-Sprung in den Block das zentrale Frühwarnsystem.
 - **Chronischer RHR-Trend:** Bleibt der Ruhepuls bei steigendem Umfang stabil auf Baseline oder driftet er dauerhaft nach oben?
 
-**Training Readiness** ist ein nachrangiger Korroborations-Indikator — bei Widerspruch schlagen Roh-Marker + Kontext den Aggregat; fürs Makro zählt ohnehin der Roh-Trend, nicht einzelne Readings. Kippt die Baseline-Drift, ist nicht mehr Umfang die Antwort, sondern Erholung (Schlaf/Stress).
+- **VO2max-Trend** (`vo2max`, Laufen): der einzige Leistungsindikator in den Körperdaten. Garmin schätzt ihn nur nach manchen Einheiten neu — über Wochen lesen, nicht von Tag zu Tag; wenige Zehntel sind Rauschen.
+
+Kippt die Baseline-Drift, ist nicht mehr Umfang die Antwort, sondern Erholung (Schlaf/Stress). Ältere Tage können noch Garmins Training Readiness tragen; sie ist ein nachrangiger Korroborations-Indikator — fürs Makro zählt der Roh-Trend.
 
 ## Haltung
 

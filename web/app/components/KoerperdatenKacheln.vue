@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Die Kachelzeile: der aktuelle Stand in acht Zahlen (Issue #24/#25).
+// Die Kachelzeile: der aktuelle Stand in sieben Zahlen (Issue #24/#25, seit ADR-0004
+// ohne Bereitschaft und akute Last, dafür mit Schlafscore und VO2max).
 //
 // Seit Issue #60 eine eigene Komponente, weil sie an **zwei** Stellen steht: auf der
 // Startseite als der ganze Körperdaten-Block, und auf `/dashboard` als Kopf über den
@@ -30,7 +31,9 @@ defineProps<{
 <template>
   <!-- Auf dem Handy zwei Spalten, damit die Zahlen groß genug bleiben; darüber vier,
        sodass Index (doppelt breit) und die sechs Marker genau zwei volle Reihen
-       füllen. -->
+       füllen. Der Schlafscore ist mit ADR-0004 dazugekommen, als Bereitschaft und
+       akute Last wegfielen — er ist eine Achse des Index und sonst nirgends als
+       Zahl zu sehen. -->
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
     <!-- Der Körperdaten-Index eröffnet die Zeile als doppelt breite Kachel: eine
          Zahl zum Einstieg, die auf Klick zeigt, woraus sie sich rechnet. Bewusst
@@ -88,19 +91,21 @@ defineProps<{
     />
 
     <KoerperdatenKachel
-      titel="Bereitschaft (morgens)"
-      :kennzahl="kennzahlen.bereitschaft_morgenwert"
-      :serie="serien.bereitschaft.morgenwert"
-      :anker="VERLAUF_ANKER.bereitschaft"
+      titel="Schlafscore"
+      strich="stroke-info"
+      :kennzahl="kennzahlen.schlaf_score"
+      :serie="serien.schlaf.score"
+      :anker="VERLAUF_ANKER.schlaf"
       :ziel-seite="zielSeite"
     />
 
     <KoerperdatenKachel
-      titel="Akute Last"
+      titel="VO2max"
+      :stellen="1"
       strich="stroke-secondary"
-      :kennzahl="kennzahlen.akute_last"
-      :serie="serien.bereitschaft.akute_last"
-      :anker="VERLAUF_ANKER.bereitschaft"
+      :kennzahl="kennzahlen.vo2max"
+      :serie="serien.vo2max"
+      :anker="VERLAUF_ANKER.vo2max"
       :ziel-seite="zielSeite"
     />
   </div>

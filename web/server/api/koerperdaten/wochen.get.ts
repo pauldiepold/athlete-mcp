@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
       indexSerie: index.serie,
       hrvNachtwert: serien.hrv.nachtwert,
       schlafStunden: serien.schlaf.gesamt_stunden,
-      akuteLast: serien.bereitschaft.akute_last,
+      vo2max: serien.vo2max,
     },
     steuerungsWochen,
   )

@@ -11,7 +11,7 @@ import { KALIBRIERUNG } from '@shared/garmin/koerperdatenIndex'
 // einen Klick entfernt und zeigt Punkte, Gewicht und Beitrag jedes Markers — damit
 // zu sehen ist, welcher Marker heute nach unten zieht. Sie beansprucht ausdrücklich
 // **nicht**, eine Tagesform-Einschätzung zu liefern; die entsteht im Chat aus Plan
-// und Kontext, nicht aus vier gewichteten Zahlen (ADR-0006).
+// und Kontext, nicht aus drei gewichteten Zahlen (ADR-0006).
 //
 // Der Hinweis, was der Index ist und was nicht, steht **im** aufklappbaren Teil: er
 // gehört zur Erklärung, nicht in die Kachelzeile, wo er gegen die Zahl anschreit und
@@ -42,10 +42,6 @@ const ACHSEN_TEXT: Record<Achse, { label: string, rechnung: string }> = {
     label: 'Ruhepuls',
     rechnung: `Abweichung vom ${KALIBRIERUNG.ruhepuls.median_fenster}-Tage-Median`,
   },
-  bereitschaft: {
-    label: 'Bereitschaft',
-    rechnung: 'Morgenwert der Training Readiness',
-  },
 }
 
 const zahl = (wert: number, stellen = 1) =>
@@ -73,7 +69,7 @@ const zeilen = computed(() =>
   })),
 )
 
-/** Wie viele der vier Marker an diesem Tag gemessen wurden. */
+/** Wie viele der drei Marker an diesem Tag gemessen wurden. */
 const gemessen = computed(
   () => props.index.aktuell.beitraege.filter(b => b.punkte !== null).length,
 )
@@ -99,7 +95,7 @@ const gemessen = computed(
           :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
           :label="
             index.aktuell.wert === null
-              ? `Woraus er sich rechnen würde (${gemessen} von 4 gemessen)`
+              ? `Woraus er sich rechnen würde (${gemessen} von ${zeilen.length} gemessen)`
               : 'Woraus er sich zusammensetzt'
           "
         />
@@ -107,7 +103,7 @@ const gemessen = computed(
 
       <template #content>
         <p class="mt-2 text-xs text-dimmed">
-          Gerechnet aus vier Markern mit festen Gewichten — keine Einschätzung, wie es dir
+          Gerechnet aus drei Markern mit festen Gewichten — keine Einschätzung, wie es dir
           heute geht.
           <template v-if="index.aktuell.tag">
             Stand {{ kurz(index.aktuell.tag) }}.
