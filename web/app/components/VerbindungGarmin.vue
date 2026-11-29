@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fehlerMeldung } from '#shared/fehlerMeldung'
-import { KEY_LAUFZEITEN } from '@shared/garmin/keyAblauf'
+import { ABLAUF_HINWEIS_TAGE, KEY_LAUFZEITEN } from '@shared/garmin/keyAblauf'
 import type { KeyLaufzeit } from '@shared/garmin/keyAblauf'
 
 // Das Formular der Garmin-Verbindung (ADR-0004): Der Athlet legt sich in Garmin
@@ -77,7 +77,7 @@ async function hinterlegen() {
         </li>
         <li>
           Lege einen neuen Key an und wähle seine Laufzeit. 365 Tage ersparen dir das
-          häufige Erneuern — wir erinnern dich zwei Wochen vor Ablauf.
+          häufige Erneuern — wir erinnern dich {{ ABLAUF_HINWEIS_TAGE }} Tage vor Ablauf.
         </li>
         <li>Kopiere den Key, füge ihn hier ein und wähle dieselbe Laufzeit.</li>
       </ol>

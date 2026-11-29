@@ -25,7 +25,7 @@
 
 import { leseGarminZugang, schreibeGarminZugang } from "./garmin/garminZugang.js";
 import type { GarminZugang } from "./garmin/garminZugang.js";
-import { ablaufAlsDatum, istAbgelaufen } from "./garmin/keyAblauf.js";
+import { istAbgelaufen, keyAbgelaufenAm } from "./garmin/keyAblauf.js";
 
 /** Die Datenquellen, zu denen ein Athlet eine Verbindung herstellt. */
 export type Datenquelle = "finalsurge" | "garmin";
@@ -65,7 +65,7 @@ export interface Verbindung {
   seit: string | null;
   /**
    * Nur bei Garmin: wann der hinterlegte Key abläuft (ISO). Die Startseite erinnert
-   * daran ab 14 Tagen vorher (ADR-0004); sonst `null`.
+   * daran ab `ABLAUF_HINWEIS_TAGE` vorher (ADR-0004); sonst `null`.
    */
   ablauf: string | null;
 }
@@ -91,19 +91,10 @@ export const FEHLER_MELDUNG: Record<Datenquelle, string> = {
     "Abruf von selbst wieder — hält das an, hinterlege deinen Personal API Key neu.",
 };
 
-/**
- * Der Satz für den Fall, dass Garmin den Personal API Key **abgelehnt** hat (ADR-0004).
- * Eigener Satz neben `FEHLER_MELDUNG.garmin`, weil die Aufgabe eine andere ist: Hier
- * hilft kein Abwarten, nur ein neuer Key.
- */
-export const GARMIN_KEY_ABGELEHNT =
-  "Garmin hat deinen Personal API Key abgelehnt — vermutlich ist er abgelaufen oder " +
-  "wurde gelöscht. Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier.";
-
 /** Der Satz für einen Key, dessen von uns gerechnetes Ablaufdatum vorbei ist. */
 export function garminKeyAbgelaufen(ablauf: string): string {
   return (
-    `Dein Personal API Key für Garmin ist am ${ablaufAlsDatum(ablauf)} abgelaufen. ` +
+    `Dein Personal API Key für Garmin ist ${keyAbgelaufenAm(ablauf)}. ` +
     "Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier."
   );
 }

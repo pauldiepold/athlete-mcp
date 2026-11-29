@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ablaufAlsDatum, ablaufHinweisFaellig, tageBisAblauf } from '@shared/garmin/keyAblauf'
+import { ablaufHinweisFaellig, keyLaeuftAb } from '@shared/garmin/keyAblauf'
 
-// Die Erinnerung an den ablaufenden Personal API Key (ADR-0004), ab 14 Tagen vorher.
+// Die Erinnerung an den ablaufenden Personal API Key (ADR-0004), ab
+// `ABLAUF_HINWEIS_TAGE` vorher.
 //
 // Ein eigener Hinweis neben `VerbindungenHinweis` und nicht dessen dritter Fall: Die
 // Verbindung ist ja nicht unterbrochen — sie wird es erst. Gelb zu warnen wäre zu
-// laut für etwas, das noch zwei Wochen funktioniert; ganz zu schweigen hieße, dass
+// laut für etwas, das noch Tage funktioniert; ganz zu schweigen hieße, dass
 // das Archiv eines Tages still aufhört zu wachsen. Garmin mailt selbst etwa eine
 // Woche vorher, aber diese Mail sieht nicht jeder.
 //
@@ -22,8 +23,7 @@ const ablauf = computed(() => {
 
 const text = computed(() => {
   if (!ablauf.value) return ''
-  const tage = tageBisAblauf(ablauf.value)
-  return `Er gilt noch bis zum ${ablaufAlsDatum(ablauf.value)} (${tage} ${tage === 1 ? 'Tag' : 'Tage'}). `
+  return `Er ${keyLaeuftAb(ablauf.value)}. `
     + 'Leg in Garmin Connect einen neuen an und hinterlege ihn in den Einstellungen — '
     + 'sonst kommen danach keine neuen Körperdaten mehr an.'
 })

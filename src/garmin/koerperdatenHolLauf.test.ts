@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import type { GarminClient } from "./garminClient.js";
-import { GarminKeyUngueltig } from "./garminZugang.js";
+import { GARMIN_KEY_ABGELEHNT, GarminKeyUngueltig } from "./garminZugang.js";
 import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
 import { addDays } from "./koerperdatenNachlauf.js";
-import { GARMIN_KEY_ABGELEHNT, FEHLER_MELDUNG } from "../verbindungen.js";
+import { FEHLER_MELDUNG } from "../verbindungen.js";
 
 /**
  * Der Hol-Lauf ist die Schleife, die Cron und Erstbefüllung gemeinsam haben (Issue

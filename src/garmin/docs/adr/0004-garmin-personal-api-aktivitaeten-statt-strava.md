@@ -24,7 +24,7 @@ Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten lieg
 **Zugang**
 - Den Key trägt der Athlet unter `/einstellungen` ein. Dort steht auch eine Anleitung, wie man ihn in Garmin Connect anlegt. Die Laufzeit (30/90/180/365 Tage) wählt er dabei aus, daraus rechnen wir das Ablaufdatum. Garmin verrät es uns nicht.
 - `user:<id>:garmin` enthält neu `{ key, ablauf, token, token_ablauf }`. Der Token wird erst bei Bedarf getauscht und erneuert, sobald weniger als eine Stunde Laufzeit übrig ist. Bei einem 401 wird er einmal erzwungen neu getauscht, scheitert das, gilt der Key als ungültig (Fehler-Marker).
-- **Ablauf-Hinweis** ab 14 Tagen vor Ablauf: auf der Startseite und als Zeile in den Antworten der Garmin-Tools, damit Claude es anspricht. Garmin mailt zusätzlich etwa eine Woche vorher.
+- **Ablauf-Hinweis** ab 14 Tagen vor Ablauf (im Code nur über `ABLAUF_HINWEIS_TAGE`): auf der Startseite und als Zeile in den Antworten der Garmin-Tools, damit Claude es anspricht. Garmin mailt zusätzlich etwa eine Woche vorher.
 - **Harter Schnitt:** Bestehende Verbindungen werden nicht migriert. Ohne gültigen Key antworten die Garmin-Tools mit einer Erklärung und dem Link zu `/einstellungen`. Das Archiv bleibt unangetastet. `garmin:mfa:*`, das DI-Bündel und `garminSso*`, `garminAuth` und `garminMfaSpeicher` werden entfernt.
 
 **Körperdaten**

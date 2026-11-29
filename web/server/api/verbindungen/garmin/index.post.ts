@@ -15,8 +15,8 @@ import { z } from 'zod'
  * danach braucht dann keinen zweiten Tausch.
  *
  * Die **Laufzeit** wählt der Athlet hier noch einmal aus, weil Garmin das Ablaufdatum
- * eines Keys nicht verrät. Daraus rechnen wir das Datum, ab dem wir 14 Tage vorher
- * erinnern.
+ * eines Keys nicht verrät. Daraus rechnen wir das Datum, vor dem wir
+ * `ABLAUF_HINWEIS_TAGE` lang erinnern.
  *
  * Der Key liegt danach im Klartext im KV — wie die Final-Surge-Zugangsdaten
  * (Issue #35). Anders als ein Passwort taugt er nur zum Lesen und läuft von selbst ab.
@@ -55,7 +55,7 @@ export default defineEventHandler(async (event) => {
 
   await speichereGarmin(env.SESSION_KV, userId, {
     key: eingabe.data.key,
-    ablauf: berechneAblauf(eingabe.data.laufzeit as KeyLaufzeit),
+    ablauf: berechneAblauf(eingabe.data.laufzeit),
     ...token,
   })
 

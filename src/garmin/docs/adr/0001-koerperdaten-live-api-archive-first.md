@@ -1,5 +1,11 @@
 # Körperdaten: Live-API, archive-first, externes Token-Seeding
 
+> **Zugang ersetzt durch [ADR-0004](./0004-garmin-personal-api-aktivitaeten-statt-strava.md).**
+> Inoffizielle Connect-App-API, Seed-Login per CLI und Refresh-Token im Worker gibt es
+> nicht mehr; der Athlet hinterlegt einen *Personal API Key*, aus dem bei Bedarf ein
+> 24-h-*Token* getauscht wird. Weiter gilt die Architektur: archive-first, D1 als
+> Archiv, fehlende Tage live nachholen.
+
 Garmin-Körperdaten werden über die **inoffizielle Connect-App-API als JSON** bezogen — nicht über den manuellen FIT-ZIP-Tagesexport. Sie werden **archive-first** gehalten: ein täglicher Cron schreibt die Körperdaten pro Nutzer in **D1**, das MCP-Tool liest aus D1 und holt fehlende Tage live nach. Die Auth wird **einmal extern geseedet** (lokales CLI, MFA interaktiv → OAuth-Token-Bündel ins KV); der Worker refresht nur noch.
 
 > Der Discovery-Spike (Issue #4) hat Flow, Endpoints und Datenform gegen das echte Konto verifiziert — Details in [garmin-connect-api.md](../garmin-connect-api.md). Die Fixtures mit echten Körperdaten bleiben **lokal/gitignored** (nur die Struktur ist dokumentiert).

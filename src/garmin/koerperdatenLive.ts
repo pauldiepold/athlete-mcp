@@ -13,11 +13,12 @@
  * (`zeitraumStuecke`) — sonst rechnete jeder der vier Aufrufer das selbst.
  */
 
-import { FEHLER_MELDUNG, GARMIN_KEY_ABGELEHNT } from "../verbindungen.js";
+import { FEHLER_MELDUNG } from "../verbindungen.js";
 import { formatKoerperdatenZeitraum } from "./formatKoerperdaten.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
 import { GarminClient, HOECHSTENS_TAGE_JE_ABRUF } from "./garminClient.js";
 import {
+  GARMIN_KEY_ABGELEHNT,
   GarminKeyFehlt,
   GarminKeyUngueltig,
   GarminTokenQuelle,

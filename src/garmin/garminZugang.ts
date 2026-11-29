@@ -60,6 +60,21 @@ export class GarminKeyUngueltig extends Error {
 }
 
 /**
+ * Der Satz für den Fehler-Marker, wenn Garmin den Key **abgelehnt** hat (ADR-0004).
+ * Eigener Satz neben `FEHLER_MELDUNG.garmin`, weil die Aufgabe eine andere ist: Hier
+ * hilft kein Abwarten, nur ein neuer Key.
+ *
+ * Steht neben `GarminKeyUngueltig` und nicht in `verbindungen` (Issue #79): Der Satz
+ * ist Garmin-Wissen. `garmin/` nimmt aus `verbindungen` nur das Allgemeine — Marker
+ * setzen und löschen, die Meldung für eine gewöhnliche Störung —, während
+ * `verbindungen` den Garmin-Zugang selbst liest. Ein Garmin-Satz in `verbindungen`,
+ * den `garmin/` sich wieder abholt, wäre die verkehrte Richtung.
+ */
+export const GARMIN_KEY_ABGELEHNT =
+  "Garmin hat deinen Personal API Key abgelehnt — vermutlich ist er abgelaufen oder " +
+  "wurde gelöscht. Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier.";
+
+/**
  * Es gibt gar keinen gültigen Zugang: nie hinterlegt, ein DI-Bündel von vor dem
  * Umstieg, oder der Key ist laut unserem Datum abgelaufen. Kein Aufruf ging raus —
  * deshalb setzt dieser Fall **keinen** Fehler-Marker: Die Oberfläche leitet „fehlt"
@@ -79,6 +94,13 @@ export function garminKey(userId: string): string {
 /**
  * Der Zugang aus dem KV — oder `null`, wenn keiner da ist **oder** der Eintrag noch
  * die Form von vor dem Umstieg hat. Unlesbares gilt als keiner.
+ *
+ * Dazu zählt ein Key **ohne lesbares `ablauf`** (Issue #79). Als Zugang mit leerem
+ * Datum hielte ihn `istVerbunden` für verbunden, `verbindungsZustand` sähe kein
+ * Ablaufdatum und damit nichts Kaputtes, die Token-Quelle aber einen abgelaufenen Key
+ * — die Oberfläche zeigte „verbunden", während die Tools „kein Key" sagen. Unser
+ * eigenes Hinterlegen schreibt das Datum immer; fehlt es, ist der Eintrag nicht von
+ * uns, und neu hinterlegen ist die einzige Reparatur.
  */
 export async function leseGarminZugang(
   kv: KVNamespace,
@@ -89,9 +111,12 @@ export async function leseGarminZugang(
   try {
     const eintrag = JSON.parse(roh) as Partial<GarminZugang>;
     if (typeof eintrag.key !== "string" || !eintrag.key) return null;
+    if (typeof eintrag.ablauf !== "string" || Number.isNaN(Date.parse(eintrag.ablauf))) {
+      return null;
+    }
     return {
       key: eintrag.key,
-      ablauf: typeof eintrag.ablauf === "string" ? eintrag.ablauf : "",
+      ablauf: eintrag.ablauf,
       token: eintrag.token ?? null,
       token_ablauf: eintrag.token_ablauf ?? null,
     };

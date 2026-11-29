@@ -51,7 +51,7 @@ Ein zusammenhängender Zeitraum von höchstens 31 Tagen, den ein einzelner Abruf
 _Vermeide_: Batch, Chunk (im Gespräch)
 
 **Personal API Key**:
-Der Schlüssel, den ein Athlet in Garmin Connect selbst anlegt (Laufzeit 30, 90, 180 oder 365 Tage) und unter `/einstellungen` hinterlegt — die einzige Berechtigung dieses Systems bei Garmin, rein lesend. Beim Hinterlegen wird er einmal gegen ein *Token* getauscht; nimmt Garmin ihn nicht an, wird er nicht gespeichert. Sein **Ablaufdatum** verrät Garmin nicht: Es wird aus der Laufzeit gerechnet, die der Athlet beim Hinterlegen auswählt (ohne Vorauswahl, damit die Erinnerung zum Key passt). Liegt in `user:<id>:garmin` als `{ key, ablauf, token, token_ablauf }`. Ein Eintrag ohne `key` ist ein DI-Bündel von vor dem Umstieg und gilt als *nicht verbunden* — harter Schnitt, nicht migriert. Ist das Datum vorbei, ist die Verbindung *kaputt*, ohne dass ein Aufruf scheitern musste.
+Der Schlüssel, den ein Athlet in Garmin Connect selbst anlegt (Laufzeit 30, 90, 180 oder 365 Tage) und unter `/einstellungen` hinterlegt — die einzige Berechtigung dieses Systems bei Garmin, rein lesend. Beim Hinterlegen wird er einmal gegen ein *Token* getauscht; nimmt Garmin ihn nicht an, wird er nicht gespeichert. Sein **Ablaufdatum** verrät Garmin nicht: Es wird aus der Laufzeit gerechnet, die der Athlet beim Hinterlegen auswählt (ohne Vorauswahl, damit die Erinnerung zum Key passt). Liegt in `user:<id>:garmin` als `{ key, ablauf, token, token_ablauf }`. Ein Eintrag ohne `key` ist ein DI-Bündel von vor dem Umstieg und gilt als *nicht verbunden* — harter Schnitt, nicht migriert. Ebenso einer ohne lesbares `ablauf`: Unser Hinterlegen schreibt das Datum immer, und Oberfläche wie Tools sollen über denselben Eintrag gleich urteilen (Issue #79). Ist das Datum vorbei, ist die Verbindung *kaputt*, ohne dass ein Aufruf scheitern musste.
 _Vermeide_: Token (für den Key), Passwort, Zugangsdaten
 
 **Token**:
@@ -59,7 +59,7 @@ Das JWT, das der Personal API Key gegen `POST …/personal-api-key/token` eintau
 _Vermeide_: Session, DI-Token
 
 **Ablauf-Hinweis**:
-Die Erinnerung ab 14 Tagen vor dem gerechneten Ablauf des Personal API Keys — auf der Startseite (neben dem Verbindungs-Hinweis, bewusst nicht gelb: die Verbindung trägt ja noch) und als eigene Zeile in den Antworten der Garmin-Tools, damit Claude den Athleten anspricht. Nach dem Ablauf verschwindet er; dann meldet die unterbrochene Verbindung dasselbe deutlicher. Die Rechnung liegt in `keyAblauf`, damit Server und Browser denselben Tag meinen.
+Die Erinnerung ab `ABLAUF_HINWEIS_TAGE` Tagen vor dem gerechneten Ablauf des Personal API Keys — auf der Startseite (neben dem Verbindungs-Hinweis, bewusst nicht gelb: die Verbindung trägt ja noch) und als eigene Zeile in den Antworten der Garmin-Tools, damit Claude den Athleten anspricht. Nach dem Ablauf verschwindet er; dann meldet die unterbrochene Verbindung dasselbe deutlicher. Die Rechnung und die Sätze über das Datum liegen in `keyAblauf`, damit Server und Browser denselben Tag meinen und ihn gleich nennen; die Zahl der Tage steht nur in der Konstante.
 _Vermeide_: Warnung, Ablauf-Warnung
 
 **VO2max**:

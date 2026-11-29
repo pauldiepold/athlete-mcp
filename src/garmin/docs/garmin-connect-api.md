@@ -20,6 +20,46 @@
 > echter Struktur liegen in `fixtures/personalApiAntworten.ts`; die echten
 > Stichproben gitignored unter `__fixtures__/personal/`.
 
+## 0. Stand seit ADR-0004: Personal API
+
+Was ab hier in §1–§4 steht, beschreibt den **alten** Zugang und ist mit
+*(historisch)* markiert. Der heutige Stand in Kürze; die Begründungen stehen in
+[ADR-0004](./adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md), die
+Begriffe im [Glossar](../CONTEXT.md).
+
+**Zugang und KV.** Der Athlet legt in Garmin Connect selbst einen *Personal API Key*
+an (30/90/180/365 Tage) und hinterlegt ihn unter `/einstellungen`. Beim Hinterlegen
+wird er einmal gegen ein *Token* getauscht; nimmt Garmin ihn nicht an, wird er nicht
+gespeichert. Danach liegt alles in einem Eintrag:
+
+```jsonc
+// user:<userId>:garmin
+{
+  "key":          "<Personal API Key, wie eingefügt>",
+  "ablauf":       "<ISO, aus der gewählten Laufzeit gerechnet — Garmin verrät es nicht>",
+  "token":        "<zuletzt getauschtes JWT oder null>",
+  "token_ablauf": "<ISO aus dem exp-Claim oder null>"
+}
+```
+
+Ein Eintrag ohne `key` oder ohne lesbares `ablauf` gilt als *nicht verbunden*
+(`leseGarminZugang`), ebenso ein DI-Bündel von vor dem Umstieg. Einen Seed-Login
+und einen Refresh-Token gibt es nicht mehr: Das Token gilt 24 h, getauscht wird bei
+Bedarf und neu, sobald weniger als eine Stunde übrig ist (`GarminTokenQuelle`). Ein
+401 mitten im Abruf löst genau einen erzwungenen Neu-Tausch aus; 401/403 beim Tausch
+heißt *Key abgelehnt* (`GarminKeyUngueltig`).
+
+**Zeiträume statt Tage.** Es gibt keine Abrufe pro Tag mehr. Ein Abruf deckt ein
+*Stück* von höchstens 31 Tagen ab (`HOECHSTENS_TAGE_JE_ABRUF`, die Grenze der
+Schlaf-Summaries) und ruft dafür die vier Endpunkte oben je einmal auf. Dailies, HRV
+und VO2max vertragen laut Stichprobe 365 Tage, der Schlaf bestimmt die Stückgröße.
+
+**Form.** Die Zielform aus §3 gilt weiter, mit drei Abweichungen: `vo2max` ist neu
+(nur an Tagen mit neuer Schätzung, sonst `null`); `training_readiness` und
+`skin_temp` liefert die Personal API nicht, neue Zeilen tragen sie nicht, Altzeilen
+im Archiv behalten sie. Der Ruhepuls kommt aus den Dailies, steht aber weiter unter
+`sleep.resting_heart_rate`.
+
 Ergebnis des Discovery-Spikes über die inoffizielle Garmin-Connect-App-API.
 Vorlage für das frühere `GarminAuth`, `GarminClient`, `formatKoerperdaten` und das
 D1-Schema. Verifiziert am 2026-06-14 gegen Pauls echtes Konto.
@@ -36,7 +76,11 @@ D1-Schema. Verifiziert am 2026-06-14 gegen Pauls echtes Konto.
 > `garminconnect` (nur als Spike-Werkzeug, kein Produktionscode). Die hier
 > dokumentierten HTTP-Details sind die Vorlage zum Reimplementieren in TS.
 
-## 1. Auth-/Token-Flow
+## 1. Auth-/Token-Flow *(historisch)*
+
+> Ersetzt durch Personal API Key und Token, siehe §0. Weder Seed-Login noch
+> `GarminAuth` noch das DI-Bündel existieren im Code; das KV-Schema unten ist das
+> alte.
 
 Garmin nutzt das **DI (Digital Identity) OAuth2**-Modell. Das Token-Bündel, das
 beim einmaligen lokalen Seed-Login entsteht und ins KV gehört, ist schlank:
@@ -50,7 +94,7 @@ beim einmaligen lokalen Seed-Login entsteht und ins KV gehört, ist schlank:
 }
 ```
 
-### Seed-Login (einmalig, lokal, mit MFA) — nur im CLI
+### Seed-Login (einmalig, lokal, mit MFA) — nur im CLI *(historisch)*
 
 Passwort + MFA → DI-Token-Bündel. Ablauf (vom Spike bestätigt):
 
@@ -68,7 +112,7 @@ Passwort + MFA → DI-Token-Bündel. Ablauf (vom Spike bestätigt):
 > behandeln (anderes Netz/IP, Wiederholung). **Dies betrifft nur das einmalige
 > Seeding — nicht den Worker.**
 
-### Refresh (laufend, im Worker) — `GarminAuth`
+### Refresh (laufend, im Worker) — `GarminAuth` *(historisch)*
 
 Der `di_token` ist kurzlebig und wird über einen **Standard-OAuth2-Refresh-Token-Grant**
 nachgeladen — headless, ohne MFA, ohne OAuth1-Signierung:
@@ -85,7 +129,11 @@ Antwort: neuer `access_token` (→ `di_token`) und ggf. **rotierter** `refresh_t
 (dann zurück ins KV schreiben). Reißt der Refresh-Token ab, ist ein erneuter
 lokaler Seed-Login (MFA) nötig — vgl. [ADR-0001](./adr/0001-koerperdaten-live-api-archive-first.md).
 
-## 2. Endpoints pro Metrik
+## 2. Endpoints pro Metrik *(historisch)*
+
+> Die alten Abrufe **pro Tag** gegen `connectapi.garmin.com`. Heute: vier
+> Range-Endpunkte der Personal API je Stück, siehe Tabelle oben und §0. Training
+> Readiness und Hauttemperatur liefert die Personal API nicht.
 
 Basis: `https://connectapi.garmin.com`. Datum-Format durchgängig `YYYY-MM-DD`.
 **Auth-Header für alle Daten-Calls:**
@@ -114,7 +162,7 @@ Anmerkungen:
 - `bodyBattery/reports/daily` gibt eine **Liste** zurück (ein Eintrag pro Tag);
   `trainingreadiness` ebenfalls (Liste, neuester Eintrag zuerst).
 
-### Fehlende Daten (Tag ohne getragene Uhr)
+### Fehlende Daten (Tag ohne getragene Uhr) *(historisch)*
 
 Wichtig für `formatKoerperdaten` — die Endpoints liefern **200 mit leeren
 Hüllen**, kein 404:
@@ -128,6 +176,10 @@ Hüllen**, kein 404:
 | Training Readiness | `[]` (leere Liste) |
 
 ## 3. Schlanke Ziel-Körperdaten-Form
+
+> Die Form gilt weiter; die Quellenangaben in den Kommentaren nennen die **alten**
+> Endpunkte. Was sich mit ADR-0004 geändert hat (`vo2max` neu, `training_readiness`
+> und `skin_temp` nur noch im Altbestand), steht in §0.
 
 Abgeleitete Zielform für `formatKoerperdaten` (Pendant zu `formatWorkout`) und
 das D1-Schema. Alle Felder sind `nullable` (Tag ohne Daten → `null`). Quelle je
@@ -242,6 +294,9 @@ Kürzen ist also kein Widerspruch zur Leitlinie: Wir verlieren keine Information
 wir wiederholen sie nur nicht.
 
 ## 4. Ungenutzte Intraday-Zeitreihen
+
+> *(historisch)* Bezieht sich auf die Antworten der alten Tages-Endpunkte. Ob die Range-Endpunkte
+> der Personal API vergleichbare Messreihen tragen, ist nicht untersucht.
 
 Die Antworten enthalten neben den Summary-Feldern **dichte Messreihen über den
 Tag**, die `formatKoerperdaten` bewusst verwirft. Hier dokumentiert, falls ein
