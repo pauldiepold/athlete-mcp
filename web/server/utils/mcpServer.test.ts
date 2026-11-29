@@ -130,6 +130,28 @@ describe('buildMcpServer', () => {
     }
   })
 
+  it('kennzeichnet jedes Tool mit Annotations, damit claude.ai nicht ständig fragt', async () => {
+    // Issue #75: Ohne `readOnlyHint` gilt ein Tool als schreibend und destruktiv. Der Test
+    // fängt künftige Tools ab, die die Annotations vergessen.
+    const SCHREIB_TOOLS = ['set_training_profile', 'set_week']
+    const { tools } = await (await verbinde()).listTools()
+
+    for (const tool of tools) {
+      expect(tool.annotations?.readOnlyHint, tool.name).toBeTypeOf('boolean')
+      expect(tool.annotations?.openWorldHint, tool.name).toBeTypeOf('boolean')
+      if (SCHREIB_TOOLS.includes(tool.name)) {
+        expect(tool.annotations, tool.name).toMatchObject({
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        })
+      } else {
+        expect(tool.annotations?.readOnlyHint, tool.name).toBe(true)
+      }
+    }
+  })
+
   it('gibt jedem Tool eine Beschreibung mit (ohne die entscheidet das Modell blind)', async () => {
     const { tools } = await (await verbinde()).listTools()
 

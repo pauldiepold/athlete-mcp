@@ -16,6 +16,7 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import { formatWorkout } from '@shared/finalsurge/formatWorkout'
@@ -44,6 +45,22 @@ import {
 } from '@shared/verbindungen'
 import type { Datenquelle } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
+
+/**
+ * Annotations je Tool-Art (Issue #75). Ohne sie behandelt claude.ai jedes Tool als
+ * potenziell schreibend und destruktiv und fragt bei jedem Aufruf nach Freigabe.
+ * `openWorldHint` trennt Tools, die extern nachholen (Final Surge, Garmin), von
+ * reinen Lesezugriffen auf den eigenen Store.
+ */
+const LESEN_EXTERN: ToolAnnotations = { readOnlyHint: true, openWorldHint: true }
+const LESEN_INTERN: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
+// Überschreiben ist idempotent und löscht nichts, was nicht der Aufrufer selbst ersetzt.
+const SCHREIBEN: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
 
 /** Alles, was die Tools eines Requests brauchen. */
 export interface McpKontext {
@@ -144,6 +161,7 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
     'get_planned_workouts',
     {
       title: 'Coach-Plan (Zeitraum)',
+      annotations: LESEN_EXTERN,
       description: `Geplante Workouts für einen expliziten Datumsbereich. ${PLAN_HINT}`,
       inputSchema: {
         start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
@@ -157,6 +175,7 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
     'get_upcoming_workouts',
     {
       title: 'Coach-Plan (nächste Tage)',
+      annotations: LESEN_EXTERN,
       description: `Die nächsten N Tage geplanter Workouts (heute inklusive). ${PLAN_HINT}`,
       inputSchema: {
         days: z
@@ -232,6 +251,7 @@ function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontex
     'get_body_metrics',
     {
       title: 'Körperdaten (Tag)',
+      annotations: LESEN_EXTERN,
       description: `Körperdaten für ein explizites Datum (archive-first; heute und gestern immer live). ${BODY_HINT}`,
       inputSchema: { date: z.string().describe('Datum YYYY-MM-DD') },
     },
@@ -242,6 +262,7 @@ function registerGarmin(server: McpServer, { userId, kv, db, origin }: McpKontex
     'get_body_metrics_range',
     {
       title: 'Körperdaten (Zeitraum)',
+      annotations: LESEN_EXTERN,
       description: `Körperdaten für einen Datumsbereich (archive-first; heute und gestern immer live). ${BODY_HINT}`,
       inputSchema: {
         start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
@@ -261,6 +282,7 @@ function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void 
     'get_training_profile',
     {
       title: 'Grundlagen lesen',
+      annotations: LESEN_INTERN,
       description: `Liefert die Grundlagen als rohes Markdown (leer, wenn noch keine gesetzt). ${STEUERUNG_HINT}`,
       inputSchema: {},
     },
@@ -271,6 +293,7 @@ function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void 
     'set_training_profile',
     {
       title: 'Grundlagen schreiben',
+      annotations: SCHREIBEN,
       description: `Überschreibt die GESAMTEN Grundlagen mit dem übergebenen Markdown. ${STEUERUNG_HINT}`,
       inputSchema: {
         content: z.string().describe('Die vollständigen Grundlagen als Markdown'),
@@ -286,6 +309,7 @@ function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void 
     'list_weeks',
     {
       title: 'Wochen auflisten',
+      annotations: LESEN_INTERN,
       description: `Listet die vorhandenen Wochen-Keys (kw, aufsteigend; leer bei keinem Eintrag). ${STEUERUNG_HINT}`,
       inputSchema: {},
     },
@@ -296,6 +320,7 @@ function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void 
     'get_week',
     {
       title: 'Woche lesen',
+      annotations: LESEN_INTERN,
       description: `Liefert eine Woche als rohes Markdown (leer, wenn die kw nicht existiert). ${STEUERUNG_HINT}`,
       inputSchema: { kw: KW_SCHEMA },
     },
@@ -306,6 +331,7 @@ function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void 
     'set_week',
     {
       title: 'Woche schreiben',
+      annotations: SCHREIBEN,
       description: `Überschreibt eine spezifische Woche komplett mit dem übergebenen Markdown (legt sie an, falls neu). ${STEUERUNG_HINT}`,
       inputSchema: {
         kw: KW_SCHEMA,
@@ -342,6 +368,7 @@ function registerDashboard(server: McpServer, { origin }: McpKontext): void {
     'get_web_links',
     {
       title: 'Links zur Weboberfläche',
+      annotations: LESEN_INTERN,
       description:
         'Liefert die Links zur Weboberfläche des Athleten als JSON-Objekt mit benannten '
         + 'Feldern: `start` (die Startseite — der allgemeine Einstieg, wenn kein '
@@ -420,19 +447,19 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
 function registerVerfahren(server: McpServer): void {
   server.registerTool(
     'get_playbook_week',
-    { title: 'Arbeitsweise: Woche', description: VERFAHREN_WOCHE_BESCHREIBUNG, inputSchema: {} },
+    { title: 'Arbeitsweise: Woche', annotations: LESEN_INTERN, description: VERFAHREN_WOCHE_BESCHREIBUNG, inputSchema: {} },
     () => text(verfahrenWoche),
   )
 
   server.registerTool(
     'get_playbook_season',
-    { title: 'Arbeitsweise: Saison', description: VERFAHREN_MAKRO_BESCHREIBUNG, inputSchema: {} },
+    { title: 'Arbeitsweise: Saison', annotations: LESEN_INTERN, description: VERFAHREN_MAKRO_BESCHREIBUNG, inputSchema: {} },
     () => text(verfahrenMakro),
   )
 
   server.registerTool(
     'get_playbook_onboarding',
-    { title: 'Arbeitsweise: Einstieg', description: VERFAHREN_ONBOARDING_BESCHREIBUNG, inputSchema: {} },
+    { title: 'Arbeitsweise: Einstieg', annotations: LESEN_INTERN, description: VERFAHREN_ONBOARDING_BESCHREIBUNG, inputSchema: {} },
     () => text(verfahrenOnboarding),
   )
 }
