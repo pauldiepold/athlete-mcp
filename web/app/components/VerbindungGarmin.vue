@@ -84,84 +84,37 @@ async function hinterlegen() {
   <form v-else class="flex flex-col gap-4" @submit.prevent="hinterlegen">
     <UAlert
       v-if="vorUmstieg"
-      color="info"
+      color="warning"
       variant="subtle"
-      icon="i-lucide-info"
-      title="Warum du Garmin neu verbinden musst"
-      description="Garmin bietet inzwischen einen offiziellen Zugang an, und wir sind darauf umgestiegen. Dein bisheriger Garmin-Login gilt dadurch nicht mehr — seitdem kommen keine neuen Aktivitäten und Körperdaten an. Was schon da ist, bleibt erhalten. Einmal neu verbinden, und es läuft wieder."
+      icon="i-lucide-refresh-cw"
+      title="Garmin einmal neu verbinden"
+      description="Garmin hat den Zugang umgestellt, dein bisheriger Login gilt nicht mehr. Deine bisherigen Daten bleiben erhalten."
     />
 
-    <div class="text-sm text-muted">
-      <p>
-        Garmin verbindest du mit einem <strong>Personal API Key</strong> — einem
-        Schlüssel, den du dir selbst in Garmin Connect anlegst. Er taugt nur zum Lesen
-        deiner Daten, dein Garmin-Passwort sehen wir nie, und du kannst ihn in Garmin
-        Connect jederzeit wieder löschen. Das dauert etwa zwei Minuten:
-      </p>
-      <ol class="mt-2 list-decimal space-y-1 pl-5">
-        <li>
-          Öffne in Garmin Connect die Seite
-          <ULink :to="KEY_SEITE" target="_blank" class="text-primary underline">
-            Personal API Token
-          </ULink>.
-          Sie liegt auf der Garmin-Connect-Website: Der Link öffnet sich im Browser,
-          dort meldest du dich mit deinem Garmin-Konto an, falls nötig.
-        </li>
-        <li>
-          Lege einen neuen Key an und wähle seine Laufzeit. Am bequemsten sind 365 Tage
-          — dann ist das nur einmal im Jahr fällig, und wir erinnern dich
-          {{ ABLAUF_HINWEIS_TAGE }} Tage vor Ablauf.
-        </li>
-        <li>
-          Kopiere den Key vollständig, füge ihn unten ein und wähle
-          <strong>dieselbe Laufzeit</strong> wie in Garmin Connect.
-        </li>
-      </ol>
-
-      <UCollapsible class="mt-3">
-        <template #default="{ open }">
+    <ol class="flex flex-col gap-3 text-sm">
+      <li class="flex gap-3">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">1</span>
+        <div class="flex flex-col items-start gap-2">
+          <p>Bei Garmin einen Key anlegen — Laufzeit am besten <strong>365 Tage</strong>.</p>
           <UButton
-            color="neutral"
-            variant="link"
+            :to="KEY_SEITE"
+            target="_blank"
+            trailing-icon="i-lucide-external-link"
             size="sm"
-            class="px-0"
-            :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-            label="Mehr dazu"
-          />
-        </template>
-        <template #content>
-          <dl class="mt-1 space-y-2">
-            <div>
-              <dt class="font-medium text-default">Was danach passiert</dt>
-              <dd>
-                Wir holen gleich deine Aktivitäten und Körperdaten der letzten 30 Tage
-                nach — den Fortschritt siehst du an dieser Stelle, sobald der Key
-                hinterlegt ist. Danach kommt Neues von selbst dazu.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-medium text-default">Warum die Laufzeit zweimal</dt>
-              <dd>
-                Garmin verrät uns nicht, wann dein Key abläuft. Wir rechnen es aus deiner
-                Auswahl hier. Weicht sie von Garmin Connect ab, kommt unsere Erinnerung
-                zu früh oder erst, wenn der Key schon nicht mehr gilt.
-              </dd>
-            </div>
-            <div>
-              <dt class="font-medium text-default">Wenn es nicht klappt</dt>
-              <dd>
-                Meist ist der Key nicht ganz kopiert — er ist lang, und am Anfang oder
-                Ende fehlt schnell ein Zeichen. Kopiere ihn noch einmal vollständig.
-                Nimmt Garmin ihn weiter nicht an, lege in Garmin Connect einen neuen an.
-                Der zweite häufige Fehler fällt erst später auf: eine andere Laufzeit als
-                in Garmin Connect. Dann stimmt unsere Erinnerung nicht — hinterlege den
-                Key einfach noch einmal mit der richtigen.
-              </dd>
-            </div>
-          </dl>
-        </template>
-      </UCollapsible>
-    </div>
+          >
+            Garmin Connect öffnen
+          </UButton>
+        </div>
+      </li>
+      <li class="flex gap-3">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">2</span>
+        <p>Key kopieren und unten einfügen.</p>
+      </li>
+      <li class="flex gap-3">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">3</span>
+        <p>Dieselbe Laufzeit wählen wie bei Garmin.</p>
+      </li>
+    </ol>
 
     <UFormField label="Personal API Key" required>
       <UInput
@@ -173,11 +126,7 @@ async function hinterlegen() {
       />
     </UFormField>
 
-    <UFormField
-      label="Laufzeit"
-      help="Dieselbe wie in Garmin Connect. Garmin verrät uns das Ablaufdatum nicht."
-      required
-    >
+    <UFormField label="Laufzeit" required>
       <USelect
         v-model="laufzeit"
         :items="laufzeiten"
@@ -201,5 +150,48 @@ async function hinterlegen() {
         :disabled="!key.trim() || !laufzeit"
       >Verbinden</UButton>
     </div>
+
+    <UCollapsible>
+      <template #default="{ open }">
+        <UButton
+          color="neutral"
+          variant="link"
+          size="sm"
+          class="px-0"
+          :trailing-icon="open ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          label="Fragen dazu"
+        />
+      </template>
+      <template #content>
+        <dl class="mt-1 space-y-2 text-sm text-muted">
+          <div>
+            <dt class="font-medium text-default">Was ist ein Personal API Key?</dt>
+            <dd>
+              Ein Schlüssel, der nur zum Lesen deiner Garmin-Daten taugt. Dein Passwort
+              sehen wir nie, und du kannst den Key bei Garmin jederzeit löschen. Die Seite
+              gibt es auf der Garmin-Connect-Website im Browser.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-medium text-default">Was passiert danach?</dt>
+            <dd>
+              Wir holen deine Aktivitäten und Körperdaten der letzten 30 Tage nach, danach
+              kommt Neues von selbst. {{ ABLAUF_HINWEIS_TAGE }} Tage vor Ablauf erinnern wir dich.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-medium text-default">Warum die Laufzeit?</dt>
+            <dd>Garmin verrät uns nicht, wann der Key abläuft — wir rechnen es daraus.</dd>
+          </div>
+          <div>
+            <dt class="font-medium text-default">Der Key wird nicht angenommen?</dt>
+            <dd>
+              Meist fehlt am Anfang oder Ende ein Zeichen. Noch einmal vollständig kopieren
+              oder bei Garmin einen neuen anlegen.
+            </dd>
+          </div>
+        </dl>
+      </template>
+    </UCollapsible>
   </form>
 </template>

@@ -25,6 +25,8 @@
 // Jetzt endet das Formular in „geschafft" und nicht in sich selbst.
 const props = defineProps<{
   inEinstellungen?: boolean
+  /** Die Datenquelle — in den Einstellungen das Sprungziel zu ihrer Karte. */
+  quelle: 'garmin' | 'finalsurge'
   /** Steht die Verbindung schon? Dann ist das Formular ein *Neu*-Verbinden. */
   erledigt: boolean
   /**
@@ -62,7 +64,16 @@ function nochEinmal() {
 </script>
 
 <template>
-  <p v-if="inEinstellungen">Die Karte dafür steht weiter unten auf dieser Seite.</p>
+  <!-- In den Einstellungen steht das Formular in der Karte der Verbindung — je nach
+       Zustand über oder unter dieser Liste. Ein Sprung statt „weiter unten", damit
+       niemand suchen muss. -->
+  <ULink
+    v-if="inEinstellungen"
+    :to="`#verbindung-${quelle}`"
+    class="self-start text-primary underline"
+  >
+    Zum Formular
+  </ULink>
 
   <!-- Zwischen dem letzten Klick und dem nachgezogenen Zustand liegt ein Moment, in
        dem sonst nichts von dem stünde, was gerade passiert ist. -->

@@ -63,6 +63,22 @@ function verbindungVon(quelle: string) {
   return verbindungen.value.find(v => v.quelle === quelle)
 }
 
+/**
+ * Braucht Garmin eine Handlung (nie verbunden, Login von vor dem Umstieg, Key
+ * abgelaufen oder abgelehnt), steht seine Karte **ganz oben** statt unter Einrichtung
+ * und Profil. Hierher führt der Link aus dem Chat und von der Startseite — wer ihm
+ * folgt, soll das Formular sehen, ohne zu scrollen.
+ *
+ * Einmal beim Laden entschieden und dann festgehalten: Sonst spränge die Karte nach
+ * dem Verbinden nach unten, mitsamt dem Fortschritt der Erstbefüllung, auf den der
+ * Athlet gerade schaut.
+ */
+const garminOben = ref<boolean | null>(null)
+watch(verbindungen, (liste) => {
+  const garmin = liste.find(v => v.quelle === 'garmin')
+  if (garminOben.value === null && garmin) garminOben.value = garmin.zustand !== 'verbunden'
+}, { immediate: true })
+
 useHead({ title: 'Einstellungen' })
 </script>
 
@@ -82,6 +98,12 @@ useHead({ title: 'Einstellungen' })
              später nachreicht oder seinen Connector neu aufsetzt, findet den Weg
              sonst nirgends mehr. Sie trägt auch den Startsatz aus Issue #50;
              er ist ihr vierter Schritt und stand vorher als eigene Karte hier. -->
+        <VerbindungGarminKarte
+          v-if="garminOben === true"
+          :verbindung="verbindungVon('garmin')!"
+          :aktualisieren="() => verbindungFertig('garmin')"
+        />
+
         <EinrichtungKarte in-einstellungen />
 
         <UCard>
@@ -131,6 +153,8 @@ useHead({ title: 'Einstellungen' })
 
         <VerbindungKarte
           v-if="verbindungVon('finalsurge')"
+          id="verbindung-finalsurge"
+          class="scroll-mt-20"
           :verbindung="verbindungVon('finalsurge')!"
           wofuer="Der Trainingsplan deines Coaches."
           :aktualisieren="() => verbindungFertig('finalsurge')"
@@ -140,19 +164,11 @@ useHead({ title: 'Einstellungen' })
           </template>
         </VerbindungKarte>
 
-        <VerbindungKarte
-          v-if="verbindungVon('garmin')"
+        <VerbindungGarminKarte
+          v-if="verbindungVon('garmin') && garminOben === false"
           :verbindung="verbindungVon('garmin')!"
-          wofuer="Deine Aktivitäten samt Runden und deine täglichen Körperdaten — Schlaf, HRV, Ruhepuls, VO2max."
           :aktualisieren="() => verbindungFertig('garmin')"
-        >
-          <template #default="{ fertig }">
-            <VerbindungGarmin @fertig="fertig" />
-          </template>
-          <template #fuss>
-            <ErstbefuellungKnopf />
-          </template>
-        </VerbindungKarte>
+        />
       </div>
     </UContainer>
   </div>

@@ -142,6 +142,7 @@ const fortschritt = computed(() =>
           Garmin fehlen Claude deine Läufe und Körperdaten, alles andere funktioniert.
         </p>
         <EinrichtungVerbindungsWeg
+          quelle="garmin"
           :in-einstellungen="inEinstellungen"
           :erledigt="schritt('garmin').erledigt"
           :aktualisieren="() => verbindungFertig('garmin')"
@@ -172,6 +173,7 @@ const fortschritt = computed(() =>
           steuerst, überspring diesen Schritt — dir fehlt dann nichts.
         </p>
         <EinrichtungVerbindungsWeg
+          quelle="finalsurge"
           :in-einstellungen="inEinstellungen"
           :erledigt="schritt('finalsurge').erledigt"
           :aktualisieren="() => verbindungFertig('finalsurge')"
