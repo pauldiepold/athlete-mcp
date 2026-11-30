@@ -126,13 +126,18 @@ export async function getAktivitaetenRange({
   // Wurden ältere Stücke gar nicht erst gesucht, ist die Zahl eine Untergrenze.
   const unvollstaendig = aufgeschoben > 0 || nichtGesucht > 0;
   if (unvollstaendig) {
+    // Ältere Stücke, die gar nicht gesucht wurden, können auch leer sein — dann sagt
+    // der Satz „möglicherweise", statt etwas Fehlendes zu behaupten.
     const wieviele =
-      nichtGesucht > 0
-        ? "Weitere Aktivitäten"
-        : `${aufgeschoben} weitere ${aufgeschoben === 1 ? "Aktivität" : "Aktivitäten"}`;
-    const verb = nichtGesucht === 0 && aufgeschoben === 1 ? "ist" : "sind";
+      aufgeschoben > 0
+        ? `${aufgeschoben} weitere ${aufgeschoben === 1 ? "Aktivität" : "Aktivitäten"} in diesem Zeitraum ${aufgeschoben === 1 ? "ist" : "sind"}`
+        : "Ältere Aktivitäten in diesem Zeitraum sind möglicherweise";
+    const zusatz =
+      aufgeschoben > 0 && nichtGesucht > 0
+        ? " Für die ältesten Tage wurde noch gar nicht bei Garmin gesucht, dort fehlt möglicherweise mehr."
+        : "";
     hinweise.push(
-      `${wieviele} in diesem Zeitraum ${verb} noch nicht von Garmin geholt — je Abruf wird nur eine begrenzte Zahl importiert. Ein erneuter Abruf desselben Zeitraums holt die nächsten; bis dahin fehlen sie in den Daten, und zwar die ältesten.`,
+      `${wieviele} noch nicht von Garmin geholt — je Abruf wird nur eine begrenzte Zahl importiert. Ein erneuter Abruf desselben Zeitraums holt die nächsten; bis dahin fehlen sie in den Daten, und zwar die ältesten.${zusatz}`,
     );
   }
 

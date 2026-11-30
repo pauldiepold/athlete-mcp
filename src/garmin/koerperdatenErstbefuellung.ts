@@ -30,9 +30,9 @@
  * und Knopf hängen, und ein gescheiterter Aktivitäts-Import holt der nächste Cron bzw.
  * Read-Through ohnehin nach. Deshalb kommen sie **nach** dem Abschluss des Zustands
  * und höchstens `ERSTBEFUELLUNG_AKTIVITAETEN` an der Zahl (Issue #81) — das Zeitfenster
- * von `waitUntil` reicht nicht für einen ganzen Monat Import. Damit auch ein Athlet mit vollständigen Körperdaten seine
- * Aktivitäten bekommt, fragt der Web-Adapter vor dem Anstoßen beide Seiten
- * (`offeneAktivitaetsTage`).
+ * von `waitUntil` reicht nicht für einen ganzen Monat Import. Damit auch ein Athlet
+ * mit vollständigen Körperdaten seine Aktivitäten bekommt, fragt der Web-Adapter vor
+ * dem Anstoßen beide Seiten (`offeneAktivitaetsTage`).
  */
 
 import { meldeFehler } from "../verbindungen.js";

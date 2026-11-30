@@ -180,6 +180,8 @@ export async function importiereAktivitaeten({
   let importiert = 0;
   const gescheitert: ImportBilanz["gescheitert"] = [];
   let aufgeschoben = 0;
+  // Ein gescheiterter Import hält seinen Tag offen, auch wenn die übrigen gelingen.
+  const gescheiterteTage = new Set<string>();
 
   // In Garmins Reihenfolge, also neueste zuerst: Greift `hoechstens`, fehlen die
   // ältesten — die jüngsten Einheiten sind die, nach denen gerade gefragt wird.
@@ -198,13 +200,12 @@ export async function importiereAktivitaeten({
       const fehler = (err as Error).message;
       gescheitert.push({ id: t.activityId, date: datum(t), fehler });
       logFehler(`Import Aktivität ${userId} ${t.activityId}: ${fehler}`);
-      // Ein gescheiterter Import hält seinen Tag offen, auch wenn die übrigen gelingen.
-      ausstehend.set(datum(t), Number.POSITIVE_INFINITY);
+      gescheiterteTage.add(datum(t));
       continue;
     }
     const rest = ausstehend.get(datum(t))! - 1;
     ausstehend.set(datum(t), rest);
-    if (rest === 0 && zuMarkieren.has(datum(t))) {
+    if (rest === 0 && zuMarkieren.has(datum(t)) && !gescheiterteTage.has(datum(t))) {
       await store.markiereTage(userId, [datum(t)]);
     }
   }

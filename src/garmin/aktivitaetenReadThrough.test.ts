@@ -29,6 +29,18 @@ function aufbau(treffer = [ALT, GESTERN], fitFehler: number[] = []) {
   return { archiv, quelle, stuecke, lies };
 }
 
+/** Echter Import gegen das Speicher-Archiv; `budgets` hält fest, welches Budget je Stück ankam. */
+function mitBudget() {
+  const archiv = speicherArchiv();
+  const quelle = garminAttrappe([GESTERN, ALT]);
+  const budgets: number[] = [];
+  const importiere = (von: string, bis: string, tage: string[], hoechstens: number) => {
+    budgets.push(hoechstens);
+    return importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: von, end: bis, tage, hoechstens });
+  };
+  return { archiv, quelle, budgets, importiere };
+}
+
 describe("getAktivitaetenRange", () => {
   it("holt nicht abgefragte Tage live und liest sie danach aus dem Archiv", async () => {
     const { lies, stuecke } = aufbau();
@@ -109,16 +121,11 @@ describe("getAktivitaetenRange", () => {
   it("sucht nicht weiter bei Garmin, sobald das Budget des Aufrufs aufgebraucht ist", async () => {
     // Issue #81: Ein Jahr offener Tage sind zwölf Stücke. Ist das Budget im jüngsten
     // verbraucht, kostete jede weitere Suche nur Subrequests und brächte nichts.
-    const archiv = speicherArchiv();
-    const quelle = garminAttrappe([GESTERN, ALT]);
-    const budgets: number[] = [];
+    const { archiv, quelle, budgets, importiere } = mitBudget();
 
     const { hinweise, unvollstaendig } = await getAktivitaetenRange({
       store: archiv,
-      importiere: (von, bis, tage, hoechstens) => {
-        budgets.push(hoechstens);
-        return importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: von, end: bis, tage, hoechstens });
-      },
+      importiere,
       hoechstens: 1,
       userId: "paul",
       start: "2025-12-01",
@@ -132,19 +139,16 @@ describe("getAktivitaetenRange", () => {
     expect(archiv.tage.has("2026-02-10")).toBe(false);
     expect(unvollstaendig).toBe(true);
     expect(hinweise).toEqual([expect.stringContaining("erneuter Abruf")]);
+    // Das ältere Stück wurde nicht gesucht — ob dort etwas fehlt, weiß niemand.
+    expect(hinweise[0]).toContain("möglicherweise");
   });
 
   it("gibt das Budget über die Stücke weiter, statt es je Stück neu anzufangen", async () => {
-    const archiv = speicherArchiv();
-    const quelle = garminAttrappe([GESTERN, ALT]);
-    const budgets: number[] = [];
+    const { archiv, budgets, importiere } = mitBudget();
 
     const { unvollstaendig } = await getAktivitaetenRange({
       store: archiv,
-      importiere: (von, bis, tage, hoechstens) => {
-        budgets.push(hoechstens);
-        return importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: von, end: bis, tage, hoechstens });
-      },
+      importiere,
       hoechstens: 5,
       userId: "paul",
       start: "2026-01-20",

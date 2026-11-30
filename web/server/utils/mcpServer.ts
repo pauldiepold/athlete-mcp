@@ -179,7 +179,8 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
         end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
       },
     },
-    ({ start_date, end_date }) => fetchPlanned(start_date, end_date),
+    ({ start_date, end_date }) =>
+      imZeitraum(start_date, end_date, Number.POSITIVE_INFINITY, fetchPlanned),
   )
 
   server.registerTool(
