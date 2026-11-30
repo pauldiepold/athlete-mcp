@@ -92,6 +92,60 @@ export function garminKey(userId: string): string {
 }
 
 /**
+ * Der Eintrag `user:<id>:garmin`, gedeutet: der Zugang, falls er trägt, und ob dort
+ * stattdessen noch ein **Login von vor dem Umstieg** liegt (Issue #82).
+ *
+ * Beides gilt als „nicht verbunden" (`zugang: null`). Unterschieden wird trotzdem,
+ * weil die Bestandsathleten eine andere Erklärung brauchen als jemand, der Garmin nie
+ * verbunden hat: Ihnen hat niemand gesagt, dass ihr Login nicht mehr gilt — es gibt
+ * keine Rundmail, das Verfahren und die Einstellungen sagen es ihnen.
+ *
+ * Erkannt wird das alte DI-Bündel an seinem `di_token`; ein Eintrag mit Key, aber
+ * ohne lesbares Datum, ist kein alter Login, sondern einfach keiner (siehe
+ * `leseGarminZugang`).
+ */
+export interface GarminEintrag {
+  zugang: GarminZugang | null;
+  vorUmstieg: boolean;
+}
+
+/** Rein: den rohen KV-Wert deuten. Unlesbares gilt als kein Eintrag. */
+export function deuteGarminEintrag(roh: string | null): GarminEintrag {
+  const keiner: GarminEintrag = { zugang: null, vorUmstieg: false };
+  if (!roh) return keiner;
+  let eintrag: Partial<GarminZugang> & { di_token?: unknown };
+  try {
+    eintrag = JSON.parse(roh);
+  } catch {
+    return keiner;
+  }
+  if (!eintrag || typeof eintrag !== "object") return keiner;
+  if (typeof eintrag.key !== "string" || !eintrag.key) {
+    return { zugang: null, vorUmstieg: typeof eintrag.di_token === "string" };
+  }
+  if (typeof eintrag.ablauf !== "string" || Number.isNaN(Date.parse(eintrag.ablauf))) {
+    return keiner;
+  }
+  return {
+    zugang: {
+      key: eintrag.key,
+      ablauf: eintrag.ablauf,
+      token: eintrag.token ?? null,
+      token_ablauf: eintrag.token_ablauf ?? null,
+    },
+    vorUmstieg: false,
+  };
+}
+
+/** Der gedeutete Eintrag aus dem KV — ein `get`. */
+export async function leseGarminEintrag(
+  kv: KVNamespace,
+  userId: string,
+): Promise<GarminEintrag> {
+  return deuteGarminEintrag(await kv.get(garminKey(userId)));
+}
+
+/**
  * Der Zugang aus dem KV — oder `null`, wenn keiner da ist **oder** der Eintrag noch
  * die Form von vor dem Umstieg hat. Unlesbares gilt als keiner.
  *
@@ -106,23 +160,7 @@ export async function leseGarminZugang(
   kv: KVNamespace,
   userId: string,
 ): Promise<GarminZugang | null> {
-  const roh = await kv.get(garminKey(userId));
-  if (!roh) return null;
-  try {
-    const eintrag = JSON.parse(roh) as Partial<GarminZugang>;
-    if (typeof eintrag.key !== "string" || !eintrag.key) return null;
-    if (typeof eintrag.ablauf !== "string" || Number.isNaN(Date.parse(eintrag.ablauf))) {
-      return null;
-    }
-    return {
-      key: eintrag.key,
-      ablauf: eintrag.ablauf,
-      token: eintrag.token ?? null,
-      token_ablauf: eintrag.token_ablauf ?? null,
-    };
-  } catch {
-    return null;
-  }
+  return (await leseGarminEintrag(kv, userId)).zugang;
 }
 
 /**

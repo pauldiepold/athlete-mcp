@@ -212,9 +212,23 @@ describe('Verfahrens-Tools', () => {
     { name: 'get_playbook_onboarding', ueberschrift: '# Verfahren: Onboarding' },
   ]
 
+  /**
+   * Ein Athlet mit gültigem Garmin-Key, sonst nichts: KV liefert nur den Zugang, D1
+   * bleibt der explodierende Proxy. Woche und Saison lesen seit Issue #82 den
+   * Garmin-Zustand (für den Vorspann), Athleten-Fakten lesen sie nie.
+   */
+  function kontextMitGueltigemKey(): McpKontext {
+    const zugang = JSON.stringify({ key: 'k', ablauf: '2099-01-01T00:00:00.000Z', token: null, token_ablauf: null })
+    return {
+      ...kontextOhneZugriff(),
+      kv: { get: async (key: string) => (key === 'user:paul:garmin' ? zugang : null) } as unknown as KVNamespace,
+    }
+  }
+  const verbindeGueltig = () => verbinde(kontextMitGueltigemKey())
+
   for (const { name, ueberschrift } of VERFAHREN) {
     it(`${name} liefert seinen Markdown-Text`, async () => {
-      const client = await verbinde()
+      const client = await verbindeGueltig()
 
       const antwort = textVon(await client.callTool({ name, arguments: {} }))
 
@@ -222,10 +236,11 @@ describe('Verfahrens-Tools', () => {
       expect(antwort.length).toBeGreaterThan(1000)
     })
 
-    it(`${name} kommt ohne KV und D1 aus — reiner Text`, async () => {
-      // Der Kontext ist der explodierende Proxy: Ein Verfahren ist Arbeitsweise, kein
-      // Athleten-Fakt, und darf deshalb nichts nachschlagen.
-      const ergebnis = await (await verbinde()).callTool({ name, arguments: {} })
+    it(`${name} schlägt keine Athleten-Fakten nach — D1 bleibt unberührt`, async () => {
+      // D1 ist der explodierende Proxy: Ein Verfahren ist Arbeitsweise, kein
+      // Athleten-Fakt. Den Garmin-Zustand aus dem KV darf es lesen — Variation nach
+      // Zustand ist erlaubt (ADR-0008), der Einstieg braucht nicht einmal den.
+      const ergebnis = await (await verbindeGueltig()).callTool({ name, arguments: {} })
 
       expect(ergebnis.isError).toBeFalsy()
     })
@@ -233,7 +248,7 @@ describe('Verfahrens-Tools', () => {
     it(`${name} nennt weder tool_search noch deferred Tools noch eine eigene MCP-URL`, async () => {
       // Claude-Code-Mechanik, die es im claude.ai-Chat nicht gibt, und die seit
       // ADR-0007 falsche Behauptung, jeder Athlet habe seine eigene Adresse.
-      const client = await verbinde()
+      const client = await verbindeGueltig()
       const tool = (await client.listTools()).tools.find((t) => t.name === name)!
 
       const text = textVon(await client.callTool({ name, arguments: {} }))
@@ -247,7 +262,7 @@ describe('Verfahrens-Tools', () => {
 
   it('trennt in den Beschreibungen Woche von Makro', async () => {
     // Die einzige Stelle, an der das Modell die beiden auseinanderhält.
-    const { tools } = await (await verbinde()).listTools()
+    const { tools } = await (await verbindeGueltig()).listTools()
     const beschreibung = (name: string) => tools.find((t) => t.name === name)!.description!
 
     expect(beschreibung('get_playbook_week')).toContain('Was steht heute')
@@ -261,7 +276,7 @@ describe('Verfahrens-Tools', () => {
     // Tool dran ist. Sie muss auf den einen Satz zielen, den die Einrichtung zum
     // Kopieren anbietet — ein Einstieg, der bei jedem „Hallo" anspringt, wäre für
     // alle anderen eine Plage.
-    const { tools } = await (await verbinde()).listTools()
+    const { tools } = await (await verbindeGueltig()).listTools()
     const beschreibung = tools.find((t) => t.name === 'get_playbook_onboarding')!.description!
 
     expect(beschreibung).toContain(STARTSATZ)
@@ -280,7 +295,7 @@ describe('Verfahrens-Tools', () => {
     // Issue #59 Repo-Sprache und darf aus dem Verfahrenstext verschwinden — der
     // Verweis selbst darf es nicht.
     const text = textVon(
-      await (await verbinde()).callTool({ name: 'get_playbook_week', arguments: {} }),
+      await (await verbindeGueltig()).callTool({ name: 'get_playbook_week', arguments: {} }),
     )
 
     expect(text).toContain('get_playbook_onboarding')
@@ -528,6 +543,102 @@ describe('Garmin-Tools und der Personal API Key', () => {
     )
 
     expect(text).not.toContain('läuft am')
+  })
+})
+
+/**
+ * Das Verfahren variiert nach dem Zustand der Garmin-Verbindung (Issue #82).
+ *
+ * Mit dem Umstieg auf die Personal API (ADR-0004) verlieren alle Bestandsathleten ihre
+ * Verbindung, und es gibt keine Rundmail. Die Playbook-Tools zieht Claude bei jeder
+ * Trainingsfrage zuerst — auch mit einer gecachten Werkzeugliste von vor dem Umstieg.
+ * Deshalb steht dort, vor dem Verfahren, ein eigener Absatz, der allein tragen muss.
+ */
+describe('Verfahren ohne gültigen Garmin-Key', () => {
+  const ALTES_BUENDEL = JSON.stringify({ di_token: 'a', di_refresh_token: 'b', di_client_id: 'c' })
+  const zugang = (ablauf: string) =>
+    JSON.stringify({ key: 'k', ablauf, token: null, token_ablauf: null })
+  const inTagen = (tage: number) => new Date(Date.now() + tage * 86_400_000).toISOString()
+
+  /** Die Text-Blöcke einer Tool-Antwort, einzeln. */
+  async function bloecke(name: string, kv: Record<string, string>): Promise<string[]> {
+    const ergebnis = await (await verbinde(kontextMit(kv, []))).callTool({ name, arguments: {} })
+    expect(ergebnis.isError).toBeFalsy()
+    return (ergebnis.content as { text: string }[]).map((b) => b.text)
+  }
+
+  for (const name of ['get_playbook_week', 'get_playbook_season']) {
+    describe(name, () => {
+      it('stellt ohne jeden Eintrag einen eigenen Absatz mit dem Einrichtungs-Link voran', async () => {
+        const [vorspann, verfahren] = await bloecke(name, {})
+
+        expect(vorspann).toContain('Personal API Key')
+        expect(vorspann).toContain(`${ORIGIN}/einstellungen`)
+        expect(verfahren).toMatch(/^# Verfahren: /)
+      })
+
+      it('erklärt einem Login von vor dem Umstieg, was sich geändert hat und was zu tun ist', async () => {
+        const [vorspann, verfahren] = await bloecke(name, { 'user:paul:garmin': ALTES_BUENDEL })
+
+        // Was sich geändert hat — beschreibend, nicht verbietend (Glossar *Verfahren*).
+        expect(vorspann).toContain('nicht mehr aus Strava')
+        expect(vorspann).toContain('früheren Garmin-Login')
+        // Was es für dieses Gespräch heißt.
+        expect(vorspann).toContain('keine neuen Aktivitäten und Körperdaten')
+        expect(vorspann).toContain('Archiv')
+        // Was der Athlet tun soll, wie lange es dauert, und dass Claude es anspricht.
+        expect(vorspann).toContain('Garmin Connect')
+        expect(vorspann).toContain(`${ORIGIN}/einstellungen`)
+        expect(vorspann).toContain('zwei Minuten')
+        expect(vorspann).toContain('läuft')
+        expect(vorspann).toContain('zu Beginn')
+        expect(verfahren).toMatch(/^# Verfahren: /)
+      })
+
+      it('nennt einen abgelaufenen Key beim Datum', async () => {
+        const [vorspann] = await bloecke(name, { 'user:paul:garmin': zugang('2026-01-10T00:00:00.000Z') })
+
+        expect(vorspann).toContain('am 10.01.2026 abgelaufen')
+        expect(vorspann).toContain(`${ORIGIN}/einstellungen`)
+      })
+
+      it('bleibt mit gültigem Key unverändert — nur das Verfahren', async () => {
+        const antwort = await bloecke(name, { 'user:paul:garmin': zugang(inTagen(200)) })
+
+        expect(antwort).toHaveLength(1)
+        expect(antwort[0]).toMatch(/^# Verfahren: /)
+      })
+
+      it('stellt bei fälligem Ablauf-Hinweis dessen Zeile voran', async () => {
+        const [hinweis, verfahren] = await bloecke(name, { 'user:paul:garmin': zugang(inTagen(5)) })
+
+        expect(hinweis).toContain('läuft am')
+        expect(hinweis).toContain('Sprich ihn darauf an')
+        expect(verfahren).toMatch(/^# Verfahren: /)
+      })
+    })
+  }
+
+  it('spricht in den Garmin-Tools denselben Kern wie im Vorspann', async () => {
+    // Zwei Formulierungen derselben Lage drifteten auseinander (Issue #82, Punkt 2).
+    const [vorspann] = await bloecke('get_playbook_week', { 'user:paul:garmin': ALTES_BUENDEL })
+    const tool = textVon(
+      await (await verbinde(kontextMit({ 'user:paul:garmin': ALTES_BUENDEL }, []))).callTool({
+        name: 'get_body_metrics',
+        arguments: { date: '2020-01-01' },
+      }),
+    )
+
+    expect(tool).toContain('nicht mehr aus Strava')
+    expect(tool).toContain('zwei Minuten')
+    expect(vorspann).toContain('nicht mehr aus Strava')
+  })
+
+  it('lässt den Einstieg außen vor — er liest weiter weder KV noch D1', async () => {
+    const ergebnis = await (await verbinde()).callTool({ name: 'get_playbook_onboarding', arguments: {} })
+
+    expect(ergebnis.isError).toBeFalsy()
+    expect(textVon(ergebnis)).toMatch(/^# Verfahren: Onboarding/)
   })
 })
 
