@@ -5,6 +5,7 @@ import type { GarminClient } from "./garminClient.js";
 import { GarminKeyFehlt } from "./garminZugang.js";
 import { addDays } from "./koerperdatenNachlauf.js";
 import {
+  ERSTBEFUELLUNG_AKTIVITAETEN,
   ERSTBEFUELLUNG_FENSTER_TAGE,
   ERSTBEFUELLUNG_SCHREIBABSTAND_MS,
   erstbefuellungKey,
@@ -498,6 +499,54 @@ describe("Erstbefüllung: Aktivitäten", () => {
     );
 
     expect(lauf.status).toBe("fertig");
+  });
+
+  it("meldet die Körperdaten fertig, bevor der Aktivitäts-Teil beginnt", async () => {
+    // Issue #81: Endet der Hintergrundlauf mitten in den Aktivitäten, soll die
+    // Startseite nicht 15 Minuten lang „lädt gerade" über fertigen Körperdaten zeigen.
+    const kv = fakeKv();
+    const quelle = garminAttrappe([LAUF]);
+    let zustandBeiSuche: string | undefined;
+    quelle.sucheAktivitaeten.mockImplementation(async () => {
+      zustandBeiSuche = (await leseErstbefuellung(kv, "paul"))?.status;
+      return [LAUF];
+    });
+
+    await laufe(
+      optionen({
+        kv,
+        archiv: fakeArchiv().archiv,
+        aktivitaeten: speicherArchiv(),
+        buildClient: async () => quelle as unknown as GarminClient,
+      }),
+    );
+
+    expect(zustandBeiSuche).toBe("fertig");
+  });
+
+  it("lädt höchstens ERSTBEFUELLUNG_AKTIVITAETEN Aktivitäten herunter, die neuesten zuerst", async () => {
+    const viele = Array.from({ length: ERSTBEFUELLUNG_AKTIVITAETEN + 5 }, (_, i) => ({
+      ...AKTIVITAET_LAUF,
+      activityId: 5000 + i,
+      // Neueste zuerst wie bei Garmin: i = 0 ist heute.
+      startTimeLocal: `${addDays("2026-08-06", -i)} 08:00:00`,
+    }));
+    const quelle = garminAttrappe(viele);
+    const aktivitaeten = speicherArchiv();
+
+    await laufe(
+      optionen({
+        kv: fakeKv(),
+        archiv: fakeArchiv().archiv,
+        aktivitaeten,
+        buildClient: async () => quelle as unknown as GarminClient,
+      }),
+    );
+
+    expect(quelle.getAktivitaetFit).toHaveBeenCalledTimes(ERSTBEFUELLUNG_AKTIVITAETEN);
+    expect(aktivitaeten.zeilen.has(5000)).toBe(true);
+    // Der älteste bleibt offen — den holen Read-Through und Cron.
+    expect(aktivitaeten.tage.has(addDays("2026-08-06", -(ERSTBEFUELLUNG_AKTIVITAETEN + 4)))).toBe(false);
   });
 });
 

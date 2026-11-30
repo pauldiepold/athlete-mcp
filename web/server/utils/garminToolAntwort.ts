@@ -115,12 +115,21 @@ function garminLiveBeobachter(kv: KVNamespace, userId: string) {
         throw err
       }
     },
-    /** Den Fehler-Marker nach der Regel oben setzen oder löschen. */
+    /**
+     * Den Fehler-Marker nach der Regel oben setzen oder löschen — **best-effort**
+     * (Issue #81): Die Daten sind dann schon geholt und archiviert. Ein KV, das bei
+     * parallelen Tool-Aufrufen mit 429 antwortet, darf die Antwort nicht zum Fehler
+     * machen; der nächste Aufruf meldet ohnehin neu.
+     */
     async melde(): Promise<void> {
       if (versuche === 0) return
-      await (erfolge > 0
-        ? meldeErfolg(kv, userId, 'garmin')
-        : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
+      try {
+        await (erfolge > 0
+          ? meldeErfolg(kv, userId, 'garmin')
+          : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
+      } catch (err) {
+        console.error(`Garmin-Fehler-Marker ${userId} nicht geschrieben:`, err)
+      }
     },
   }
 }
@@ -185,25 +194,19 @@ export async function garminAktivitaetenZeitraum(
 
   const client = new GarminClient(new GarminTokenQuelle(kv, userId))
   const live = garminLiveBeobachter(kv, userId)
-  // Ein Budget für den ganzen Aufruf, nicht je Stück: Sonst lüde ein Quartal in drei
-  // Stücken dreimal so viel herunter.
-  let budget = IMPORT_JE_ABRUF
 
-  const { aktivitaeten, hinweise, aufgeschoben } = await getAktivitaetenRange({
+  const { aktivitaeten, hinweise, unvollstaendig } = await getAktivitaetenRange({
     store: archiv,
-    importiere: (von, bis, tage) => live.versuch(async () => {
-      const bilanz = await importiereAktivitaeten({
-        quelle: client,
-        store: archiv,
-        userId,
-        start: von,
-        end: bis,
-        tage,
-        hoechstens: budget,
-      })
-      budget = Math.max(0, budget - bilanz.importiert - bilanz.gescheitert.length)
-      return bilanz
-    }),
+    importiere: (von, bis, tage, hoechstens) => live.versuch(() => importiereAktivitaeten({
+      quelle: client,
+      store: archiv,
+      userId,
+      start: von,
+      end: bis,
+      tage,
+      hoechstens,
+    })),
+    hoechstens: IMPORT_JE_ABRUF,
     userId,
     start,
     end,
@@ -215,6 +218,6 @@ export async function garminAktivitaetenZeitraum(
   return {
     hinweise: [...ablaufHinweise(origin, zugang.ablauf), ...hinweise],
     aktivitaeten,
-    unvollstaendig: aufgeschoben > 0,
+    unvollstaendig,
   }
 }

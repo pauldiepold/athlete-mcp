@@ -28,7 +28,9 @@
  * Seit ADR-0004 nimmt sie die **Aktivitäten** desselben Fensters mit (Issue #77). Die
  * zählen nicht in ihren Zustand: Der beschreibt die Körperdaten, an denen Startseite
  * und Knopf hängen, und ein gescheiterter Aktivitäts-Import holt der nächste Cron bzw.
- * Read-Through ohnehin nach. Damit auch ein Athlet mit vollständigen Körperdaten seine
+ * Read-Through ohnehin nach. Deshalb kommen sie **nach** dem Abschluss des Zustands
+ * und höchstens `ERSTBEFUELLUNG_AKTIVITAETEN` an der Zahl (Issue #81) — das Zeitfenster
+ * von `waitUntil` reicht nicht für einen ganzen Monat Import. Damit auch ein Athlet mit vollständigen Körperdaten seine
  * Aktivitäten bekommt, fragt der Web-Adapter vor dem Anstoßen beide Seiten
  * (`offeneAktivitaetsTage`).
  */
@@ -82,6 +84,15 @@ export const ERSTBEFUELLUNG_LAUF_TTL_SEKUNDEN = 15 * 60;
  * zusieht.
  */
 export const ERSTBEFUELLUNG_SCHREIBABSTAND_MS = 1100;
+
+/**
+ * Wie viele Aktivitäten die Erstbefüllung höchstens herunterlädt (Issue #81). Jede
+ * kostet zwei Abrufe bei Garmin, drei R2-Puts, einen D1-Write und das FIT-Parsing —
+ * 25 bis 40 davon brauchen leicht über eine Minute, `waitUntil` lebt nach der Antwort
+ * aber nur rund 30 Sekunden. 15 decken die letzten zwei Wochen eines fleißigen
+ * Läufers; den Rest holen Read-Through und Cron, die neuesten zuerst.
+ */
+export const ERSTBEFUELLUNG_AKTIVITAETEN = 15;
 
 /** Der KV-Eintrag, in dem der Zustand des letzten Laufs steht. */
 export function erstbefuellungKey(userId: string): string {
@@ -342,6 +353,8 @@ export async function fuehreErstbefuellungAus({
   begonnen: string;
 }): Promise<ErstbefuellungLauf> {
   let lauf: ErstbefuellungLauf;
+  // Nur wenn der Körperdaten-Teil überhaupt einen Client bekam, lohnt der Aktivitäts-Teil.
+  let mitAktivitaeten = false;
 
   try {
     // Noch einmal gelesen, obwohl der Web-Adapter schon geplant hat: Diese Funktion
@@ -368,22 +381,7 @@ export async function fuehreErstbefuellungAus({
       logFehler,
     });
 
-    // Die Aktivitäten derselben 30 Tage, heute eingeschlossen. Wirft nie und färbt
-    // den Zustand nicht: Der beschreibt die Körperdaten.
-    if (aktivitaeten) {
-      await holeAktivitaetenZeitraum({
-        kv,
-        store: aktivitaeten,
-        userId,
-        start: erstbefuellungStart(heute),
-        end: heute,
-        etikett: "Erstbefüllung Aktivitäten",
-        buildClient,
-        log,
-        logFehler,
-      });
-    }
-
+    mitAktivitaeten = true;
     lauf = {
       // Kein einziger Tag durchgekommen, obwohl welche offen waren: Für den Athleten
       // ist das ein Fehlschlag, auch wenn technisch jeder Tag einzeln scheiterte.
@@ -422,5 +420,25 @@ export async function fuehreErstbefuellungAus({
   if (Number.isFinite(rest) && rest > 0) await warte(rest);
 
   await schreibeLauf(kv, userId, lauf);
+
+  // Die Aktivitäten derselben 30 Tage, heute eingeschlossen — **nach** dem Abschluss
+  // des Zustands (Issue #81): Der beschreibt die Körperdaten, und ein Hintergrundlauf,
+  // der mitten in den Aktivitäten endet, ließe ihn sonst bis zum Ablauf der TTL auf
+  // `laeuft` stehen. Wirft nie und färbt den Zustand nicht.
+  if (aktivitaeten && mitAktivitaeten) {
+    await holeAktivitaetenZeitraum({
+      kv,
+      store: aktivitaeten,
+      userId,
+      start: erstbefuellungStart(heute),
+      end: heute,
+      etikett: "Erstbefüllung Aktivitäten",
+      hoechstens: ERSTBEFUELLUNG_AKTIVITAETEN,
+      buildClient,
+      log,
+      logFehler,
+    });
+  }
+
   return lauf;
 }

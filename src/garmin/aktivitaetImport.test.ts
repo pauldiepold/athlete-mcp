@@ -151,4 +151,24 @@ describe("importiereAktivitaeten", () => {
     expect(archiv.blobs.get(1001)!.original).toBe(kaputt);
     expect(archiv.tage.has("2026-03-02")).toBe(true);
   });
+
+  it("markiert jeden Tag, sobald seine Aktivitäten geschrieben sind — ein abgebrochener Lauf hinterlässt Fortschritt", async () => {
+    // Issue #81: Ein Hintergrundlauf kann mitten im Import enden. Was bis dahin
+    // vollständig im Archiv ist, soll nicht noch einmal gefragt werden.
+    const archiv = speicherArchiv();
+    // Neueste zuerst: 03.03. kommt durch, am 02.03. bricht der Lauf ab.
+    const quelle = garminAttrappe([LAUF_TAG2, AKTIVITAET_KRAFT, AKTIVITAET_LAUF]);
+    quelle.getAktivitaetDetail.mockImplementation(async (id: number) => {
+      if (id === 1001) throw new GarminKeyUngueltig(401);
+      return `{"activityId":${id}}`;
+    });
+
+    await expect(
+      importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: "2026-03-01", end: "2026-03-03" }),
+    ).rejects.toBeInstanceOf(GarminKeyUngueltig);
+
+    // Der 01.03. hat keine Aktivität, der 03.03. ist vollständig; der 02.03. nur halb.
+    expect([...archiv.tage].sort()).toEqual(["2026-03-01", "2026-03-03"]);
+    expect(archiv.zeilen.has(1002)).toBe(true);
+  });
 });

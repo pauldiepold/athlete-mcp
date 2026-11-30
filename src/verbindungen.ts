@@ -230,13 +230,22 @@ export async function meldeFehler(
   await kv.put(fehlerKey(userId, quelle), JSON.stringify(marker));
 }
 
-/** Löscht den Fehler-Marker einer Datenquelle. */
+/**
+ * Löscht den Fehler-Marker einer Datenquelle — **nur, wenn einer da ist** (Issue #81).
+ *
+ * Der Normalfall ist eine gesunde Verbindung ohne Marker, und Claude ruft Körperdaten-
+ * und Aktivitäten-Tools oft parallel. Ein bedingungsloses `delete` schriebe dann
+ * mehrmals in derselben Sekunde auf denselben Schlüssel, und KV antwortet darauf mit
+ * 429. Ein `get` ist dagegen billig und kollidiert mit nichts.
+ */
 export async function meldeErfolg(
   kv: KVNamespace,
   userId: string,
   quelle: Datenquelle,
 ): Promise<void> {
-  await kv.delete(fehlerKey(userId, quelle));
+  const key = fehlerKey(userId, quelle);
+  if ((await kv.get(key)) === null) return;
+  await kv.delete(key);
 }
 
 /**

@@ -26,6 +26,7 @@ import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
+import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
@@ -40,6 +41,7 @@ import type { Datenquelle } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
 
 import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort } from './garminToolAntwort'
+import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
 
 /**
  * Annotations je Tool-Art (Issue #75). Ohne sie behandelt claude.ai jedes Tool als
@@ -173,8 +175,8 @@ function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontex
       annotations: LESEN_EXTERN,
       description: `Geplante Workouts für einen expliziten Datumsbereich. ${PLAN_HINT}`,
       inputSchema: {
-        start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
-        end_date: z.string().describe('Enddatum YYYY-MM-DD (inklusive)'),
+        start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
+        end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
       },
     },
     ({ start_date, end_date }) => fetchPlanned(start_date, end_date),
@@ -215,7 +217,7 @@ function registerGarmin(server: McpServer, kontext: McpKontext): void {
       title: 'Körperdaten (Tag)',
       annotations: LESEN_EXTERN,
       description: `Körperdaten für ein explizites Datum (archive-first; heute und gestern immer live). ${BODY_HINT}`,
-      inputSchema: { date: z.string().describe('Datum YYYY-MM-DD') },
+      inputSchema: { date: DATUM_SCHEMA.describe('Datum YYYY-MM-DD') },
     },
     ({ date }) => fetchRange(date, date),
   )
@@ -227,11 +229,12 @@ function registerGarmin(server: McpServer, kontext: McpKontext): void {
       annotations: LESEN_EXTERN,
       description: `Körperdaten für einen Datumsbereich (archive-first; heute und gestern immer live). ${BODY_HINT}`,
       inputSchema: {
-        start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
-        end_date: z.string().describe('Enddatum YYYY-MM-DD (inklusive)'),
+        start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
+        end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
       },
     },
-    ({ start_date, end_date }) => fetchRange(start_date, end_date),
+    ({ start_date, end_date }) =>
+      imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.koerperdaten, fetchRange),
   )
 }
 
@@ -257,14 +260,15 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
         + 'Schlüsseleinheiten. Verläufe (HF, Pace, Höhe über die Zeit) liefert bei Bedarf '
         + `get_activity. ${AKTIVITAET_HINT}`,
       inputSchema: {
-        start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
-        end_date: z.string().describe('Enddatum YYYY-MM-DD (inklusive)'),
+        start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
+        end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
       },
     },
-    async ({ start_date, end_date }) => {
-      const { hinweise, aktivitaeten } = await leseZeitraum(start_date, end_date)
-      return antwort(hinweise, aktivitaeten)
-    },
+    ({ start_date, end_date }) =>
+      imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.aktivitaeten, async (start, end) => {
+        const { hinweise, aktivitaeten } = await leseZeitraum(start, end)
+        return antwort(hinweise, aktivitaeten)
+      }),
   )
 
   server.registerTool(
@@ -324,12 +328,12 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
         + 'Deutung bleibt beim Gespräch. Für Trends über Wochen und Monate. '
         + 'Grundlage sind dieselben Aktivitäten wie bei get_activities.',
       inputSchema: {
-        start_date: z.string().describe('Startdatum YYYY-MM-DD (inklusive)'),
-        end_date: z.string().describe('Enddatum YYYY-MM-DD (inklusive)'),
+        start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
+        end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
       },
     },
-    async ({ start_date, end_date }) => {
-      const { hinweise, aktivitaeten, unvollstaendig } = await leseZeitraum(start_date, end_date)
+    ({ start_date, end_date }) => imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.umfang, async (start, end) => {
+      const { hinweise, aktivitaeten, unvollstaendig } = await leseZeitraum(start, end)
       // Summen sehen vollständig aus, auch wenn sie es nicht sind — deshalb hier ein
       // Satz mehr als bei get_activities, wo eine fehlende Einheit auffällt.
       return antwort(
@@ -338,7 +342,7 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
           : hinweise,
         trainingsUmfang(aktivitaeten),
       )
-    },
+    }),
   )
 }
 

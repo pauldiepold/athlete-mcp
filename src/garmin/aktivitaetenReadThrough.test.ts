@@ -92,7 +92,7 @@ describe("getAktivitaetenRange", () => {
   it("sagt, wenn Aktivitäten aufgeschoben wurden, und dass ein erneuter Abruf sie holt", async () => {
     const archiv = speicherArchiv();
 
-    const { hinweise, aufgeschoben } = await getAktivitaetenRange({
+    const { hinweise, unvollstaendig } = await getAktivitaetenRange({
       store: archiv,
       importiere: async () => ({ gefunden: 30, importiert: 20, gescheitert: [], aufgeschoben: 10 }),
       userId: "paul",
@@ -103,6 +103,57 @@ describe("getAktivitaetenRange", () => {
 
     expect(hinweise).toEqual([expect.stringContaining("10 weitere Aktivitäten")]);
     expect(hinweise[0]).toContain("erneuter Abruf");
-    expect(aufgeschoben).toBe(10);
+    expect(unvollstaendig).toBe(true);
+  });
+
+  it("sucht nicht weiter bei Garmin, sobald das Budget des Aufrufs aufgebraucht ist", async () => {
+    // Issue #81: Ein Jahr offener Tage sind zwölf Stücke. Ist das Budget im jüngsten
+    // verbraucht, kostete jede weitere Suche nur Subrequests und brächte nichts.
+    const archiv = speicherArchiv();
+    const quelle = garminAttrappe([GESTERN, ALT]);
+    const budgets: number[] = [];
+
+    const { hinweise, unvollstaendig } = await getAktivitaetenRange({
+      store: archiv,
+      importiere: (von, bis, tage, hoechstens) => {
+        budgets.push(hoechstens);
+        return importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: von, end: bis, tage, hoechstens });
+      },
+      hoechstens: 1,
+      userId: "paul",
+      start: "2025-12-01",
+      end: HEUTE,
+      heute: HEUTE,
+    });
+
+    expect(quelle.sucheAktivitaeten).toHaveBeenCalledTimes(1);
+    expect(budgets).toEqual([1]);
+    expect(archiv.zeilen.has(2002)).toBe(true);
+    expect(archiv.tage.has("2026-02-10")).toBe(false);
+    expect(unvollstaendig).toBe(true);
+    expect(hinweise).toEqual([expect.stringContaining("erneuter Abruf")]);
+  });
+
+  it("gibt das Budget über die Stücke weiter, statt es je Stück neu anzufangen", async () => {
+    const archiv = speicherArchiv();
+    const quelle = garminAttrappe([GESTERN, ALT]);
+    const budgets: number[] = [];
+
+    const { unvollstaendig } = await getAktivitaetenRange({
+      store: archiv,
+      importiere: (von, bis, tage, hoechstens) => {
+        budgets.push(hoechstens);
+        return importiereAktivitaeten({ quelle, store: archiv, userId: "paul", start: von, end: bis, tage, hoechstens });
+      },
+      hoechstens: 5,
+      userId: "paul",
+      start: "2026-01-20",
+      end: HEUTE,
+      heute: HEUTE,
+    });
+
+    // Zwei Stücke: im jüngeren eine Aktivität, also bleiben dem älteren vier.
+    expect(budgets).toEqual([5, 4]);
+    expect(unvollstaendig).toBe(false);
   });
 });

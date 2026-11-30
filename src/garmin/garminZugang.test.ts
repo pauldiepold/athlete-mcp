@@ -155,6 +155,19 @@ describe("GarminTokenQuelle", () => {
     expect(gespeichert).toMatchObject({ key: "key-123", token: "neu" });
   });
 
+  it("benutzt das frische Token auch dann, wenn das Zurückschreiben scheitert", async () => {
+    // Issue #81: Zwei parallele Tools tauschen gleichzeitig und schreiben denselben
+    // Schlüssel — ein 429 von KV darf die geholten Daten nicht zum Fehler machen.
+    const kv = fakeKv({ "user:paul:garmin": JSON.stringify(zugang()) });
+    kv.put = async () => {
+      throw new Error("KV PUT failed: 429 Too Many Requests");
+    };
+
+    const token = await new GarminTokenQuelle(kv, "paul", tausch("neu", 24), () => JETZT, () => {}).token();
+
+    expect(token).toBe("neu");
+  });
+
   it("nimmt ein Token mit mehr als einer Stunde Rest unverändert", async () => {
     const kv = fakeKv({
       "user:paul:garmin": JSON.stringify(

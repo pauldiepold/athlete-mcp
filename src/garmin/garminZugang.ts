@@ -215,6 +215,9 @@ export interface TokenQuelle {
  * solange es noch mindestens eine Stunde gilt, und tauscht sonst neu — erst bei
  * Bedarf, nicht auf Vorrat.
  *
+ * Das Ablegen des frischen Tokens ist best-effort: Scheitert es, wird das Token
+ * trotzdem benutzt (Issue #81).
+ *
  * `erzwingen` ist der Weg für ein 401 mitten im Abruf: Garmin kann ein Token früher
  * verwerfen, als `exp` behauptet. Dann einmal neu tauschen; scheitert schon das,
  * wirft der Tausch `GarminKeyUngueltig`.
@@ -225,6 +228,7 @@ export class GarminTokenQuelle implements TokenQuelle {
     private readonly userId: string,
     private readonly tausche: (key: string) => Promise<GetauschtesToken> = tauscheToken,
     private readonly jetzt: () => Date = () => new Date(),
+    private readonly logFehler: (nachricht: string) => void = console.error,
   ) {}
 
   async token({ erzwingen = false }: { erzwingen?: boolean } = {}): Promise<string> {
@@ -239,7 +243,14 @@ export class GarminTokenQuelle implements TokenQuelle {
     }
 
     const neu = await this.tausche(zugang.key);
-    await schreibeGarminZugang(this.kv, this.userId, { ...zugang, ...neu });
+    // Best-effort (Issue #81): Parallele Tool-Aufrufe tauschen gern gleichzeitig und
+    // schreiben denselben Schlüssel, worauf KV mit 429 antworten kann. Das Token ist
+    // trotzdem gültig — scheitert nur das Ablegen, tauscht der nächste Aufruf eben neu.
+    try {
+      await schreibeGarminZugang(this.kv, this.userId, { ...zugang, ...neu });
+    } catch (err) {
+      this.logFehler(`Garmin-Token für ${this.userId} nicht abgelegt: ${(err as Error).message}`);
+    }
     return neu.token;
   }
 }

@@ -27,6 +27,8 @@ export interface AktivitaetenLaufOptionen {
   end: string;
   /** Wie die Logzeile anfängt — „Cron Aktivitäten" bzw. „Erstbefüllung Aktivitäten". */
   etikett: string;
+  /** Höchstens so viele Aktivitäten herunterladen (`ImportOptionen.hoechstens`); Default unbegrenzt. */
+  hoechstens?: number;
   buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
   log?: (nachricht: string) => void;
   logFehler?: (nachricht: string) => void;
@@ -40,16 +42,18 @@ export async function holeAktivitaetenZeitraum({
   start,
   end,
   etikett,
+  hoechstens,
   buildClient = buildGarminClient,
   log = console.log,
   logFehler = console.error,
 }: AktivitaetenLaufOptionen): Promise<AktivitaetenLaufBilanz> {
   try {
     const quelle: AktivitaetQuelle = await buildClient(kv, userId);
-    const bilanz = await importiereAktivitaeten({ quelle, store, userId, start, end, logFehler });
+    const bilanz = await importiereAktivitaeten({ quelle, store, userId, start, end, hoechstens, logFehler });
     log(
       `${etikett} ${userId} ${start}–${end}: ${bilanz.gefunden} gefunden, ` +
         `${bilanz.importiert} importiert, ${bilanz.gescheitert.length} gescheitert` +
+        (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : "") +
         (bilanz.gescheitert.length ? ` (${bilanz.gescheitert.map((g) => g.id).join(", ")})` : ""),
     );
     return bilanz;

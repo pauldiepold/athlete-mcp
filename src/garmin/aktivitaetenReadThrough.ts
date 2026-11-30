@@ -35,11 +35,18 @@ export const IMPORT_JE_ABRUF = 20;
 export interface AktivitaetenRangeOptionen {
   store: Pick<AktivitaetStore, "readRange" | "abgefragteTage">;
   /**
-   * Importiert einen Zeitraum (höchstens 31 Tage) und markiert `tage` als abgefragt —
-   * in der Regel `importiereAktivitaeten` mit dem Client des Athleten. Ein Callback,
-   * damit der Aufrufer die Live-Versuche beobachten kann (Fehler-Marker).
+   * Importiert einen Zeitraum (höchstens 31 Tage), lädt dabei höchstens `hoechstens`
+   * Aktivitäten herunter und markiert `tage` als abgefragt — in der Regel
+   * `importiereAktivitaeten` mit dem Client des Athleten. Ein Callback, damit der
+   * Aufrufer die Live-Versuche beobachten kann (Fehler-Marker).
    */
-  importiere: (start: string, end: string, tage: string[]) => Promise<ImportBilanz>;
+  importiere: (start: string, end: string, tage: string[], hoechstens: number) => Promise<ImportBilanz>;
+  /**
+   * Wie viele Aktivitäten der ganze Aufruf höchstens herunterlädt — **ein** Budget für
+   * alle Stücke, sonst lüde ein Quartal in drei Stücken dreimal so viel. Default:
+   * unbegrenzt.
+   */
+  hoechstens?: number;
   userId: string;
   start: string;
   end: string;
@@ -51,8 +58,8 @@ export interface AktivitaetenRangeErgebnis {
   aktivitaeten: Aktivitaet[];
   /** Prosa zu gescheiterten Live-Abrufen, als eigener Block vor dem JSON (wie bei den Körperdaten). */
   hinweise: string[];
-  /** Wie viele neue Aktivitäten wegen der Grenze je Abruf noch fehlen. */
-  aufgeschoben: number;
+  /** Ob wegen des Budgets noch Aktivitäten des Zeitraums fehlen (aufgeschoben oder gar nicht gesucht). */
+  unvollstaendig: boolean;
 }
 
 function aufzaehlung(tage: string[]): string {
@@ -67,6 +74,7 @@ function aufzaehlung(tage: string[]): string {
 export async function getAktivitaetenRange({
   store,
   importiere,
+  hoechstens = Number.POSITIVE_INFINITY,
   userId,
   start,
   end,
@@ -84,11 +92,21 @@ export async function getAktivitaetenRange({
   }
 
   let aufgeschoben = 0;
+  let nichtGesucht = 0;
+  let budget = hoechstens;
   // Neueste Stücke zuerst: Ist der Import je Abruf begrenzt, soll das Budget bei den
   // jüngsten Einheiten landen — nach denen wird gerade gefragt.
   for (const stueck of zeitraumStuecke(gebraucht).reverse()) {
+    // Budget verbraucht: keine weitere Suche (Issue #81). Sie kostete einen Abruf,
+    // fände nur Aufzuschiebendes, und über ein Jahr wären das ein Dutzend Subrequests
+    // für nichts. Die Tage bleiben offen, der nächste Aufruf fängt bei ihnen an.
+    if (budget <= 0) {
+      nichtGesucht++;
+      continue;
+    }
     try {
-      const bilanz = await importiere(stueck.start, stueck.end, stueck.tage);
+      const bilanz = await importiere(stueck.start, stueck.end, stueck.tage, budget);
+      budget -= bilanz.importiert + bilanz.gescheitert.length;
       aufgeschoben += bilanz.aufgeschoben ?? 0;
       for (const g of bilanz.gescheitert) {
         hinweise.push(
@@ -105,11 +123,18 @@ export async function getAktivitaetenRange({
 
   // Ein Satz für alle Stücke zusammen: Der Import je Abruf ist begrenzt, und wer nach
   // Monaten fragt, soll wissen, dass die Liste unvollständig ist und wie sie voll wird.
-  if (aufgeschoben > 0) {
+  // Wurden ältere Stücke gar nicht erst gesucht, ist die Zahl eine Untergrenze.
+  const unvollstaendig = aufgeschoben > 0 || nichtGesucht > 0;
+  if (unvollstaendig) {
+    const wieviele =
+      nichtGesucht > 0
+        ? "Weitere Aktivitäten"
+        : `${aufgeschoben} weitere ${aufgeschoben === 1 ? "Aktivität" : "Aktivitäten"}`;
+    const verb = nichtGesucht === 0 && aufgeschoben === 1 ? "ist" : "sind";
     hinweise.push(
-      `${aufgeschoben} weitere ${aufgeschoben === 1 ? "Aktivität" : "Aktivitäten"} in diesem Zeitraum ${aufgeschoben === 1 ? "ist" : "sind"} noch nicht von Garmin geholt — je Abruf wird nur eine begrenzte Zahl importiert. Ein erneuter Abruf desselben Zeitraums holt die nächsten; bis dahin fehlen sie in den Daten, und zwar die ältesten.`,
+      `${wieviele} in diesem Zeitraum ${verb} noch nicht von Garmin geholt — je Abruf wird nur eine begrenzte Zahl importiert. Ein erneuter Abruf desselben Zeitraums holt die nächsten; bis dahin fehlen sie in den Daten, und zwar die ältesten.`,
     );
   }
 
-  return { aktivitaeten: await store.readRange(userId, start, end), hinweise, aufgeschoben };
+  return { aktivitaeten: await store.readRange(userId, start, end), hinweise, unvollstaendig };
 }

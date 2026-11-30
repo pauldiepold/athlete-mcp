@@ -295,6 +295,17 @@ describe("meldeErfolg", () => {
 
     expect(daten.has("user:paul:garmin:fehler")).toBe(false);
   });
+
+  it("schreibt nichts, wenn gar kein Marker gesetzt ist", async () => {
+    // Issue #81: Parallele Tool-Aufrufe löschten sonst alle denselben Schlüssel, und
+    // KV antwortet auf zu viele Writes je Sekunde mit 429.
+    const { kv } = fakeKv({ "user:paul:garmin": ZUGANG });
+    kv.delete = async () => {
+      throw new Error("KV PUT failed: 429 Too Many Requests");
+    };
+
+    await expect(meldeErfolg(kv, "paul", "garmin")).resolves.toBeUndefined();
+  });
 });
 
 describe("speichereFinalSurge", () => {

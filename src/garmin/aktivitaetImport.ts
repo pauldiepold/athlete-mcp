@@ -18,6 +18,8 @@
  *   die das Nachfragen beenden könnte — der Ruhetag ist der Normalfall. Deshalb führt
  *   das Archiv neben den Aktivitäten die *abgefragten Tage*. Scheitert der Import
  *   einer Aktivität, bleibt ihr Tag offen und wird beim nächsten Mal wieder versucht.
+ *   Markiert wird **fortlaufend**, Tag für Tag, sobald dessen Aktivitäten geschrieben
+ *   sind (Issue #81) — ein abgebrochener Lauf hinterlässt so seinen Fortschritt.
  */
 
 import { leseFitZip } from "./fitAktivitaet.js";
@@ -158,16 +160,33 @@ export async function importiereAktivitaeten({
     treffer.map((t) => t.activityId),
   );
 
+  const datum = (t: RawAktivitaetSuche) => t.startTimeLocal.slice(0, 10);
+  const zuMarkieren = new Set(tage);
+  const neu = treffer.filter((t) => !vorhanden.has(t.activityId));
+
+  // Wie viele neue Aktivitäten je Tag noch ausstehen. Ein Tag wird markiert, **sobald**
+  // seine letzte geschrieben ist, nicht erst am Ende (Issue #81): Ein Hintergrundlauf
+  // kann mittendrin enden, und was bis dahin vollständig im Archiv ist, soll der
+  // nächste Lauf nicht noch einmal fragen.
+  const ausstehend = new Map<string, number>();
+  for (const t of neu) ausstehend.set(datum(t), (ausstehend.get(datum(t)) ?? 0) + 1);
+
+  // Tage ohne neue Aktivität sind mit der Suche schon vollständig — gleich markieren.
+  await store.markiereTage(
+    userId,
+    tage.filter((d) => !ausstehend.has(d)),
+  );
+
   let importiert = 0;
   const gescheitert: ImportBilanz["gescheitert"] = [];
-  const aufgeschoben: RawAktivitaetSuche[] = [];
+  let aufgeschoben = 0;
 
   // In Garmins Reihenfolge, also neueste zuerst: Greift `hoechstens`, fehlen die
   // ältesten — die jüngsten Einheiten sind die, nach denen gerade gefragt wird.
-  for (const t of treffer) {
-    if (vorhanden.has(t.activityId)) continue;
+  for (const t of neu) {
     if (importiert + gescheitert.length >= hoechstens) {
-      aufgeschoben.push(t);
+      // Ihr Tag bleibt offen: Er erreicht die Null nie.
+      aufgeschoben++;
       continue;
     }
     try {
@@ -177,24 +196,23 @@ export async function importiereAktivitaeten({
     } catch (err) {
       if (err instanceof GarminKeyUngueltig) throw err;
       const fehler = (err as Error).message;
-      gescheitert.push({ id: t.activityId, date: t.startTimeLocal.slice(0, 10), fehler });
+      gescheitert.push({ id: t.activityId, date: datum(t), fehler });
       logFehler(`Import Aktivität ${userId} ${t.activityId}: ${fehler}`);
+      // Ein gescheiterter Import hält seinen Tag offen, auch wenn die übrigen gelingen.
+      ausstehend.set(datum(t), Number.POSITIVE_INFINITY);
+      continue;
+    }
+    const rest = ausstehend.get(datum(t))! - 1;
+    ausstehend.set(datum(t), rest);
+    if (rest === 0 && zuMarkieren.has(datum(t))) {
+      await store.markiereTage(userId, [datum(t)]);
     }
   }
-
-  const offen = new Set([
-    ...gescheitert.map((g) => g.date),
-    ...aufgeschoben.map((t) => t.startTimeLocal.slice(0, 10)),
-  ]);
-  await store.markiereTage(
-    userId,
-    tage.filter((d) => !offen.has(d)),
-  );
 
   return {
     gefunden: treffer.length,
     importiert,
     gescheitert,
-    ...(aufgeschoben.length ? { aufgeschoben: aufgeschoben.length } : {}),
+    ...(aufgeschoben ? { aufgeschoben } : {}),
   };
 }
