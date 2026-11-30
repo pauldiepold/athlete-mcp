@@ -57,6 +57,53 @@ Workern abgeräumt (Issue #56).
 > der alten Fassung nur die *ausgegebene* URL verstellt, nicht das Ziel-KV — ein Lauf
 > „für die Produktion" hätte still in die Testumgebung geschrieben.
 
+#### Was je Umgebung im KV liegt
+
+Beide Umgebungen haben ein eigenes `SESSION_KV` (und ein eigenes `OAUTH_KV` für den
+Grant-Store). Darin liegt je Umgebung:
+
+| Eintrag | Schlüssel | Spiegelbar | Warum (nicht) |
+|---|---|---|---|
+| Identitäten | `google:<sub>`, `apple:<sub>` | nein | Jede Umgebung hat ihre eigene Anmeldung; ein Konto auf dev entsteht über einen Invite-Code auf dev. |
+| Profil | `user:<id>:profile` | nein | Gehört zur Anmeldung dieser Umgebung, nicht zu den Fachdaten. |
+| Connector-Marker | `user:<id>:connector` | nein | Sagt, ob Claudes Connector **zu dieser** Umgebung eingerichtet ist — der zu prod ist ein anderer. |
+| Final-Surge-Zugang | `user:<id>:finalsurge` | mit `--mit-zugaengen` | Dieselben Zugangsdaten tragen auf beiden Umgebungen. Die Session-Kopie (`…:finalsurge:session`) entsteht von selbst neu. |
+| Garmin-Zugang | `user:<id>:garmin` | mit `--mit-zugaengen` | Derselbe Personal API Key gilt auf beiden: Ein zweiter Token entwertet den ersten nicht (src/garmin/ADR-0004). |
+| Fehler-Marker | `user:<id>:<quelle>:fehler` | nein | Beobachtet die Abrufe **dieser** Umgebung. |
+| Erstbefüllungs-Zustand | `user:<id>:garmin:erstbefuellung` | nein | Beschreibt einen Lauf **dieser** Umgebung. |
+| Invites | `invite:<code>` | nein | Eine Einladung gilt für die Umgebung, in der sie ausgestellt wurde. |
+
+#### Spiegel prod → dev
+
+Um auf dev mit echten Daten zu prüfen, kopiert der Spiegel die Fachdaten **eines**
+Athleten aus der Produktion (aus dem Repo-Root oder aus `web/`):
+
+```bash
+pnpm spiegel:dev                       # paul, nur D1
+pnpm spiegel:dev --user jonas          # ein anderer Athlet
+pnpm spiegel:dev --mit-zugaengen       # zusätzlich Final-Surge- und Garmin-Zugang
+pnpm deploy:dev:frisch                 # in web/: spiegeln (paul, nur D1), dann deploy:dev
+```
+
+- **D1:** `koerperdaten`, `steuerungsplan`, `steuerung_woche` und, sobald prod sie hat,
+  `aktivitaet` und `aktivitaet_tag`. Auf dev werden zuerst alle Zeilen dieses Athleten
+  gelöscht, dann die von prod eingefügt (in Batches über `--file`).
+- **`--mit-zugaengen`:** zusätzlich die beiden Zugänge aus der Tabelle oben — sonst
+  nichts. Fehlt einer auf prod, wird er auf dev gelöscht. Werte werden nie ausgegeben.
+- **R2** wird nicht gespiegelt. Neue Aktivitäten holt dev mit Zugang über den
+  Read-Through samt Blobs; für gespiegelte Aktivitäten fehlen die Blobs auf dev —
+  `get_activity` liefert dort keine Verläufe (die Tage sind als abgefragt markiert und
+  werden nicht neu geholt).
+- Das **Ziel ist immer dev**, fest verdrahtet: Gelesen wird mit `--env production`,
+  jeder Schreibaufruf läuft durch eine Sperre, die alles mit Bezug auf prod abweist.
+
+Welche Variante wann: **Ohne Flag** für alles, was nur das Archiv und das
+Trainingsbuch braucht — Dashboard, Trainingsbuch, Verfahren und die Antworten ohne
+gültigen Key (dev fragt dann weder Garmin noch Final Surge). **Mit Zugängen**, wenn
+die Live-Pfade auf dev laufen sollen: Read-Through, Erstbefüllung, Coach-Plan. Liegt
+auf prod noch ein Garmin-Login von vor dem Umstieg, landet genau der auf dev — der
+Zustand der Bestandsathleten, nachstellbar.
+
 Das D1-Schema einer frischen Umgebung anlegen (in `web/`):
 
 ```bash
