@@ -23,7 +23,7 @@
  * typecheckt. `src/` bleibt Domänen-Bibliothek ohne Framework-Bezug.
  */
 
-import { leseGarminZugang, schreibeGarminZugang } from "./garmin/garminZugang.js";
+import { leseGarminEintrag, leseGarminZugang, schreibeGarminZugang } from "./garmin/garminZugang.js";
 import type { GarminZugang } from "./garmin/garminZugang.js";
 import { istAbgelaufen, keyAbgelaufenAm } from "./garmin/keyAblauf.js";
 
@@ -68,6 +68,12 @@ export interface Verbindung {
    * daran ab `ABLAUF_HINWEIS_TAGE` vorher (ADR-0004); sonst `null`.
    */
   ablauf: string | null;
+  /**
+   * Nur bei Garmin: Im KV liegt noch ein Login von **vor dem Umstieg** auf den Personal
+   * API Key (Issue #82). Die Verbindung ist dann `fehlt` wie bei jemandem, der nie
+   * verbunden hat — aber die Einstellungen erklären ihm, warum er neu verbinden muss.
+   */
+  vorUmstieg: boolean;
 }
 
 /**
@@ -124,7 +130,7 @@ export function verbindungsZustand(
   userId: string,
   vorhandeneKeys: Iterable<string>,
   marker: Partial<Record<Datenquelle, FehlerMarker | null>> = {},
-  garmin: { ablauf: string | null; jetzt?: Date } = { ablauf: null },
+  garmin: { ablauf: string | null; vorUmstieg?: boolean; jetzt?: Date } = { ablauf: null },
 ): Verbindung[] {
   const keys = new Set(vorhandeneKeys);
   const jetzt = garmin.jetzt ?? new Date();
@@ -150,6 +156,7 @@ export function verbindungsZustand(
       meldung: fehler?.meldung ?? null,
       seit: fehler?.seit ?? null,
       ablauf,
+      vorUmstieg: quelle === "garmin" && !eingerichtet && (garmin.vorUmstieg ?? false),
     };
   });
 }
@@ -193,8 +200,11 @@ export async function leseVerbindungen(
     }
     marker[quelle] = await leseMarker(kv, userId, quelle);
   }
-  const garmin = await leseGarminZugang(kv, userId);
-  return verbindungsZustand(userId, keys, marker, { ablauf: garmin?.ablauf ?? null });
+  const garmin = await leseGarminEintrag(kv, userId);
+  return verbindungsZustand(userId, keys, marker, {
+    ablauf: garmin.zugang?.ablauf ?? null,
+    vorUmstieg: garmin.vorUmstieg,
+  });
 }
 
 /**

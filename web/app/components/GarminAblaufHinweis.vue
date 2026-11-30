@@ -25,7 +25,7 @@ const text = computed(() => {
   if (!ablauf.value) return ''
   return `Er ${keyLaeuftAb(ablauf.value)}. `
     + 'Leg in Garmin Connect einen neuen an und hinterlege ihn in den Einstellungen — '
-    + 'sonst kommen danach keine neuen Körperdaten mehr an.'
+    + 'sonst kommen danach keine neuen Körperdaten und Aktivitäten mehr an.'
 })
 </script>
 

@@ -7,6 +7,7 @@
     "test": "vitest run && pnpm --dir web run test",
     "test:watch": "vitest",
     "backfill:koerperdaten": "tsx scripts/backfill-koerperdaten.ts",
+    "spiegel:dev": "tsx scripts/spiegel-prod-nach-dev.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

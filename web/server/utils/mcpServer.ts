@@ -40,7 +40,7 @@ import { beobachte, DATENQUELLE_NAMEN, istVerbunden } from '@shared/verbindungen
 import type { Datenquelle } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
 
-import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort } from './garminToolAntwort'
+import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort, verfahrenVorspann } from './garminToolAntwort'
 import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
 
 /**
@@ -518,17 +518,28 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
   + 'get_playbook_week und get_playbook_season da; hat der Athlet noch kein '
   + 'Trainingsbuch, schicken die beiden von sich aus hierher.'
 
-function registerVerfahren(server: McpServer): void {
+/**
+ * Woche und Saison variieren nach dem Zustand der Garmin-Verbindung (Issue #82): Ohne
+ * gültigen Key steht ein eigener Text-Block vor dem Verfahren (`verfahrenVorspann`).
+ * Der KV wird dafür erst im Tool-Aufruf gelesen — das Bauen des Servers bleibt
+ * synchron. Der Einstieg bleibt außen vor: Er liest den Verbindungszustand ohnehin
+ * selbst und schickt in die Einstellungen.
+ */
+function registerVerfahren(server: McpServer, kontext: McpKontext): void {
+  const mitVorspann = (verfahren: string) => async () => ({
+    content: [...(await verfahrenVorspann(kontext)), verfahren].map(t => ({ type: 'text' as const, text: t })),
+  })
+
   server.registerTool(
     'get_playbook_week',
     { title: 'Arbeitsweise: Woche', annotations: LESEN_INTERN, description: VERFAHREN_WOCHE_BESCHREIBUNG, inputSchema: {} },
-    () => text(verfahrenWoche),
+    mitVorspann(verfahrenWoche),
   )
 
   server.registerTool(
     'get_playbook_season',
     { title: 'Arbeitsweise: Saison', annotations: LESEN_INTERN, description: VERFAHREN_MAKRO_BESCHREIBUNG, inputSchema: {} },
-    () => text(verfahrenMakro),
+    mitVorspann(verfahrenMakro),
   )
 
   server.registerTool(
@@ -558,7 +569,7 @@ export function buildMcpServer(kontext: McpKontext): McpServer {
   registerAktivitaeten(server, kontext)
   registerSteuerung(server, kontext)
   registerDashboard(server, kontext)
-  registerVerfahren(server)
+  registerVerfahren(server, kontext)
 
   return server
 }

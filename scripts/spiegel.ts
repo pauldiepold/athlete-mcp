@@ -1,0 +1,170 @@
+/**
+ * Die reine Logik des Spiegels prod→dev (Issue #82): welche Tabellen und welche
+ * KV-Einträge wandern, welches SQL dabei entsteht, und die Sperre, die jeden
+ * Schreibaufruf gegen die Produktion abweist. Ohne I/O, damit es testbar ist — den
+ * wrangler-Aufruf drumherum macht `spiegel-prod-nach-dev.ts`.
+ *
+ * Wozu: Auf `dev.training.pauldiepold.de` lässt sich nur mit echten Daten prüfen, wie
+ * sich ein Athlet mit Archiv, Trainingsbuch und Garmin-Zugang anfühlt. Dev hat eigene
+ * D1 und eigenes KV (CONTEXT-MAP, „Zwei Umgebungen, getrennte Daten") und bleibt
+ * sonst leer.
+ */
+
+import { DATENQUELLEN, verbindungsKey } from "../src/verbindungen.js";
+
+/** Woher gelesen wird — fest, kein Flag. */
+export const QUELLE = {
+  env: "production",
+  d1: "athlete-mcp-koerperdaten",
+} as const;
+
+/** Wohin geschrieben wird — fest, kein Flag. Die Top-Level-Konfiguration ist dev. */
+export const ZIEL = {
+  d1: "athlete-dev-koerperdaten",
+} as const;
+
+/**
+ * Was nie in einem Schreibaufruf stehen darf: die Umgebung der Produktion, ihre D1 und
+ * ihre beiden KV-Namespaces (aus `web/wrangler.jsonc`). Wer hier einen Schreibweg nach
+ * prod einbaut, scheitert an `pruefeZielDev`, nicht erst an der Aufmerksamkeit.
+ */
+const PROD_MERKMALE = [
+  "production",
+  QUELLE.d1,
+  "b5f5aa9024b141608a93ef7388aed64d",
+  "1e54d9ed3d5f42268ab3af11ec3975ff",
+];
+
+/**
+ * Wirft, sobald ein Schreibaufruf die Produktion treffen könnte. Jeder schreibende
+ * wrangler-Aufruf des Skripts läuft hier durch; das Ziel ist **immer** dev und lässt
+ * sich nicht umkehren.
+ */
+export function pruefeZielDev(argv: readonly string[]): void {
+  for (const arg of argv) {
+    if (arg === "--env" || arg.startsWith("--env=") || arg === "-e") {
+      throw new Error(`Schreibaufruf mit Umgebungswahl verweigert: ${argv.join(" ")}`);
+    }
+    if (PROD_MERKMALE.some((m) => arg.includes(m))) {
+      throw new Error(`Schreibaufruf gegen die Produktion verweigert: ${argv.join(" ")}`);
+    }
+  }
+}
+
+/** Eine gespiegelte Tabelle: Name, Spalten in fester Reihenfolge, Pflicht oder nicht. */
+export interface SpiegelTabelle {
+  name: string;
+  spalten: readonly string[];
+  /** Optional heißt: nur, wenn es die Tabelle auf prod gibt (Migration 0003). */
+  optional: boolean;
+}
+
+/**
+ * Die Fachdaten eines Athleten in D1. Alle tragen `user_id`; `aktivitaet` und
+ * `aktivitaet_tag` kamen mit Migration 0003 und werden nur gespiegelt, wenn prod sie
+ * schon hat.
+ */
+export const SPIEGEL_TABELLEN: readonly SpiegelTabelle[] = [
+  { name: "koerperdaten", spalten: ["user_id", "date", "data"], optional: false },
+  { name: "steuerungsplan", spalten: ["user_id", "content"], optional: false },
+  { name: "steuerung_woche", spalten: ["user_id", "kw", "content"], optional: false },
+  { name: "aktivitaet", spalten: ["user_id", "activity_id", "date", "data"], optional: true },
+  { name: "aktivitaet_tag", spalten: ["user_id", "date", "abgefragt"], optional: true },
+];
+
+/**
+ * Die KV-Einträge, die `--mit-zugaengen` mitnimmt: die beiden Zugänge, sonst nichts.
+ * Der Garmin-Key gilt auf beiden Umgebungen (ein zweiter Token entwertet den ersten
+ * nicht, `garminZugang.ts`). **Nie** gespiegelt werden Identitäten und Profil (dev hat
+ * eigene Anmeldungen), Connector-Marker (der Connector zeigt auf prod), Fehler-Marker
+ * und Erstbefüllungs-Zustand (sie beschreiben die Umgebung, nicht den Athleten).
+ */
+export function kvSchluessel(userId: string): string[] {
+  return DATENQUELLEN.map((quelle) => verbindungsKey(userId, quelle));
+}
+
+/** Eine `userId` ohne Überraschungen — sie landet in SQL und in KV-Schlüsseln. */
+export function pruefeUserId(userId: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(userId)) {
+    throw new Error(`Ungültige userId: ${userId}`);
+  }
+  return userId;
+}
+
+/**
+ * Ein Wert als SQLite-Literal. Strings in Hochkommas, darin `'` verdoppelt — mehr
+ * braucht SQLite nicht, Zeilenumbrüche und Umlaute dürfen stehen bleiben.
+ */
+export function sqlLiteral(wert: unknown): string {
+  if (wert === null || wert === undefined) return "NULL";
+  if (typeof wert === "number") {
+    if (!Number.isFinite(wert)) throw new Error(`Kein SQL-Literal: ${wert}`);
+    return String(wert);
+  }
+  if (typeof wert === "string") return `'${wert.replace(/'/g, "''")}'`;
+  throw new Error(`Kein SQL-Literal für ${typeof wert}`);
+}
+
+/** Die Abfrage auf prod: die Zeilen eines Athleten, Spalten in fester Reihenfolge. */
+export function leseAbfrage(tabelle: SpiegelTabelle, userId: string): string {
+  return `SELECT ${tabelle.spalten.join(", ")} FROM ${tabelle.name} WHERE user_id = ${sqlLiteral(userId)}`;
+}
+
+/**
+ * Wie groß eine SQL-Datei höchstens wird, bevor die nächste beginnt. D1 begrenzt die
+ * Länge einer einzelnen Anweisung, nicht die einer Datei; die Grenze hält die Uploads
+ * trotzdem klein genug, dass ein Fehlschlag nicht alles wiederholt.
+ */
+export const DATEI_HOECHSTENS_BYTES = 512 * 1024;
+
+/** D1s Grenze für die Länge **einer** SQL-Anweisung (100 KB). */
+export const ANWEISUNG_HOECHSTENS_BYTES = 100 * 1000;
+
+/**
+ * Das SQL für dev, in Dateien zu höchstens `hoechstens` Bytes: zuerst die Zeilen
+ * dieses Athleten löschen — auch wenn prod keine hat, sonst bliebe dev bei einem
+ * gelöschten Eintrag stehen —, dann eine `INSERT`-Anweisung je Zeile.
+ *
+ * Eine Zeile eines anderen Athleten ist ein Fehler im Aufrufer und bricht ab, statt
+ * fremde Daten nach dev zu tragen.
+ */
+export function einfuegeDateien(
+  tabelle: SpiegelTabelle,
+  userId: string,
+  zeilen: readonly Record<string, unknown>[],
+  hoechstens: number = DATEI_HOECHSTENS_BYTES,
+): string[] {
+  const spalten = tabelle.spalten.join(", ");
+  const anweisungen = [`DELETE FROM ${tabelle.name} WHERE user_id = ${sqlLiteral(userId)};\n`];
+  for (const zeile of zeilen) {
+    if (zeile.user_id !== userId) {
+      throw new Error(`Zeile von ${String(zeile.user_id)} in ${tabelle.name} — erwartet ${userId}`);
+    }
+    const werte = tabelle.spalten.map((s) => sqlLiteral(zeile[s])).join(", ");
+    const anweisung = `INSERT INTO ${tabelle.name} (${spalten}) VALUES (${werte});\n`;
+    // Lieber hier mit Namen der Zeile abbrechen als mitten im Upload mit einer
+    // D1-Meldung, die nicht sagt, welche es war.
+    if (bytes(anweisung) > ANWEISUNG_HOECHSTENS_BYTES) {
+      // Die Spalte nach `user_id` benennt die Zeile (Datum, Woche, Aktivität).
+      const kennung = String(zeile[tabelle.spalten[1]!]);
+      throw new Error(`${tabelle.name} ${kennung}: Zeile zu groß für eine D1-Anweisung`);
+    }
+    anweisungen.push(anweisung);
+  }
+
+  const dateien: string[] = [];
+  let aktuell = "";
+  for (const anweisung of anweisungen) {
+    if (aktuell && bytes(aktuell) + bytes(anweisung) > hoechstens) {
+      dateien.push(aktuell);
+      aktuell = "";
+    }
+    aktuell += anweisung;
+  }
+  dateien.push(aktuell);
+  return dateien;
+}
+
+function bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}

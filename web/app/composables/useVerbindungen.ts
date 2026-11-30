@@ -43,7 +43,7 @@ export function useVerbindungen() {
     data.value = {
       verbindungen: verbindungen.value.map(v =>
         v.quelle === quelle
-          ? { ...v, zustand: 'verbunden' as const, meldung: null, seit: null }
+          ? { ...v, zustand: 'verbunden' as const, meldung: null, seit: null, vorUmstieg: false }
           : v,
       ),
     }

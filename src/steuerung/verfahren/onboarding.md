@@ -37,7 +37,7 @@ Ableiten und in Zahlen fassen:
 - **Form-Anker:** bestes jüngeres Rennen bzw. Benchmark-Workout → Fitness-Kennzahl → Anker-Paces (MP, Schwelle, VO2/5K). Als *abgeleitet* markieren, nicht als gemessen.
 - **Erholung:** typische HF bei Easy-Pace als grobe Referenz, falls Zonen gepflegt sind.
 
-⚠️ **Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace und Kadenz liefert `get_activities` schon als `M:SS/km` und `spm`; aus anderen Quellen kommt Pace oft als m/s (`min/km = 60 / (m_pro_s × 3,6)`, m/s und km/h tauchen nie auf) und Kadenz pro Bein (~80–92) → **mit 2 multiplizieren** (`spm`, ~160–185).
+⚠️ **Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace und Kadenz liefert `get_activities` schon als `M:SS/km` und `spm` (beide Beine, ~160–185) — so tauchen sie auch in der Ausgabe auf, m/s und km/h nie.
 
 **Validieren statt fragen.** Leg ihm das abgeleitete Bild als kurze Liste hin und lass es bestätigen oder korrigieren — das ist eine Frage, nicht sechs:
 
@@ -123,7 +123,7 @@ Zwei Gründe, die du ihm nennen darfst: Seine Grundlagen stehen jetzt im Trainin
 
 Im neuen Chat greift dann `get_playbook_week`.
 
-**Ausnahme — Garmin liefert noch keine Daten:** Ist Garmin nicht verbunden oder die **Erstbefüllung** noch nicht durch (Schritt 3 oben lieferte nichts), entfällt diese Übergabe. Stattdessen sagen, was als Nächstes ansteht: Garmin unter `/einstellungen` verbinden bzw. die Erstbefüllung dort abwarten — sie holt 30 Tage Körperdaten nach —, und danach den neuen Chat aufmachen.
+**Ausnahme — Garmin liefert noch keine Daten:** Ist Garmin nicht verbunden oder die **Erstbefüllung** noch nicht durch (Schritt 3 oben lieferte nichts), entfällt diese Übergabe. Stattdessen sagen, was als Nächstes ansteht: Garmin unter `/einstellungen` verbinden bzw. die Erstbefüllung dort abwarten — sie holt 30 Tage Aktivitäten und Körperdaten nach —, und danach den neuen Chat aufmachen.
 
 ## Output
 

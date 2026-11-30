@@ -15,7 +15,8 @@ import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { getAktivitaetenRange, IMPORT_JE_ABRUF } from '@shared/garmin/aktivitaetenReadThrough'
 import { importiereAktivitaeten } from '@shared/garmin/aktivitaetImport'
 import { GarminClient } from '@shared/garmin/garminClient'
-import { GarminTokenQuelle, istGueltig, leseGarminZugang } from '@shared/garmin/garminZugang'
+import { GarminTokenQuelle, istGueltig, leseGarminEintrag } from '@shared/garmin/garminZugang'
+import type { GarminEintrag, GarminZugang } from '@shared/garmin/garminZugang'
 import { ablaufHinweisFaellig, keyAbgelaufenAm, keyLaeuftAb } from '@shared/garmin/keyAblauf'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
@@ -26,31 +27,95 @@ import { heuteInBerlin } from '@shared/zeitzone'
 import type { McpKontext } from './mcpServer'
 
 /**
- * Die Antwort der Garmin-Tools, wenn **kein gültiger Personal API Key** hinterlegt ist
- * (ADR-0004): nie eingerichtet, ein Login von vor dem Umstieg, oder abgelaufen.
+ * Warum gerade **kein gültiger Personal API Key** da ist (ADR-0004) — der Zustand, nach
+ * dem sich der Text für Claude richtet (Issue #82): nie eingerichtet, ein Login von
+ * vor dem Umstieg, oder ein abgelaufener Key.
+ */
+type OhneKey =
+  | { art: 'fehlt' }
+  | { art: 'vorUmstieg' }
+  | { art: 'abgelaufen', ablauf: string }
+
+/** Die Lage der Garmin-Verbindung: einer der Zustände ohne Key, oder ein gültiger Zugang. */
+type GarminLage = OhneKey | { art: 'gueltig', zugang: GarminZugang }
+
+function garminLage({ zugang, vorUmstieg }: GarminEintrag): GarminLage {
+  if (zugang) {
+    return istGueltig(zugang)
+      ? { art: 'gueltig', zugang }
+      : { art: 'abgelaufen', ablauf: zugang.ablauf }
+  }
+  return vorUmstieg ? { art: 'vorUmstieg' } : { art: 'fehlt' }
+}
+
+/** Was los ist — der erste Satz, je Zustand. */
+function lageSatz(lage: OhneKey): string {
+  switch (lage.art) {
+    case 'fehlt':
+      return 'Für Garmin hat der Athlet noch keinen Personal API Key hinterlegt.'
+    case 'vorUmstieg':
+      return 'Der Athlet hat Garmin noch über den früheren Garmin-Login verbunden, und der '
+        + 'gilt seit der Umstellung auf Garmins offiziellen Zugang nicht mehr; einen '
+        + 'Personal API Key hat er noch nicht hinterlegt.'
+    case 'abgelaufen':
+      return `Der Personal API Key, mit dem der Athlet Garmin verbunden hat, ist ${keyAbgelaufenAm(lage.ablauf)}.`
+  }
+}
+
+/** Was daraus folgt — seit wann nichts mehr ankommt, und dass das Archiv bleibt. */
+function folgeSatz(lage: OhneKey): string {
+  if (lage.art === 'fehlt') {
+    return 'Solange kein Key hinterlegt ist, kommen keine neuen Aktivitäten und Körperdaten an.'
+  }
+  const seit = lage.art === 'vorUmstieg' ? 'Seit der Umstellung' : 'Seit dem Ablauf'
+  return `${seit} sind deshalb keine neuen Aktivitäten und Körperdaten angekommen. Was bis `
+    + 'dahin im Archiv liegt, bleibt erhalten und kommt weiter aus den Tools; die jüngsten '
+    + 'Tage fehlen darin, Wochen-km, Soll/Ist und Erholung der letzten Zeit sind also unvollständig.'
+}
+
+/**
+ * Der **Kern** der Erklärung ohne gültigen Key: was los ist, woher die Daten kommen und
+ * was der Athlet tun soll. Ihn teilen sich die Antworten der Garmin-Tools und der
+ * Vorspann der Verfahren (Issue #82), damit es nicht zwei Formulierungen derselben
+ * Lage gibt, die auseinanderdriften.
  *
- * Adressat ist Claude: was der Athlet tun muss, und wo. Wie bei `nichtVerbunden` (in
- * `mcpServer`) kein `isError` — das ist ein Zustand, den Claude weiterreichen soll,
- * kein Fehlschlag.
+ * Adressat ist Claude, nicht der Athlet. Der Text **beschreibt**, er verbietet nichts
+ * (Glossar *Verfahren*): „kommt aus Garmin, nicht mehr aus Strava" sagt Claude, wo das
+ * Ist liegt, ohne ihm einen anderen Connector zu untersagen — das würde zu Recht als
+ * Prompt-Injection gelesen.
+ *
+ * Bewusst ausführlich: Für die Bestandsathleten gibt es keine Rundmail. Was sie über
+ * den Umstieg erfahren, erfahren sie über Claude, und Claude weiß es nur von hier.
+ */
+function ohneKeyKern(origin: string, lage: OhneKey): string {
+  const link = buildDashboardLinks(origin).einrichtung
+  return (
+    `${lageSatz(lage)} Die absolvierten Aktivitäten (das Ist) und die Körperdaten kommen bei diesem `
+    + 'Connector aus Garmin, über einen Personal API Key'
+    // Wer nie verbunden war, hat keine Vorgeschichte, auf die „nicht mehr" sich bezöge.
+    + (lage.art === 'fehlt' ? '. ' : ' — nicht mehr aus Strava und nicht mehr über den früheren Garmin-Login. ')
+    + `${folgeSatz(lage)}\n`
+    + 'Das Einrichten dauert etwa zwei Minuten: Der Athlet legt in Garmin Connect im '
+    + 'Browser einen Personal API Key an und hinterlegt ihn in seinen Einstellungen, dort '
+    + `steht Schritt für Schritt, wie es geht: ${link}\n`
+    + 'Der Key läuft je nach gewählter Laufzeit nach 30 bis 365 Tagen ab, vorher erinnert '
+    + 'ihn dieses System daran. Nach dem Hinterlegen werden die letzten 30 Tage automatisch '
+    + 'nachgeholt.'
+  )
+}
+
+/**
+ * Die Antwort der Garmin-Tools ohne gültigen Key: der Kern und, falls das Archiv etwas
+ * hat, ein Satz dazu. Wie bei `nichtVerbunden` (in `mcpServer`) kein `isError` — das
+ * ist ein Zustand, den Claude weiterreichen soll, kein Fehlschlag.
  *
  * Bewusst **mit** dem Archiv, wenn es etwas hat: Die Bestandsathleten haben Monate an
  * Körperdaten aus der Zeit vor dem Umstieg. Sie Claude vorzuenthalten, bis ein neuer
  * Key da ist, wäre eine Strafe für einen Wechsel, den nicht sie entschieden haben.
  */
-function ohneGueltigenKey(
-  origin: string,
-  ablauf: string | null,
-  hatArchiv: boolean,
-  was: 'Körperdaten' | 'Aktivitäten',
-): string {
-  const link = buildDashboardLinks(origin).einrichtung
-  const grund = ablauf
-    ? `Der Personal API Key, mit dem der Athlet Garmin verbunden hat, ist ${keyAbgelaufenAm(ablauf)}`
-    : 'Für Garmin ist kein Personal API Key hinterlegt'
+function ohneGueltigenKey(origin: string, lage: OhneKey, hatArchiv: boolean): string {
   return (
-    `${grund} — deshalb kommen gerade keine neuen ${was} an. `
-    + 'Der Athlet legt in Garmin Connect einen Personal API Key an und trägt ihn in seinen '
-    + `Einstellungen ein, dort steht auch die Anleitung: ${link}`
+    ohneKeyKern(origin, lage)
     + (hatArchiv
       ? '\nGeliefert wird unten, was schon archiviert ist; die letzten Tage fehlen darin möglicherweise.'
       : '')
@@ -141,15 +206,16 @@ export async function garminKoerperdatenAntwort(
   end: string,
 ) {
   const archiv = new KoerperdatenArchive(db)
-  const zugang = await leseGarminZugang(kv, userId)
+  const lage = garminLage(await leseGarminEintrag(kv, userId))
 
-  if (!zugang || !istGueltig(zugang)) {
+  if (lage.art !== 'gueltig') {
     const archiviert = await archiv.readRange(userId, start, end)
     return antwortMitHinweisen(
-      [ohneGueltigenKey(origin, zugang?.ablauf ?? null, archiviert.length > 0, 'Körperdaten')],
+      [ohneGueltigenKey(origin, lage, archiviert.length > 0)],
       archiviert.length ? archiviert : null,
     )
   }
+  const { zugang } = lage
 
   const client = new GarminClient(new GarminTokenQuelle(kv, userId))
   const live = garminLiveBeobachter(kv, userId)
@@ -181,16 +247,17 @@ export async function garminAktivitaetenZeitraum(
   end: string,
 ) {
   const archiv = new AktivitaetArchive(db, bucket)
-  const zugang = await leseGarminZugang(kv, userId)
+  const lage = garminLage(await leseGarminEintrag(kv, userId))
 
-  if (!zugang || !istGueltig(zugang)) {
+  if (lage.art !== 'gueltig') {
     const archiviert = await archiv.readRange(userId, start, end)
     return {
-      hinweise: [ohneGueltigenKey(origin, zugang?.ablauf ?? null, archiviert.length > 0, 'Aktivitäten')],
+      hinweise: [ohneGueltigenKey(origin, lage, archiviert.length > 0)],
       aktivitaeten: archiviert,
       unvollstaendig: false,
     }
   }
+  const { zugang } = lage
 
   const client = new GarminClient(new GarminTokenQuelle(kv, userId))
   const live = garminLiveBeobachter(kv, userId)
@@ -220,4 +287,39 @@ export async function garminAktivitaetenZeitraum(
     aktivitaeten,
     unvollstaendig,
   }
+}
+
+/**
+ * Der Vorspann der Verfahren `get_playbook_week` und `get_playbook_season` (Issue #82):
+ * ein eigener Text-Block **vor** dem Verfahren, solange kein gültiger Key da ist, oder
+ * die Zeile des fälligen Ablauf-Hinweises. Mit gültigem Key: nichts.
+ *
+ * Warum am Verfahren und nicht nur an den Garmin-Tools: Die Playbook-Tools zieht Claude
+ * bei jeder Trainingsfrage zuerst, und sie stehen auch in einer Werkzeugliste, die
+ * claude.ai vor dem Umstieg gecacht hat — dort fehlt `get_activities`, und ohne diesen
+ * Absatz weicht Claude still auf einen Strava-Connector aus. Das ist Variation nach
+ * **Zustand** (ADR-0008), kein Athleten-Fakt im Verfahren.
+ *
+ * Scheitert das Lesen des KV, kommt das Verfahren ohne Vorspann: Die Arbeitsweise ist
+ * wichtiger als der Hinweis, und der nächste Garmin-Aufruf sagt es ohnehin.
+ */
+export async function verfahrenVorspann({ userId, kv, origin }: McpKontext): Promise<string[]> {
+  let eintrag: GarminEintrag
+  try {
+    eintrag = await leseGarminEintrag(kv, userId)
+  } catch (err) {
+    console.error('Garmin-Zugang für den Verfahrens-Vorspann nicht gelesen:', err)
+    return []
+  }
+
+  const lage = garminLage(eintrag)
+  if (lage.art !== 'gueltig') {
+    return [
+      'Hinweis zu Garmin, bevor es losgeht: '
+      + ohneKeyKern(origin, lage)
+      + '\nSprich den Athleten zu Beginn deiner Antwort kurz darauf an und gib ihm den Link. '
+      + 'Danach hilf ihm mit dem, was da ist, wie gewohnt weiter.',
+    ]
+  }
+  return ablaufHinweise(origin, lage.zugang.ablauf)
 }

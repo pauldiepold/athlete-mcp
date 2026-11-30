@@ -208,6 +208,28 @@ describe("istVerbunden", () => {
     expect(zustaende(await leseVerbindungen(kv, "paul")).garmin).toBe("fehlt");
   });
 
+  it("merkt sich beim DI-Bündel, dass hier ein Login von vor dem Umstieg liegt", async () => {
+    // Issue #82: Die Einstellungen erklären einem Bestandsathleten, warum er neu
+    // verbinden muss — es gibt keine Rundmail, die es ihm sonst sagte.
+    const { kv } = fakeKv({
+      "user:paul:garmin": JSON.stringify({ di_token: "t", di_refresh_token: "r", di_client_id: "c" }),
+    });
+
+    const garmin = (await leseVerbindungen(kv, "paul")).find((v) => v.quelle === "garmin")!;
+
+    expect(garmin.zustand).toBe("fehlt");
+    expect(garmin.vorUmstieg).toBe(true);
+  });
+
+  it.each([
+    ["ohne Eintrag", {}],
+    ["mit Key", { "user:paul:garmin": ZUGANG }],
+  ])("kennt %s keinen Login von vor dem Umstieg", async (_fall, inhalt) => {
+    const verbindungen = await leseVerbindungen(fakeKv(inhalt).kv, "paul");
+
+    expect(verbindungen.map((v) => v.vorUmstieg)).toEqual([false, false]);
+  });
+
   it("erkennt eine eingerichtete Quelle und eine fehlende", async () => {
     const { kv } = fakeKv({ "user:paul:garmin": ZUGANG });
 
