@@ -95,9 +95,8 @@ async function hinterlegen() {
       <p>
         Garmin verbindest du mit einem <strong>Personal API Key</strong> — einem
         Schlüssel, den du dir selbst in Garmin Connect anlegst. Er taugt nur zum Lesen
-        deiner Aktivitäten und Körperdaten, dein Garmin-Passwort sehen wir nie, und du
-        kannst ihn in Garmin Connect jederzeit wieder löschen. Das dauert etwa zwei
-        Minuten:
+        deiner Daten, dein Garmin-Passwort sehen wir nie, und du kannst ihn in Garmin
+        Connect jederzeit wieder löschen. Das dauert etwa zwei Minuten:
       </p>
       <ol class="mt-2 list-decimal space-y-1 pl-5">
         <li>
@@ -136,8 +135,8 @@ async function hinterlegen() {
               <dt class="font-medium text-default">Was danach passiert</dt>
               <dd>
                 Wir holen gleich deine Aktivitäten und Körperdaten der letzten 30 Tage
-                nach — den Fortschritt siehst du
-                hier. Danach kommt Neues von selbst dazu.
+                nach — den Fortschritt siehst du an dieser Stelle, sobald der Key
+                hinterlegt ist. Danach kommt Neues von selbst dazu.
               </dd>
             </div>
             <div>
@@ -154,6 +153,9 @@ async function hinterlegen() {
                 Meist ist der Key nicht ganz kopiert — er ist lang, und am Anfang oder
                 Ende fehlt schnell ein Zeichen. Kopiere ihn noch einmal vollständig.
                 Nimmt Garmin ihn weiter nicht an, lege in Garmin Connect einen neuen an.
+                Der zweite häufige Fehler fällt erst später auf: eine andere Laufzeit als
+                in Garmin Connect. Dann stimmt unsere Erinnerung nicht — hinterlege den
+                Key einfach noch einmal mit der richtigen.
               </dd>
             </div>
           </dl>

@@ -91,8 +91,10 @@ function ohneKeyKern(origin: string, lage: OhneKey): string {
   const link = buildDashboardLinks(origin).einrichtung
   return (
     `${lageSatz(lage)} Die absolvierten Aktivitäten (das Ist) und die Körperdaten kommen bei diesem `
-    + 'Connector aus Garmin, über einen Personal API Key — nicht mehr aus Strava und nicht '
-    + `mehr über den früheren Garmin-Login. ${folgeSatz(lage)}\n`
+    + 'Connector aus Garmin, über einen Personal API Key'
+    // Wer nie verbunden war, hat keine Vorgeschichte, auf die „nicht mehr" sich bezöge.
+    + (lage.art === 'fehlt' ? '. ' : ' — nicht mehr aus Strava und nicht mehr über den früheren Garmin-Login. ')
+    + `${folgeSatz(lage)}\n`
     + 'Das Einrichten dauert etwa zwei Minuten: Der Athlet legt in Garmin Connect im '
     + 'Browser einen Personal API Key an und hinterlegt ihn in seinen Einstellungen, dort '
     + `steht Schritt für Schritt, wie es geht: ${link}\n`
