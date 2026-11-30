@@ -18,7 +18,9 @@ Der strategische Bogen bis zum Zielrennen. Während die Wochensteuerung die näc
 
 Für die Makro-Sicht längere Aktivitäts-Historie ziehen: `get_training_load` über Wochen/Monate für Umfang und Zeit in HF-Zonen je Woche, `get_activities` für die Schlüsseleinheiten samt Runden, `get_activity` mit Verläufen, wo eine Einheit genauer hinsehen verlangt. Liegt ein langer Zeitraum noch nicht im Archiv, holt ein Abruf nur einen Teil und sagt das — dann denselben Zeitraum noch einmal abrufen. ⚠️ Die Aktivitäten tragen Metriken, **nicht** die private Notiz — Subjektives steht in den Wochen-Keys oder kommt vom Athleten. ⚠️ Ein Coach-Plan kann Einträge **anderer Athleten** enthalten → geplantes ≠ gelaufenes Rennen, bestätigen lassen.
 
-**Einheiten (hart, immer)**, in Tabellen wie in jedem Nebensatz: Pace in **min/km** (`M:SS/km`; aus m/s: `60 / (m_pro_s × 3,6)`), Distanz in km, Höhe in m. Kadenz in **Schritten pro Minute** (`spm`, beide Beine, typisch ~160–185) — Connector-Werte sind pro Bein (~80–92) und werden **mit 2 multipliziert**, bevor sie irgendwo auftauchen.
+**Einheiten (hart, immer)**, in Tabellen wie in jedem Nebensatz: Pace in **min/km** (`M:SS/km`), Distanz in km, Höhe in m, Kadenz in **Schritten pro Minute** (`spm`, beide Beine, typisch ~160–185) — so liefern `get_activities`, `get_activity` und `get_training_load` sie bereits.
+
+Fehlt der Garmin-Key, enden Aktivitäten und Körperdaten mit dem letzten archivierten Tag: Der jüngste Trend ist dann unvollständig, nicht eingebrochen. Das beim Formtrend dazusagen und den Einrichtungs-Link weiterreichen.
 
 ## Phasenmodell (Orientierung, nicht Dogma)
 

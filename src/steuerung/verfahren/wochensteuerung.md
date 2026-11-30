@@ -26,7 +26,7 @@ Alles über MCP-Tools:
 - **Ist (Garmin):** `get_activities(start_date, end_date)` liefert alle Aktivitäten eines Zeitraums, standardmäßig **mit Runden** — das reicht für Soll/Ist, Wochen-km und die Bewertung einer Schlüsseleinheit. **Verläufe** (HF, Pace, Höhe über die Zeit) bei Bedarf über `get_activity(id, streams: true)`, etwa für HF-Drift oder einen Pace-Einbruch. `get_training_load(start_date, end_date)` fasst Umfang und Zeit in HF-Zonen je Woche und Sportart zusammen. ⚠️ Enthält **Metriken, keine Notizen** — Subjektives kommt aus dem Wochen-Key oder vom Athleten; RPE und Feel stehen nur da, wenn der Athlet sie auf der Uhr angegeben hat. Ein eigener Strava-Connector in Claude ist optional für Beschreibungen und Kommentare, aber nicht die Quelle des Ist.
 - **Körperdaten (Garmin):** `get_body_metrics(date)` / `get_body_metrics_range(start, end)` → Erholungs-Overlay.
 
-Ist eine Quelle noch nicht verbunden, sagen ihre Tools das mitsamt dem Link zur Einrichtung — dann mit dem arbeiten, was da ist, und den Link weiterreichen.
+Ist eine Quelle nicht verbunden, sagen ihre Tools das mitsamt dem Link zur Einrichtung. **Fehlt der Garmin-Key**, ist das Ist unvollständig: Aktivitäten und Körperdaten reichen nur bis zum letzten archivierten Tag, Wochen-km und Soll/Ist der jüngsten Tage fehlen. Eine Lücke ist dann kein Ruhetag — das in der Auswertung offen sagen, den Einrichtungs-Link weiterreichen und mit dem arbeiten, was da ist (Coach-Plan, Wochen-Keys, Auskunft des Athleten).
 
 ## Jede Auswertung landet im Store (hart, immer)
 
@@ -77,8 +77,8 @@ Am realen Coach-Plan und Block prüfen, kein Modell über die Realität legen.
 
 Gilt für Tabellen, Splits, Zwischenrechnungen und jeden Nebensatz:
 
-- **Pace in min/km** (`M:SS/km`). `get_activities` und `get_activity` liefern sie schon so; andere Quellen liefern oft m/s: `min/km = 60 / (m_pro_s × 3,6)`. m/s und km/h tauchen in der Ausgabe nie auf.
-- **Kadenz in Schritten pro Minute** (`spm`, beide Beine — wie Garmin es anzeigt, typisch ~160–185). `cadence_spm` aus `get_activities` ist schon so gezählt; andere Quellen liefern oft Schritte pro Bein (~80–92) → **mit 2 multiplizieren**, bevor der Wert irgendwo auftaucht. Ein 80er Kadenzwert in der Ausgabe ist immer ein Fehler.
+- **Pace in min/km** (`M:SS/km`), so wie `get_activities` und `get_activity` sie liefern — auch in den Verläufen. m/s und km/h tauchen in der Ausgabe nie auf.
+- **Kadenz in Schritten pro Minute** (`spm`, beide Beine — wie Garmin es anzeigt, typisch ~160–185), so wie `cadence_spm` sie liefert. Ein 80er Kadenzwert in der Ausgabe ist immer ein Fehler (das wäre ein Bein).
 - Distanzen in km (Meter ÷ 1000), Höhe in m.
 
 ## Wochentabelle: km pro Tag + Σ (hart, immer)
