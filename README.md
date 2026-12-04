@@ -36,6 +36,22 @@ curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"
 
 > Wrangler wird über `npx`/die Paket-Scripts aufgerufen — keine globale Installation nötig.
 
+### Deploy per GitHub Actions
+
+`.github/workflows/ci.yml` prüft jeden Pull Request (Tests + Typecheck) und deployt
+ohne lokalen `wrangler login`:
+
+| Auslöser | Ziel |
+|---|---|
+| Push auf `main` | dev, automatisch |
+| „Run workflow", `ziel=dev`, beliebiger Branch | dev — Feature-Branch vor dem Merge testen |
+| „Run workflow", `ziel=production`, Branch `main` | Produktion, erst nach Freigabe im GitHub-Environment `production` |
+
+Jeder Deploy wendet zuerst die D1-Migrationen der Zielumgebung an. Die Worker-Secrets
+fasst er nicht an. `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` liegen als
+Environment-Secrets in den GitHub-Environments `dev` und `production`. Lokales
+`pnpm deploy:dev` / `deploy:prod` funktioniert weiterhin.
+
 ### Umgebungen
 
 `dev.training.pauldiepold.de` ist die Testumgebung mit **eigener D1 und eigenem
