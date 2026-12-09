@@ -1,6 +1,6 @@
 # Eigenständiges Nuxt-Frontend (Monorepo) mit Browser-Editing der Steuerung
 
-Status: accepted in Teilen — supersedet in Teilen [ADR-0003](./0003-read-only-browser-ansicht-zweite-surface.md), selbst **in Teilen supersedet von** [ADR-0007](./0007-oauth-identitaet-statt-url-secrets-ein-deployable.md)
+Status: accepted in Teilen — supersedet in Teilen [ADR-0003](./0003-read-only-browser-ansicht-zweite-surface.md), selbst **in Teilen supersedet von** [ADR-0007](./0007-oauth-identitaet-statt-url-secrets-ein-deployable.md) und [ADR-0011](./0011-claude-ist-einziger-schreiber-des-trainingsbuchs.md) (das Browser-Editing des Trainingsbuchs, Markdown als Speicherformat und Last-Write-Wins sind entfallen)
 
 Was von hier **weiterhin gilt**: Nuxt mit SSR als Weboberfläche, **Browser-Editing** von Steuerungsplan + Wochen mit **Markdown als kanonischem Speicherformat**, **Last-Write-Wins** statt Konfliktlogik, der **direkte Modul-Import aus `src/`** als Schutz gegen Schema-Drift, und dass Bindings im Server bleiben und nie im Client-Bundle landen.
 

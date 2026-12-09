@@ -1,5 +1,7 @@
 # Steuerung: erstes eigenes Write-Modell, in der geteilten D1 (nicht KV)
 
+Status: accepted in Teilen — **D1 statt KV** gilt weiter. Dass ganze Objekte überschrieben werden, löst [ADR-0010](./0010-trainingsbuch-aus-eintraegen-mit-fassungen.md) ab (Einträge mit Fassungen). Single-Writer gilt seit [ADR-0011](./0011-claude-ist-einziger-schreiber-des-trainingsbuchs.md) wieder.
+
 Der neue Kontext **Steuerung** (selbst-geschriebener Steuerungsplan + Wocheneinträge) ist das erste **Write-Modell** des Workers und der erste Kontext, der *kein* Read-Connector zu einer externen API ist — er bricht damit bewusst die in `CONTEXT-MAP.md` notierte Invariante „kein gemeinsames Schreibmodell, nur Read-Connectoren". Persistiert wird in **D1** (Tabellen `steuerungsplan` und `steuerung_woche`, je per `user_id`), nicht in KV. Single-Writer (nur der Agent schreibt) → keine Concurrency-/Clobber-Schutzlogik nötig; ganze Objekte werden überschrieben.
 
 ## Considered Options

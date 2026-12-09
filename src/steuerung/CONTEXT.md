@@ -1,11 +1,11 @@
 # Steuerung
 
-Der vom Athleten (über den Agenten) **selbst geschriebene** Steuerungs-Store für die Wettkampfvorbereitung: ein strategischer Gesamtplan plus Wocheneinträge. Anders als Final Surge und Garmin ist dies **kein** Read-Connector zu einer externen API, sondern das erste **eigene Write-Modell** des Workers — eine sichere, surface-unabhängige Markdown-Persistenz. Ursprünglich Single-Writer (nur der Agent); mit dem Browser-Editing schreiben jetzt **Agent und Mensch** dasselbe Objekt — bewusst Last-Write-Wins, kein Clobber-Schutz (siehe [ADR-0004](../../docs/adr/0004-eigenstaendiges-nuxt-frontend-monorepo-browser-editing.md)).
+Das vom Athleten mit Claude **selbst fortgeschriebene** Trainingsbuch für die Wettkampfvorbereitung: Grundlagen plus Wochen. Anders als Final Surge und Garmin ist dies **kein** Read-Connector zu einer externen API, sondern das erste **eigene Write-Modell** des Workers. Es besteht aus *Einträgen* mit *Fassungen* ([ADR-0010](../../docs/adr/0010-trainingsbuch-aus-eintraegen-mit-fassungen.md)), und geschrieben wird es nur von Claude über den Connector ([ADR-0011](../../docs/adr/0011-claude-ist-einziger-schreiber-des-trainingsbuchs.md)). Coach-Plan und Ist stehen nicht darin, sie werden beim Lesen dazugeholt ([ADR-0013](../../docs/adr/0013-plan-und-ist-werden-beim-lesen-dazugeholt.md)).
 
 ## Language
 
 **Steuerungsplan**:
-Der selbst-geschriebene strategische Gesamtplan (Block/Periodisierung, Form-Snapshot, Änderungslog). Single Source of Truth der Vorbereitung, vom Agenten als Ganzes geschrieben. Die Tools heißen `get_training_profile` / `set_training_profile` (Titel: „Grundlagen lesen/schreiben"); Store, Spalte und Sprache im Repo bleiben **Steuerungsplan**. Am Nutzer heißt er **Grundlagen** (Issue #59, siehe unten).
+Alle Einträge ohne Woche: was länger gilt als eine Woche (Ziel, Form, Blöcke, Regeln, Begriffe …). Am Nutzer heißt er **Grundlagen** (Issue #59, siehe unten), und so heißt er inzwischen auch im Repo meist. Das Lese-Tool heißt `get_training_profile` (Titel: „Grundlagen lesen“).
 _Avoid_: Trainingsplan (im Repo für die Final-Surge-Coach-Vorgaben reserviert), Makroplan
 
 **Trainingsbuch** (Sprache am Nutzer):
@@ -14,11 +14,84 @@ Die Umbenennung ist **ausdrücklich nur die Oberfläche**: Bounded Context, Rout
 _Avoid_: Steuerung / Steuerungsplan (in Nutzerflächen), Logbuch, Tagebuch (das Buch trägt auch die Vorausplanung, nicht nur den Rückblick)
 
 **Woche**:
-Ein Eintrag pro Kalenderwoche (Soll/Ist, Notizen) im Steuerungs-Store, adressiert über `kw` im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar). Tools: `list_weeks`, `get_week`, `set_week`.
-_Avoid_: Wochenlog (bezeichnet allenfalls die Gesamtmenge), Eintrag
+Die Einträge einer Kalenderwoche, adressiert über `kw` im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar). Ihr Status ist der Status ihres *Wochenkopfs*.
+_Avoid_: Wochenlog, Wochen-Key (in Nutzerflächen)
+
+**Schlüsseleinheit**:
+Eine Einheit der Woche, an der sich die Woche entscheidet und die nach dem Lauf gegen ihr Soll bewertet wird (z. B. Schwelle, Intervalle, Longrun mit Tempoanteil). Ein Trainingsbegriff, keine Art: Er bestimmt, welche Aktivitäten das Verfahren von sich aus *bewertet*.
+_Avoid_: Key Session und Qualitätseinheit (Synonyme, die Claude versteht, aber nicht schreibt), Anker
+
+**Qualitätstag**:
+Ein Tag mit mindestens einer harten Schlüsseleinheit. Eine Doppelschwelle ist *ein* Qualitätstag mit zwei Schlüsseleinheiten.
+
+**Regel**:
+Eine persönliche, dauerhaft oder für einen Block geltende Vorgabe des Athleten, die Claude von selbst prüft, ohne dass der Athlet daran erinnert, z. B. „vor Qualitätstagen nicht nach Mitternacht ins Bett“. Auch Messkonventionen („auf der Bahn gelten die Lap-Zeiten“) und Arbeitsanweisungen, die nur für diesen Athleten gelten, sind Regeln. Regeln stehen immer in den Grundlagen.
+_Avoid_: Gate, Ampel (als Oberbegriff), Freigabe, Bedingung
+
+### Das Modell
+
+**Eintrag**:
+Die kleinste Einheit des Trainingsbuchs: Art, Titel in einer Zeile, Text, Status und Urheber, dazu je nach Art Woche, Datum, Aktivität, Block oder Sperre. Ohne Woche gehört er zu den *Grundlagen*.
+_Avoid_: Abschnitt, Key
+
+**Art**:
+Was ein Eintrag ist. Eine **Kern-Art** sprechen Verfahren und Web gezielt an. Alles andere ist ein **freier Abschnitt** mit einem Titel von Claude.
+- Kern-Arten der Grundlagen: Konfiguration, Profil, Form, Baseline (je einmal) · Rennen, Block, Regel, Beobachtung, Begriff, Offener Punkt, Entscheidung, Beschwerde.
+- Kern-Arten der Woche: Wochenkopf, Tag, Bewertung, Meldung, Rückblick, dazu Entscheidung, Offener Punkt und Beobachtung.
+_Avoid_: Typ, Kategorie
+
+**Fassung**:
+Ein Stand eines Eintrags. Jede Änderung legt eine neue Fassung an, die neueste gilt, ältere bleiben abrufbar. Ab der zweiten Fassung trägt jede ein **Warum**. Das *Änderungslog* ist die Liste aller Fassungen und wird nicht mehr geschrieben.
+_Avoid_: Version (im Gespräch erlaubt), Verlauf (ist die Messkurve einer Aktivität), Revision
+
+**Status**:
+vorgeschlagen · aktiv · erledigt · verworfen. *Vorgeschlagen* ist, was Claude anregt und der Athlet noch nicht angenommen hat. *Erledigt* galt und gilt nicht mehr, ohne widerlegt zu sein, und darf wieder aktiv werden. *Verworfen* ist widerlegt oder zurückgenommen, mit Warum.
+_Avoid_: abgeschlossen, ersetzt, zurückgezogen
+
+**Urheber**:
+Wessen Aussage oder Vorgabe ein Eintrag ist: Athlet · Coach · Claude · Dritte. Ob ein Wert gemessen, abgeleitet oder nur gesagt ist, steht im Text.
+
+**Sperre**:
+Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Höchstens zehn je Athlet, nur ihr Titel geht ins Verfahren. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
+_Avoid_: Verbotsliste
+
+**Block**:
+Ein zusammenhängender Zeitraum der Vorbereitung mit *einem* Zweck, als Kalenderwochen von–bis, optional mit Zielrennen. Auch eine Regeneration ist ein Block. Blöcke überschneiden sich nicht, Lücken sind erlaubt. Phasen (Grundlage, Spezifik, Taper) stehen im Text des Blocks. Ein Eintrag mit Block gilt nur für ihn, einer ohne gilt dauerhaft.
+_Avoid_: Zyklus, Plan, Trainingsplan (Final Surge), Archiv
+
+### Kern-Arten mit eigener Bedeutung
+
+**Beobachtung**:
+Eine Hypothese über den Athleten, die sich an Daten bestätigen oder widerlegen lässt, z. B. ein wiederkehrendes Muster beim Longrun oder eine Erklärung für eine Tagesform.
+_Avoid_: Watch, Muster-Watch, Flag, Erkenntnis
+
+**Begriff**:
+Ein Trainingsbegriff, wie ihn dieser Athlet versteht (Schwelle, ST, LT1 …). Das Trainingsglossar steht pro Athlet in den Grundlagen. Die Begriffe des Trainingsbuchs selbst stehen in den Verfahren.
+
+**Wochenkopf**:
+Zweck und Leitplanken einer Woche. Sein Status ist der Status der Woche: vorgeschlagen = Entwurf, aktiv = läuft, erledigt = abgeschlossen.
+_Avoid_: Wochenplan, Entwurf (als eigener Abschnitt)
+
+**Tag**:
+Das mit dem Athleten vereinbarte Soll eines Tages, mit Kurztitel und Beschreibung. Seine Fassungen zeigen, was vorher vereinbart war. Den Coach-Plan und das Ist trägt er nicht, sie werden daneben gestellt.
+_Avoid_: Tageszeile, Soll/Ist-Tabelle
+
+**Bewertung**:
+Claudes Urteil über eine Aktivität: Soll gegen Ist, welche Zahl gilt, Ampel-Ergebnis. Höchstens eine je Aktivität, sie darf sich über Fassungen ändern.
+_Avoid_: Auswertung, Fazit, Einordnung
+
+**Meldung**:
+Eine Aussage zu einem Zeitpunkt, meist vom Athleten: wie sich eine Einheit angefühlt hat, wie er geschlafen hat. Sie wird nicht überarbeitet, denn gegen sie prüft Claude.
+_Avoid_: Subjektiv, Feedback, Notiz
+
+**Legacy**:
+Grundlagen oder Wochen im alten Markdown-Format. Legacy-Grundlagen zieht Claude einmalig in Einträge um (der **Umzug**, [ADR-0014](../../docs/adr/0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)). Alte Wochen bleiben Legacy.
+_Avoid_: Altdaten, Migration (es gibt kein Skript)
+
+### Arbeitsweise
 
 **Verfahren**:
-Die Arbeitsweise, nach der Claude mit den Daten dieses Athleten arbeitet — *Wochensteuerung*, *Makroperiodisierung* und *Onboarding* liegen als Markdown unter `verfahren/` und gehen über den Connector als Tool-Antwort raus, nicht als installierter Skill ([ADR-0008](../../docs/adr/0008-verfahren-ueber-den-connector-statt-installierter-skills.md)). Sie liegen **hier**, weil sie den Steuerungs-Store bedienen: Sie enthalten nur Arbeitsweise, die Athleten-Fakten stehen im Steuerungsplan und in den Wochen. Ein leerer Steuerungsplan ist für die beiden laufenden Verfahren das Signal „noch nicht onboarded" — dann verweisen sie aufs Onboarding, statt selbst zu interviewen.
+Die Arbeitsweise, nach der Claude mit den Daten dieses Athleten arbeitet — *Wochensteuerung*, *Makroperiodisierung* und *Onboarding* liegen als Markdown unter `verfahren/` und gehen über den Connector als Tool-Antwort raus, nicht als installierter Skill ([ADR-0008](../../docs/adr/0008-verfahren-ueber-den-connector-statt-installierter-skills.md)). Sie liegen **hier**, weil sie den Steuerungs-Store bedienen: Sie enthalten nur Arbeitsweise, die Athleten-Fakten stehen im Steuerungsplan und in den Wochen. Die Antwort der beiden laufenden Verfahren trägt die aktiven Grundlagen des Athleten und seine Sperren gleich mit ([ADR-0012](../../docs/adr/0012-verfahrensantwort-traegt-die-grundlagen-des-athleten.md)). Leere Grundlagen sind für sie das Signal „noch nicht onboarded" — dann verweisen sie aufs Onboarding, statt selbst zu interviewen.
 Nach außen heißen sie `get_playbook_week`, `get_playbook_season` und `get_playbook_onboarding`: Tool-Namen sind englisch, weil sie Prompt-Material sind, und tragen ihr deutsches `title` („Arbeitsweise: Woche/Saison/Einstieg") für den Athleten (Issue #58). Im Repo und im Gespräch bleibt es das **Verfahren**.
 _Avoid_: Skill, Prompt, Anleitung (das ist die Fläche für den Menschen), Playbook (nur der Tool-Name)
 
