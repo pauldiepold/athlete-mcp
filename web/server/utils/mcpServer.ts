@@ -372,15 +372,29 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   const store = new SteuerungStore(db)
   const ok = text('ok')
 
+  // Seit #90 liefert es, sobald der Athlet Grundlagen aus Einträgen hat, genau den Anhang
+  // der Verfahren (Spec #94); vorher unverändert das alte Markdown, damit bis zum Umzug
+  // (#95) nichts bricht — auch nicht das „leer heißt Einstieg“ der Verfahrenstexte.
   server.registerTool(
     'get_training_profile',
     {
       title: 'Grundlagen lesen',
       annotations: LESEN_INTERN,
-      description: `Liefert die Grundlagen als rohes Markdown (leer, wenn noch keine gesetzt). ${STEUERUNG_HINT}`,
+      description:
+        'Liefert die Grundlagen des Athleten neu: dasselbe, was get_playbook_week und '
+        + 'get_playbook_season schon anhängen (Zu klären, die geltenden Einträge ohne Woche, '
+        + 'die Titel der Sperren). Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
+        + 'hat; zu Gesprächsbeginn reicht das Verfahren. Hat der Athlet noch keine Einträge '
+        + 'ohne Woche, kommen seine Grundlagen im alten Format als Markdown (leer, wenn es '
+        + `keine gibt). ${STEUERUNG_HINT}`,
       inputSchema: {},
     },
-    async () => text(await store.getPlan(userId)),
+    async () => {
+      const buch = new Trainingsbuch(db, userId, kontext.jetzt)
+      if (!(await buch.hatGrundlagen())) return text(await store.getPlan(userId))
+      return text(await buch.verfahrensAnhang()
+        ?? `Das Trainingsbuch hat gerade keine geltenden Grundlagen. Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`)
+    },
   )
 
   server.registerTool(
@@ -641,8 +655,8 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
   + 'Trainingsbuch, schicken die beiden von sich aus hierher.'
 
 /**
- * Der Anhang von Woche und Saison (ADR-0012): die geltenden Grundlagen des Athleten und
- * die Titel seiner Sperren, als eigener Text-Block hinter dem Verfahren. Leer, solange das
+ * Der Anhang von Woche und Saison (ADR-0012): *Zu klären*, die geltenden Grundlagen des
+ * Athleten und die Titel seiner Sperren, als eigener Text-Block hinter dem Verfahren. Leer, solange das
  * Buch nichts davon enthält. Ist D1 gerade nicht lesbar, bleibt das Verfahren nutzbar und
  * sagt das in einem Satz.
  */

@@ -8,10 +8,12 @@
  * reichen nur Argumente durch und die Texte zurück.
  */
 
+import { datumInBerlin } from '../zeitzone'
 import { FELDER, imVerfahren, pruefeAufruf } from './arten'
 import type { Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { gruppiert, kopf, standDatum } from './lieferformat'
 import { TrainingsbuchStore } from './trainingsbuchStore'
+import { zuKlaeren } from './zuKlaeren'
 
 /**
  * Die Namen der beiden Tools des Trainingsbuchs, an einer Stelle: Die Registrierung in
@@ -151,25 +153,49 @@ export class Trainingsbuch {
   }
 
   /**
-   * Der Anhang der Verfahren für Woche und Saison (ADR-0012): die geltenden Grundlagen —
-   * Einträge ohne Woche, aktiv oder vorgeschlagen, nur Arten, die ins Verfahren gehören —
-   * und die Titel der Sperren. `null`, wenn es nichts davon gibt.
+   * Hat der Athlet Grundlagen aus Einträgen: mindestens einen Eintrag ohne Woche, der
+   * nicht verworfen ist? Daran hängen `get_training_profile` (Einträge statt des alten
+   * Markdowns) und der Schritt „Einstieg“ der Einrichtung, der ab #90 Einträge schreibt.
+   */
+  async hatGrundlagen(): Promise<boolean> {
+    const eintraege = await this.store.eintraege(this.userId)
+    return eintraege.some(e => e.stand.woche === null && e.stand.status !== 'verworfen')
+  }
+
+  /**
+   * Der Anhang der Verfahren für Woche und Saison (ADR-0012), in dieser Reihenfolge:
+   * *Zu klären* (fehlt, wenn nichts zu klären ist), die geltenden Grundlagen — Einträge
+   * ohne Woche, aktiv oder vorgeschlagen, nur Arten, die ins Verfahren gehören — und die
+   * Titel der Sperren. `null`, wenn es nichts davon gibt. `get_training_profile` liefert
+   * denselben Text.
    */
   async verfahrensAnhang(): Promise<string | null> {
-    const eintraege = await this.store.eintraege(this.userId)
+    const [eintraege, fassungen] = await Promise.all([
+      this.store.eintraege(this.userId),
+      this.store.fassungen(this.userId),
+    ])
+    const klaeren = zuKlaeren(eintraege, fassungen, datumInBerlin(this.jetzt()))
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
       && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
       && imVerfahren(e.art),
     )
     const sperren = eintraege.filter(e => e.stand.sperre)
-    if (grundlagen.length === 0 && sperren.length === 0) return null
+    if (klaeren.length === 0 && grundlagen.length === 0 && sperren.length === 0) return null
 
     const teile = [
       '# Trainingsbuch: Grundlagen dieses Athleten',
       'Die geltenden Einträge ohne Woche (aktiv und vorgeschlagen), im Format von '
       + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`,
     ]
+    if (klaeren.length > 0) {
+      teile.push(
+        '## Zu klären',
+        'Was im Trainingsbuch liegen geblieben ist. Sprich es im Gespräch an, wenn es passt, '
+        + 'und schreib erst, wenn der Athlet geantwortet hat:\n'
+        + klaeren.map(z => `- ${z}`).join('\n'),
+      )
+    }
     if (grundlagen.length > 0) teile.push(gruppiert(grundlagen))
     if (sperren.length > 0) {
       teile.push(

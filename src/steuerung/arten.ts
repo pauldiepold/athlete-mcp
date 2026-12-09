@@ -4,8 +4,9 @@
  *
  * Aus ihr lesen die Prüfung im Schreib-Tool (`pruefeAufruf`), das Eingabeschema und
  * der Teil der Beschreibung des Schreib-Tools, der Felder je Art nennt
- * (`ARTEN`, `STATUS`, `URHEBER`, `beschreibeArten`), sowie Gruppierung und Reihenfolge
- * im Lieferformat und im Anhang der Verfahren (`lieferGruppe`). Niemand sonst hält eine
+ * (`ARTEN`, `STATUS`, `URHEBER`, `beschreibeArten`), Gruppierung und Reihenfolge im
+ * Lieferformat und im Anhang der Verfahren (`lieferGruppe`) sowie *Zu klären*
+ * (`zuKlaeren.ts` liest, welche Hinweise an einer Art hängen). Niemand sonst hält eine
  * Liste von Arten.
  *
  * Daten, keine Regel-Sprache: Felder, Sperrbarkeit und Gruppen stehen als Werte da. Was
@@ -138,16 +139,30 @@ export interface ArtBeschreibung {
   /** Gehört als aktiver Eintrag ohne Woche in den Anhang der Verfahren (ADR-0012). */
   imVerfahren: boolean
   /**
-   * Höchstens so viele nicht verworfene Einträge dieser Art (je Athlet bzw. je Woche).
-   * Fehlt: keine Obergrenze. Kommt mit den Arten, die eine haben (#90, #91).
+   * Höchstens so viele nicht verworfene Einträge dieser Art, gezählt je Woche — bei
+   * Arten ohne Woche also je Athlet (`art.obergrenze`). Auch ein *erledigter* Eintrag
+   * zählt: Ein neuer Stand ist eine neue Fassung desselben Eintrags, kein zweiter
+   * (Glossar *Art*). Fehlt: keine Obergrenze.
    */
   hoechstens?: number
+  /**
+   * Was *Zu klären* an Einträgen dieser Art prüft (ADR-0015). Die Hinweise selbst rechnet
+   * `zuKlaeren.ts`; hier steht nur, welche an welcher Art hängen. Der Hinweis auf lange
+   * Vorgeschlagenes gilt für jede Art und steht deshalb nicht hier.
+   */
+  zuKlaeren?: ZuKlaerenHinweis
   /**
    * Status-Sonderfall: Nach der ersten Fassung ist nur noch dieser Status möglich (die
    * Meldung, #91). Fehlt: jeder Übergang ist erlaubt.
    */
   nachErsterFassungNur?: Status
 }
+
+/**
+ * Die Hinweise unter *Zu klären*, die an einer Art hängen: ein vorbeigegangener Block mit
+ * noch geltenden Einträgen, ein gelaufenes Rennen ohne neue Fassung.
+ */
+export type ZuKlaerenHinweis = 'block-vorbei' | 'rennen-gelaufen'
 
 /** Was jede Art trägt: Titel in einer Zeile, Status und Urheber Pflicht, Text frei. */
 const GRUNDFELDER = { titel: 'pflicht', text: 'erlaubt', status: 'pflicht', urheber: 'pflicht' } as const
@@ -157,6 +172,105 @@ const GRUNDFELDER = { titel: 'pflicht', text: 'erlaubt', status: 'pflicht', urhe
  * noch abgelehnt (`art.noch-nicht-unterstuetzt`).
  */
 export const ARTEN_BESCHRIEBEN: Partial<Record<Art, ArtBeschreibung>> = {
+  /**
+   * Konfiguration: wie dieser Athlet arbeitet (Coach ja/nein und woher der Plan kommt,
+   * Zielrennen, Nebenrennen). Höchstens eine: Das Verfahren folgt ihr, zwei widersprüchliche
+   * Konfigurationen ließen offen, welcher. Keine Woche und kein Block, sie gilt, bis sie
+   * sich ändert — dann als neue Fassung.
+   */
+  konfiguration: {
+    bezeichnung: 'Konfiguration',
+    gruppe: 'Konfiguration',
+    reihenfolge: 10,
+    felder: GRUNDFELDER,
+    sperrbar: false,
+    imVerfahren: true,
+    hoechstens: 1,
+  },
+  /**
+   * Profil: Rahmen, Verfügbarkeit, Historie des Athleten. Höchstens eines, aus demselben
+   * Grund wie die Konfiguration: Ein zweites Profil wäre eine Kopie, die auseinanderläuft.
+   */
+  profil: {
+    bezeichnung: 'Profil',
+    gruppe: 'Profil',
+    reihenfolge: 20,
+    felder: GRUNDFELDER,
+    sperrbar: false,
+    imVerfahren: true,
+    hoechstens: 1,
+  },
+  /**
+   * Form: der aktuelle Leistungsstand. Höchstens eine — eine neue Form ist eine neue
+   * Fassung der Form (Spec #94), ihr Verlauf steht in den Fassungen statt in einer
+   * Messwert-Tabelle (ADR-0010).
+   */
+  form: {
+    bezeichnung: 'Form',
+    gruppe: 'Form',
+    reihenfolge: 30,
+    felder: GRUNDFELDER,
+    sperrbar: false,
+    imVerfahren: true,
+    hoechstens: 1,
+  },
+  /**
+   * Baseline: die Erholungs-Normalwerte (Ruhepuls, HRV …), an denen Claude Tagesform
+   * misst. Höchstens eine, sonst gäbe es zwei Maßstäbe.
+   */
+  baseline: {
+    bezeichnung: 'Baseline',
+    gruppe: 'Baseline',
+    reihenfolge: 40,
+    felder: GRUNDFELDER,
+    sperrbar: false,
+    imVerfahren: true,
+    hoechstens: 1,
+  },
+  /**
+   * Rennen: Ziel- oder Nebenrennen mit Datum, Ziel und später Ergebnis. Das Datum ist
+   * Pflicht: *Zu klären* braucht den Renntag, um ein gelaufenes Rennen ohne Ergebnis zu
+   * erkennen, und gelaufene Rennen bilden die Rennhistorie. Kein Block: Ein Block zielt
+   * auf ein Rennen (`zielrennen`), nicht umgekehrt.
+   */
+  rennen: {
+    bezeichnung: 'Rennen',
+    gruppe: 'Rennen',
+    reihenfolge: 50,
+    felder: { ...GRUNDFELDER, datum: 'pflicht' },
+    sperrbar: false,
+    imVerfahren: true,
+    zuKlaeren: 'rennen-gelaufen',
+  },
+  /**
+   * Block: ein Zeitraum der Vorbereitung mit einem Zweck, als Kalenderwochen von–bis.
+   * Beide sind Pflicht, weil die Geltung der Einträge für ihn sonst kein Ende hätte und
+   * *Zu klären* nicht merkte, dass er vorbei ist. Optional ein Zielrennen. Er trägt
+   * selbst keinen Block: Blöcke liegen nebeneinander, nicht ineinander (Glossar *Block*),
+   * und überschneiden sich nicht (`block.ueberschneidung`).
+   */
+  block: {
+    bezeichnung: 'Block',
+    gruppe: 'Blöcke',
+    reihenfolge: 55,
+    felder: { ...GRUNDFELDER, von_kw: 'pflicht', bis_kw: 'pflicht', zielrennen: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: true,
+    zuKlaeren: 'block-vorbei',
+  },
+  /**
+   * Beschwerde: eine aktive gesundheitliche Einschränkung (Wade, Rücken), die vor jeder
+   * Planung zählt. Sie steht vor den Regeln, damit Claude sie zuerst liest. Geltung über
+   * einen Block ist erlaubt, meist gilt sie, bis sie erledigt ist.
+   */
+  beschwerde: {
+    bezeichnung: 'Beschwerde',
+    gruppe: 'Beschwerden',
+    reihenfolge: 60,
+    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: true,
+  },
   /**
    * Regel: eine persönliche Vorgabe, die Claude von selbst prüft. Sie steht **immer** in
    * den Grundlagen — eine Woche hätte sie nur, wenn sie kopiert würde, und genau so
@@ -184,6 +298,56 @@ export const ARTEN_BESCHRIEBEN: Partial<Record<Art, ArtBeschreibung>> = {
     reihenfolge: 80,
     felder: { ...GRUNDFELDER, woche: 'erlaubt', block: 'erlaubt' },
     sperrbar: true,
+    imVerfahren: true,
+  },
+  /**
+   * Begriff: ein Trainingsbegriff, wie dieser Athlet ihn versteht (Schwelle, ST, LT1).
+   * Geltung über einen Block ist erlaubt, wenn ein Block einen Begriff anders fasst.
+   * Nicht sperrbar: Ein falsch verstandener Begriff wird korrigiert, nicht gesperrt.
+   */
+  begriff: {
+    bezeichnung: 'Begriff',
+    gruppe: 'Begriffe',
+    reihenfolge: 90,
+    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: true,
+  },
+  /**
+   * Offener Punkt: eine Frage oder Aufgabe, die bleibt, bis sie erledigt ist. In den
+   * Grundlagen dauerhaft oder für einen Block. Mit Woche gibt es ihn erst mit #91.
+   */
+  offener_punkt: {
+    bezeichnung: 'Offener Punkt',
+    gruppe: 'Offene Punkte',
+    reihenfolge: 100,
+    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: true,
+  },
+  /**
+   * Entscheidung: eine strategische Festlegung, die länger gilt als eine Woche. Was nur
+   * für eine Woche gilt, ist eine Entscheidung der Woche (mit `woche`, kommt mit #91).
+   */
+  entscheidung: {
+    bezeichnung: 'Entscheidung',
+    gruppe: 'Entscheidungen',
+    reihenfolge: 110,
+    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: true,
+  },
+  /**
+   * Thema: alles außerhalb der Kern-Arten, mit einem Titel von Claude. Steht am Ende,
+   * weil das Verfahren die Kern-Arten gezielt anspricht und Themen nur mitliest. Häufen
+   * sich Themen mit ähnlichem Titel, fehlt eine Kern-Art (Glossar *Thema*).
+   */
+  thema: {
+    bezeichnung: 'Thema',
+    gruppe: 'Themen',
+    reihenfolge: 900,
+    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    sperrbar: false,
     imVerfahren: true,
   },
 }
@@ -233,7 +397,8 @@ export function beschreibeArten(): string {
     const felder = Object.entries(felderVon(b!))
       .map(([feld, regel]) => (regel === 'pflicht' ? `${feld} (Pflicht)` : feld))
       .join(', ')
-    return `\`${art}\` (${b!.bezeichnung}): ${felder}`
+    const grenze = b!.hoechstens ? `, höchstens ${b!.hoechstens} nicht verworfene` : ''
+    return `\`${art}\` (${b!.bezeichnung}${grenze}): ${felder}`
   })
   const offen = ARTEN.filter(a => !ARTEN_BESCHRIEBEN[a]).map(a => `\`${a}\``)
   return `Arten und ihre Felder: ${beschrieben.join('; ')}. `
@@ -272,6 +437,15 @@ export const PRUEFUNGEN = {
   // Regeln stehen immer in den Grundlagen (Glossar *Regel*). Eine Regel je Woche ist
   // genau die Kopie, aus der in #71 widersprüchliche Varianten entstanden.
   'regel.ohne-woche': 'Eine Regel mit Woche.',
+  // Konfiguration, Profil, Form und Baseline gibt es je einmal (Glossar *Art*). Gezählt
+  // wird jeder nicht verworfene Eintrag, auch ein erledigter: Ein neuer Stand ist eine
+  // neue Fassung, sonst stünden zwei Formen nebeneinander und keiner wüsste, welche gilt.
+  'art.obergrenze': 'Mehr nicht verworfene Einträge einer Art, als die Registry erlaubt.',
+  // Ein Block, der nach seinem Ende beginnt, hätte keine Woche, in der er gilt.
+  'block.von-nicht-nach-bis': 'Ein Block, dessen von_kw nach seiner bis_kw liegt.',
+  // Blöcke überschneiden sich nicht (Glossar *Block*): Sonst gälten in einer Woche die
+  // Einträge zweier Blöcke mit verschiedenem Zweck. Verworfene zählen nicht.
+  'block.ueberschneidung': 'Zwei nicht verworfene Blöcke teilen sich eine Woche.',
   // Ab der zweiten Fassung zeigt das Warum, ob ein Wegfall gewollt war (ADR-0010).
   'warum.pflicht': 'Eine neue Fassung ohne Warum.',
   // Eine ID, die es nicht gibt oder die einem anderen Athleten gehört. Beides klingt
@@ -340,6 +514,26 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
     gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
     satz: 'Die Woche hat die Form YYYY-Www, z. B. 2026-W50.',
   },
+  // Ein Tag im Kalender, ISO. Die Uhrzeit der Meldung kommt mit #91.
+  datum: {
+    gilt: istKalendertag,
+    satz: 'Das Datum hat die Form YYYY-MM-DD und ist ein Tag im Kalender, z. B. 2027-04-04.',
+  },
+  von_kw: {
+    gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
+    satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
+  },
+  bis_kw: {
+    gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
+    satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
+  },
+}
+
+/** `YYYY-MM-DD` und ein Tag, den es gibt (kein 30. Februar). */
+function istKalendertag(wert: unknown): boolean {
+  if (typeof wert !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(wert)) return false
+  const d = new Date(`${wert}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === wert
 }
 
 /** Ist ein Wert gesetzt (weder fehlend noch `null` noch leerer Text)? */
@@ -425,12 +619,12 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
           melde(v, feld, eigene, 'Eine Regel gilt immer in den Grundlagen, nie für eine Woche. Lass `woche` weg; was nur für diese Woche gilt, ist eine Entscheidung der Woche.')
         }
         else {
-          melde(v, feld, 'feld.nicht-erlaubt', `Eine ${b.bezeichnung} trägt kein \`${feld}\`. Ihre Felder: ${Object.keys(felder).join(', ')}.`)
+          melde(v, feld, 'feld.nicht-erlaubt', `Ein Eintrag der Art ${art} (${b.bezeichnung}) trägt kein \`${feld}\`. Seine Felder: ${Object.keys(felder).join(', ')}.`)
         }
         continue
       }
       if (regel === 'pflicht' && !gesetzt(wert)) {
-        melde(v, feld, 'feld.pflicht', `\`${feld}\` ist bei einer ${b.bezeichnung} Pflicht und darf nicht leer sein.`)
+        melde(v, feld, 'feld.pflicht', `\`${feld}\` ist bei der Art ${art} (${b.bezeichnung}) Pflicht und darf nicht leer sein.`)
         continue
       }
       const format = FORMATE[feld]
@@ -451,6 +645,11 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
       }
     }
 
+    const { von_kw: von, bis_kw: bis } = v.nachher
+    if (felder.von_kw && felder.bis_kw && FORMATE.von_kw!.gilt(von) && FORMATE.bis_kw!.gilt(bis) && String(von) > String(bis)) {
+      melde(v, 'bis_kw', 'block.von-nicht-nach-bis', `Der Block beginnt ${String(von)} und endet ${String(bis)}, also vor seinem Beginn. \`von_kw\` ist die erste, \`bis_kw\` die letzte Woche; ein Block aus einer Woche hat beide gleich.`)
+    }
+
     if (eingabe.sperre === true && v.nachher.status !== 'verworfen') {
       melde(v, 'sperre', 'sperre.nur-verworfen', 'Gesperrt wird nur ein verworfener Eintrag. Setze zugleich `status: verworfen` oder lass die Sperre weg.')
     }
@@ -464,25 +663,28 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
 }
 
 /**
- * Die Prüfungen über den ganzen Bestand nach dem Aufruf: Duplikate und die Zahl der
- * Sperren. `vorhaben` sind nur die für sich fehlerfreien Einträge des Aufrufs; die
+ * Die Prüfungen über den ganzen Bestand nach dem Aufruf: Duplikate, Obergrenzen je Art,
+ * Überschneidung von Blöcken und die Zahl der Sperren. `vorhaben` sind nur die für sich fehlerfreien Einträge des Aufrufs; die
  * übrigen bestehenden Einträge gehen mit ihrem bisherigen Stand ein.
  */
 function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss[] {
   const verstoesse: Verstoss[] = []
 
   // Der Endzustand: bestehende Einträge, überlagert mit diesem Aufruf, dazu die neuen.
-  type Endstand = { art: string, titel: unknown, woche: unknown, status: unknown, sperre: unknown, wer: string, v?: Vorhaben }
+  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: string, wer: string, v?: Vorhaben }
+  const endstand = (art: string, s: Partial<Record<Feld, unknown>>, wer: string, v?: Vorhaben): Endstand =>
+    ({ art, titel: s.titel, woche: s.woche, status: s.status, sperre: s.sperre, von_kw: s.von_kw, bis_kw: s.bis_kw, wer, v })
   const geaendert = new Map(vorhaben.filter(v => v.bisher).map(v => [v.bisher!.id, v]))
   const ende: Endstand[] = bestand.map((e) => {
     const v = geaendert.get(e.id)
-    const s = v ? v.nachher : e.stand
-    return { art: e.art, titel: s.titel, woche: s.woche, status: s.status, sperre: s.sperre, wer: e.id, v }
+    return endstand(e.art, v ? v.nachher : e.stand, e.id, v)
   })
   for (const v of vorhaben.filter(v => !v.bisher)) {
-    const s = v.nachher
-    ende.push({ art: String(v.eingabe.art), titel: s.titel, woche: s.woche, status: s.status, sperre: s.sperre, wer: `Eintrag ${v.position} dieser Liste`, v })
+    ende.push(endstand(String(v.eingabe.art), v.nachher, `Eintrag ${v.position} dieser Liste`, v))
   }
+  const gilt = ende.filter(e => e.status !== 'verworfen')
+  /** Die Kennung eines Eintrags im Verstoß: Position, dazu die ID bei einem bestehenden. */
+  const an = (v: Vorhaben) => ({ position: v.position, ...(v.bisher ? { id: v.bisher.id } : {}) })
 
   // eintrag.duplikat: gleiche Art, gleicher Titel, gleiche Woche (beide leer zählt als
   // gleich), beide nicht verworfen. Gemeldet wird nur am neuen Eintrag.
@@ -504,6 +706,51 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
         satz: `Diesen Eintrag gibt es schon: ${vorher.wer}. Ändere ihn über seine ID, statt einen zweiten anzulegen.`,
       })
     }
+  }
+
+  // art.obergrenze: je Art und Woche (ohne Woche: je Athlet) höchstens so viele nicht
+  // verworfene, wie die Registry sagt. Gemeldet an jedem Eintrag dieses Aufrufs, der neu
+  // dazukommt: angelegt, aus *verworfen* zurückgeholt oder in die Woche verschoben.
+  const jeArtUndWoche = new Map<string, Endstand[]>()
+  for (const e of gilt) {
+    if (!beschreibung(e.art)?.hoechstens) continue
+    const k = JSON.stringify([e.art, e.woche ?? null])
+    jeArtUndWoche.set(k, [...(jeArtUndWoche.get(k) ?? []), e])
+  }
+  for (const gruppe of jeArtUndWoche.values()) {
+    const b = beschreibung(gruppe[0]!.art)!
+    if (gruppe.length <= b.hoechstens!) continue
+    for (const e of gruppe) {
+      const v = e.v
+      if (!v || (v.bisher && v.bisher.stand.status !== 'verworfen' && v.bisher.stand.woche === v.nachher.woche)) continue
+      const andere = gruppe.filter(x => x !== e).map(x => x.wer).join(', ')
+      verstoesse.push({
+        ...an(v),
+        feld: 'art',
+        pruefung: 'art.obergrenze',
+        satz: `Einträge der Art ${e.art} (${b.bezeichnung}) gibt es höchstens ${b.hoechstens}, `
+          + `gezählt wird alles, was nicht verworfen ist, auch Erledigtes. Es gibt schon: ${andere}. `
+          + 'Ein neuer Stand ist eine neue Fassung: Ändere den bestehenden Eintrag über seine ID, mit warum.',
+      })
+    }
+  }
+
+  // block.ueberschneidung: Zwei nicht verworfene Blöcke dürfen keine Woche teilen. Die
+  // Wochen sind `YYYY-Www` und damit als Text sortierbar. Gemeldet an den Blöcken dieses
+  // Aufrufs; ein Block mit fehlerhaften Wochen ist schon vorher aussortiert.
+  const bloecke = gilt.filter(e => e.art === 'block' && typeof e.von_kw === 'string' && typeof e.bis_kw === 'string')
+  for (const e of bloecke) {
+    if (!e.v) continue
+    const andere = bloecke.filter(x => x !== e && String(x.von_kw) <= String(e.bis_kw) && String(e.von_kw) <= String(x.bis_kw))
+    if (andere.length === 0) continue
+    verstoesse.push({
+      ...an(e.v),
+      feld: 'von_kw',
+      pruefung: 'block.ueberschneidung',
+      satz: `Der Block ${String(e.von_kw)}–${String(e.bis_kw)} überschneidet sich mit `
+        + andere.map(x => `${x.wer} (${String(x.von_kw)}–${String(x.bis_kw)})`).join(', ')
+        + '. Blöcke liegen nebeneinander: Verschiebe die Wochen, verkürze den anderen Block (mit warum) oder verwirf ihn.',
+    })
   }
 
   // sperre.hoechstens-zehn: gezählt über den Endzustand, gemeldet an jedem Eintrag, der

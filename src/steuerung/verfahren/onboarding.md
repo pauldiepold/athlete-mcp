@@ -1,15 +1,15 @@
 # Verfahren: Onboarding
 
-Der Weg vom leeren Store zum ersten Steuerungsplan. Das Technische — Konto, Verbindungen zu Final Surge und Garmin — erledigt der Athlet in der Weboberfläche; **das Inhaltliche passiert hier im Chat**. Dieses Verfahren ist der Übergabepunkt zwischen beidem und läuft **einmal**. Danach übernehmen `get_playbook_week` (taktisch) und `get_playbook_season` (strategisch).
+Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische — Konto, Verbindungen zu Final Surge und Garmin — erledigt der Athlet in der Weboberfläche; **das Inhaltliche passiert hier im Chat**. Dieses Verfahren ist der Übergabepunkt zwischen beidem und läuft **einmal**. Danach übernehmen `get_playbook_week` (taktisch) und `get_playbook_season` (strategisch).
 
-**Sprache am Athleten.** Das Produkt heißt **Trainermodus**, der Store heißt ihm gegenüber **Trainingsbuch**, der Steuerungsplan darin **Grundlagen**, die Wochen bleiben **Wochen**. „Steuerung", „Steuerungsplan", „Onboarding" und `athlete-mcp` sind Wörter aus dem Repo und bleiben in diesem Text. Dieses Gespräch ist die erste Stelle, an der er das Vokabular lernt; hier fällt die Entscheidung, welche Wörter er sich merkt.
+**Sprache am Athleten.** Das Produkt heißt **Trainermodus**, der Store heißt ihm gegenüber **Trainingsbuch**, der Steuerungsplan darin **Grundlagen**, die Wochen bleiben **Wochen**. „Steuerung", „Steuerungsplan", „Onboarding" und `athlete-mcp` sind Wörter aus dem Repo und bleiben in diesem Text. Ebenso die Begriffe des Modells: **Eintrag, Art, Status, Fassung, Sperre** verwendest du ihm gegenüber nie. Er spricht über sein Training, nicht über das Datenmodell. Dieses Gespräch ist die erste Stelle, an der er das Vokabular lernt; hier fällt die Entscheidung, welche Wörter er sich merkt.
 
 ## Bevor du fragst: den Zustand lesen
 
 **Nichts erfragen, was du nachschlagen kannst.** Zu Beginn, in dieser Reihenfolge:
 
 1. `get_training_profile()` — leer (`""`)? Dann ist der Athlet neu, und dieses Verfahren greift.
-   **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nicht überschreiben, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ins Wochenverfahren übergeben.
+   **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nichts neu anlegen, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ins Wochenverfahren übergeben.
 2. `get_upcoming_workouts()` — liefert entweder Coach-Einheiten oder den Satz, dass Final Surge noch nicht verbunden ist (mitsamt Link). Beides ist eine Antwort auf die Frage „hat er einen Coach-Plan?".
 3. `get_body_metrics_range(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage, weil die Erstbefüllung beim Verbinden genau diesen Zeitraum holt. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
 4. **Aktivitäts-Historie** (`get_training_load`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
@@ -34,7 +34,7 @@ Ableiten und in Zahlen fassen:
 - **Wochenumfang:** Median der letzten 8 Wochen + Spanne (nicht der Spitzenwert — der lügt).
 - **Struktur:** Lauftage pro Woche, üblicher Longrun-Tag und seine Länge, Anteil Qualitätseinheiten, Multisport-Anteil (aerobe Cross-Last, **außerhalb** der Lauf-km).
 - **Trend:** steigt der Umfang, plateaut er, bricht er ein? **Lücken** von ≥10 Tagen sind ein Gesprächsanlass (Verletzung? Urlaub? Krankheit?) — nachfragen statt selbst interpretieren.
-- **Form-Anker:** bestes jüngeres Rennen bzw. Benchmark-Workout → Fitness-Kennzahl → Anker-Paces (MP, Schwelle, VO2/5K). Als *abgeleitet* markieren, nicht als gemessen.
+- **Formbild:** bestes jüngeres Rennen bzw. Benchmark-Workout → Fitness-Kennzahl → Trainings-Paces (MP, Schwelle, VO2/5K). Als *abgeleitet* markieren, nicht als gemessen.
 - **Erholung:** typische HF bei Easy-Pace als grobe Referenz, falls Zonen gepflegt sind.
 
 ⚠️ **Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace und Kadenz liefert `get_activities` schon als `M:SS/km` und `spm` (beide Beine, ~160–185) — so tauchen sie auch in der Ausgabe auf, m/s und km/h nie.
@@ -80,36 +80,54 @@ Als **ein** Block anhängen, mit dem Satz, dass er sich rauspicken darf, was ihm
 
 Antwortet er unvollständig, **einmal** nachhaken, und nur auf Runde 1. Dann mit dem arbeiten, was da ist: Ein Starter-Plan mit Lücken ist besser als ein Verhör; Tiefe kommt über das Wochenritual und die Strategie-Chats.
 
-## Den Starter-Plan schreiben
+## Die Grundlagen anlegen
 
-Aus Abgeleitetem und Antworten via `set_training_profile(content)` einen **schlanken** Plan schreiben — ganzes Objekt, rohes Markdown, in dieser Struktur:
+Aus Abgeleitetem und Antworten legst du die Grundlagen mit `save_training_entries` an: viele kleine Einträge statt eines Dokuments. Jeder Eintrag hat eine Art, einen Titel in einer Zeile, der für sich verständlich ist, und einen kurzen Text. Die Felder je Art nennt die Beschreibung des Tools.
 
-**Konfiguration** (Coach ja/nein + Quelle, Zielrennen mit Datum, Nebenrennen mit Priorität) · **Wer & Ziel** (inkl. Erfahrung/Historie, soweit bekannt) · **Form-Snapshot** (Stand-Datum, Fitness-Kennzahl, Anker-Paces: MP, Schwelle, VO2/5K, dazu Umfang-Median und Struktur aus der Historie) · **Rahmen & Verfügbarkeit** (Trainingstage, Longrun-Tag, Zeitfenster, harte Grenzen, bekannte Abwesenheiten) · **Gesundheit & Historie** (Beschwerden, Verletzungen, Ausfallzeiten) · **Erholungs-Baseline** (sofern Körperdaten vorliegen) · **Strategische Entscheidungen** · **Trainingsblock** (grobe Phasen bis zum Rennen) · **Offene Punkte** (was im Interview offen blieb) · **Datenquellen** · **Änderungslog** (erste Zeile: angelegt am, beim Einstieg).
+**Drei Aufrufe, in dieser Reihenfolge**, weil spätere Einträge auf die IDs früherer verweisen:
 
-Kein Roman. Was du nicht weißt, kommt unter „Offene Punkte", nicht als erfundene Zahl in den Snapshot. **Abgeleitete Werte als abgeleitet kennzeichnen** (Quelle + Zeitraum, z. B. „Umfang-Median 62 km — Garmin, letzte 8 Wochen"), bestätigte als bestätigt. Anker-Paces aus der Fitness-Kennzahl ableiten und als Orientierung markieren.
+1. **Konfiguration, Profil, Form, Baseline und die Rennen.**
+   - `konfiguration`: Coach ja/nein und Quelle (Final Surge), ob er dem Coach-Plan folgt, welche Datenquellen verbunden sind.
+   - `profil`: wer er ist, Erfahrung und Historie, Rahmen und Verfügbarkeit (Trainingstage, Longrun-Tag, Zeitfenster), frühere Verletzungen.
+   - `form`: das Formbild mit Datum, Fitness-Kennzahl, Trainings-Paces, Umfang-Median und Struktur aus der Historie.
+   - `baseline`: die Erholungs-Baseline aus den Körperdaten, nur wenn welche vorliegen.
+   - je ein `rennen` mit `datum`: Zielrennen und Nebenrennen, Priorität und Zielzeit im Text.
+2. **Die Blöcke** bis zum Zielrennen: je ein `block` mit `von_kw`, `bis_kw` und `zielrennen` (die ID des Rennens aus Aufruf 1). Zweck und Phase stehen im Text. Blöcke überschneiden sich nicht.
+3. **Der Rest:**
+   - `beschwerde`: je aktuelle Beschwerde eine.
+   - `regel`: harte Grenzen und persönliche Vorgaben, etwa ein maximaler Wochenumfang. Gilt eine nur für einen Block, trägt sie `block`.
+   - `entscheidung`: strategische Entscheidungen.
+   - `offener_punkt`: was im Interview offen blieb.
+   - `thema`: alles, was in keine dieser Arten passt, z. B. „Abwesenheiten bis zum Rennen“.
 
-**Das Vorhandensein des Steuerungsplans _ist_ das Fertig-Signal** des Einstiegs — abgeleitet, nicht gemeldet; ein Flag daneben gibt es nicht. Dieser Schreibvorgang ist der Moment, in dem das Setup aufhört, Setup zu sein.
+**Status und Urheber.** Was der Athlet gesagt oder bestätigt hat, ist *aktiv*. Was du vorschlägst und er noch nicht angenommen hat, etwa die grobe Blockplanung, ist *vorgeschlagen*. Der Urheber ist der Athlet für seine Aussagen, Claude für Abgeleitetes und der Coach für Vorgaben aus dem Coach-Plan.
+
+Kein Roman. Was du nicht weißt, wird ein offener Punkt, keine erfundene Zahl in der Form. **Abgeleitete Werte als abgeleitet kennzeichnen** (Quelle und Zeitraum, z. B. „Umfang-Median 62 km — Garmin, letzte 8 Wochen“), bestätigte als bestätigt. Trainings-Paces aus der Fitness-Kennzahl ableiten und als Orientierung markieren. Allgemeines, das für jeden Läufer gilt, schreibst du nicht hinein, das steht in den Verfahren.
+
+Lehnt der Server einen Aufruf ab, nennt er alle Verstöße auf einmal und hat nichts gespeichert. Korrigiere sie und schick denselben Aufruf noch einmal.
+
+**Vorhandene Grundlagen _sind_ das Fertig-Signal** des Einstiegs. Es wird abgeleitet, nicht gemeldet; ein Flag daneben gibt es nicht. Mit dem ersten Aufruf hört das Setup auf, Setup zu sein.
 
 ## Die Grundlagen zurückspiegeln
 
-Direkt nach dem Schreiben **zusammenfassen, was jetzt drinsteht** — acht bis zwölf Zeilen statt des ganzen Plans: Ziel und Datum, Zielzeit, Coach-Setup, Formbild mit Anker-Paces, Rahmen (Tage/Longrun/Grenzen), Phase und Horizont, die wichtigsten offenen Punkte. Dazu, welche Werte **abgeleitet** sind und deshalb nur so gut wie die Datenlage.
+Direkt nach dem Schreiben **zusammenfassen, was jetzt drinsteht**: acht bis zwölf Zeilen in seinen Worten, keine Kopfzeilen, IDs oder Feldnamen. Ziel und Datum, Zielzeit, Coach-Setup, Formbild mit Trainings-Paces, Rahmen (Tage, Longrun, Grenzen), Blöcke bis zum Rennen, die wichtigsten offenen Punkte. Dazu, welche Werte **abgeleitet** sind und deshalb nur so gut wie die Datenlage.
 
-So sieht er in einem Blick, worauf jede spätere Empfehlung fußt, und kann sofort widersprechen. **Widerspricht er, gleich korrigieren** — Plan komplett neu bauen (Whole-Object) plus Änderungslog-Zeile. Am Ende der Hinweis, dass dasselbe Dokument im Browser steht und dort direkt editierbar ist.
+So sieht er in einem Blick, worauf jede spätere Empfehlung fußt, und kann sofort widersprechen. **Widerspricht er, korrigierst du gleich den betroffenen Eintrag**: über seine ID, mit den geänderten Feldern und einem kurzen `warum`. Ihm bestätigst du das in einem Satz, ohne Technik. Was er annimmt, was du vorgeschlagen hattest, setzt du auf *aktiv*.
 
 ## Die Weboberfläche erklären
 
 Kurz, mit den Links aus `get_web_links()`:
 
 - **Startseite** (`start`): der Einstieg — aktueller Stand der Körperdaten und ein Vorschlag, was sich gerade im Chat lohnt. Wenn du ihn allgemein „in den Browser" schickst, ist das der Link; die anderen nur, wenn du genau ihren Inhalt meinst.
-- **Trainingsbuch** (`/steuerung`): die eben geschriebenen **Grundlagen** plus je ein Eintrag pro Kalenderwoche. Der Athlet kann **alles selbst editieren** — Claude und Mensch schreiben dasselbe Dokument, zuletzt gespeichert gewinnt. Ihn dort einmal hinschicken: seine eigenen Grundlagen im Browser zu sehen, macht sie erst real. (Der Pfad heißt aus historischen Gründen `/steuerung` — das Wort dafür bleibt trotzdem *Trainingsbuch*.)
+- **Trainingsbuch** (`/steuerung`): die eben angelegten **Grundlagen** und später seine **Wochen**, zum Nachlesen. Geschrieben wird nur hier im Chat, im Browser liest er. Ihn dort einmal hinschicken: seine eigenen Grundlagen im Browser zu sehen, macht sie erst real. (Der Pfad heißt aus historischen Gründen `/steuerung` — das Wort dafür bleibt trotzdem *Trainingsbuch*.)
 - **Körperdaten** (`dashboard`): die Verläufe aus Garmin — HRV, Schlaf, Ruhepuls, Stress, Body Battery, VO2max — plus Tages-Detail. Die Fläche heißt „Körperdaten"; `/dashboard` ist nur die Adresse.
 - **Körperdaten-Index:** die gerechnete Zahl von 0 bis 100 auf dieser Fläche (HRV, Schlaf, Ruhepuls, Bereitschaft, gewichtet) mit sichtbarer Aufschlüsselung. **Wofür er gut ist:** ein Einstieg am Morgen, „wie stehe ich gerade da", und ein Verlauf über Wochen. **Wofür nicht:** Er ist keine Tagesform und kein Urteil über die geplante Einheit — die entsteht hier im Chat aus Plan, Kontext und Rohwerten. Eine niedrige Zahl kippt keine Einheit; das tun Roh-Marker im Zusammenspiel mit dem Trainingskontext.
 
 ## Die Grundlagen wachsen mit
 
-Ein Satz, der zum Schluss fallen muss: **Die Grundlagen sind nicht fertig, sie sind angefangen.** Alles, was er künftig im Chat erwähnt und was dauerhaft gelten soll, landet dort — ungefragt und sofort. Zwei, drei Beispiele nennen, damit es greifbar wird: eine **neue Wettkampfzeit** (verschiebt Form-Snapshot und Anker-Paces), eine **Planänderung** (anderes Zielrennen, Coach-Wechsel), **Urlaube und Dienstreisen**, **Verletzungen und Belastungsgrenzen**, **Rahmenänderungen** wie ein neuer Job oder Longrun-Tag.
+Ein Satz, der zum Schluss fallen muss: **Die Grundlagen sind nicht fertig, sie sind angefangen.** Alles, was er künftig im Chat erwähnt und was dauerhaft gelten soll, landet dort — ungefragt und sofort. Zwei, drei Beispiele nennen, damit es greifbar wird: eine **neue Wettkampfzeit** (verschiebt Formbild und Trainings-Paces), eine **Planänderung** (anderes Zielrennen, Coach-Wechsel), **Urlaube und Dienstreisen**, **Verletzungen und Belastungsgrenzen**, **Rahmenänderungen** wie ein neuer Job oder Longrun-Tag.
 
-Ihm sagen, dass er das nicht formulieren muss wie ein Formular: erwähnen reicht, der Eintrag entsteht daraus. Und dass er es auch selbst im Browser reinschreiben kann.
+Ihm sagen, dass er das nicht formulieren muss wie ein Formular: Erwähnen reicht, du hältst es fest. Frühere Stände gehen dabei nicht verloren.
 
 ## Übergabe in den Normalbetrieb
 
