@@ -17,6 +17,14 @@ _Avoid_: Steuerung / Steuerungsplan (in Nutzerflächen), Logbuch, Tagebuch (das 
 Ein Eintrag pro Kalenderwoche (Soll/Ist, Notizen) im Steuerungs-Store, adressiert über `kw` im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar). Tools: `list_weeks`, `get_week`, `set_week`.
 _Avoid_: Wochenlog (bezeichnet allenfalls die Gesamtmenge), Eintrag
 
+**Schlüsseleinheit**:
+Eine Einheit der Woche, an der sich die Woche entscheidet und die nach dem Lauf gegen ihr Soll bewertet wird (z. B. Schwelle, Intervalle, Longrun mit Tempoanteil). Im Chat sagen Athleten oft *Key Session*; das ist dasselbe, und Claude versteht beides, schreibt aber **Schlüsseleinheit** (Issue #71).
+_Avoid_: Key Session (in Buch und Verfahren), Anker, Qualitätseinheit
+
+**Regel**:
+Eine persönliche, dauerhaft geltende Vorgabe des Athleten, die Claude von selbst prüft, ohne dass der Athlet daran erinnert, z. B. „vor Qualitätstagen nicht nach Mitternacht ins Bett". Oberbegriff für alle solchen Vorgaben, egal ob sie heute in einer Woche oder in den Grundlagen stehen (Issue #71).
+_Avoid_: Gate
+
 **Verfahren**:
 Die Arbeitsweise, nach der Claude mit den Daten dieses Athleten arbeitet — *Wochensteuerung*, *Makroperiodisierung* und *Onboarding* liegen als Markdown unter `verfahren/` und gehen über den Connector als Tool-Antwort raus, nicht als installierter Skill ([ADR-0008](../../docs/adr/0008-verfahren-ueber-den-connector-statt-installierter-skills.md)). Sie liegen **hier**, weil sie den Steuerungs-Store bedienen: Sie enthalten nur Arbeitsweise, die Athleten-Fakten stehen im Steuerungsplan und in den Wochen. Ein leerer Steuerungsplan ist für die beiden laufenden Verfahren das Signal „noch nicht onboarded" — dann verweisen sie aufs Onboarding, statt selbst zu interviewen.
 Nach außen heißen sie `get_playbook_week`, `get_playbook_season` und `get_playbook_onboarding`: Tool-Namen sind englisch, weil sie Prompt-Material sind, und tragen ihr deutsches `title` („Arbeitsweise: Woche/Saison/Einstieg") für den Athleten (Issue #58). Im Repo und im Gespräch bleibt es das **Verfahren**.
