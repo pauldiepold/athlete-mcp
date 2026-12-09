@@ -478,7 +478,9 @@ const EINTRAG_SCHEMA = z.looseObject({
 const BUCH_BEGRIFFE =
   'Eintrag, Art, Fassung, Status und Sperre sind Begriffe des Modells: Gegenüber dem '
   + 'Athleten verwendest du sie nicht, er spricht von seinem Trainingsbuch, seinen '
-  + 'Grundlagen und seinen Wochen.'
+  + 'Grundlagen und seinen Wochen. Bestätige ihm eine Änderung in einem kurzen Satz in '
+  + 'seinen Worten (was jetzt gilt). IDs, Fassungen und das Warum erwähnst du nur, wenn '
+  + 'er danach fragt.'
 
 /**
  * Das Trainingsbuch aus Einträgen mit Fassungen (ADR-0010, Issue #89): ein Schreib-Tool
