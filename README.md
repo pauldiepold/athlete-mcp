@@ -36,99 +36,15 @@ curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"
 
 > Wrangler wird über `npx`/die Paket-Scripts aufgerufen — keine globale Installation nötig.
 
-### Deploy per GitHub Actions
+## Betrieb
 
-`.github/workflows/ci.yml` prüft jeden Pull Request (Tests + Typecheck) und deployt
-ohne lokalen `wrangler login`:
+Umgebungen (dev/prod), Deploy per GitHub Actions, Secrets, KV-Inhalt, Spiegel
+prod → dev und das Arbeiten aus einer Claude-Cloud-Session:
+**[docs/betrieb.md](./docs/betrieb.md)**.
 
-| Auslöser | Ziel |
-|---|---|
-| Push auf `main` | dev, automatisch |
-| „Run workflow", `ziel=dev`, beliebiger Branch | dev — Feature-Branch vor dem Merge testen |
-| „Run workflow", `ziel=production`, Branch `main` | Produktion, erst nach Freigabe im GitHub-Environment `production` |
-
-Jeder Deploy wendet zuerst die D1-Migrationen der Zielumgebung an. Die Worker-Secrets
-fasst er nicht an. `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` liegen als
-Environment-Secrets in den GitHub-Environments `dev` und `production`. Lokales
-`pnpm deploy:dev` / `deploy:prod` funktioniert weiterhin.
-
-### Umgebungen
-
-`dev.training.pauldiepold.de` ist die Testumgebung mit **eigener D1 und eigenem
-KV** und bewusst **ohne Cron** — zwei Läufe gegen dieselben Garmin-Konten wären
-ein unnötiges Rate-Limit-Risiko.
-
-Die Produktion ist seit dem Cutover (Issue #45) `training.pauldiepold.de` und wird
-wie die Testumgebung aus diesem Repo gebaut (`pnpm deploy:prod` in `web/`).
-
-Die alten Worker `athlete-mcp` und `athlete-web` sind **noch deployt**, werden aber
-nicht mehr aus diesem Repo gebaut und von keinem Code hier mehr bedient: Sie halten
-den Zugang der Bestandsathleten offen, bis die auf die Anmeldung per Identität
-umgezogen sind. Mit ihnen leben die `pathsecret:`- und `viewsecret:`-Einträge in der
-alten KV weiter — sie sind der letzte Rest der alten Welt und werden zusammen mit den
-Workern abgeräumt (Issue #56).
-
-> **Das lokale Backfill-CLI bedient die in `web/wrangler.jsonc`
-> konfigurierte Umgebung** und hat bewusst keinen Schalter dafür: Ein Flag hätte in
-> der alten Fassung nur die *ausgegebene* URL verstellt, nicht das Ziel-KV — ein Lauf
-> „für die Produktion" hätte still in die Testumgebung geschrieben.
-
-#### Was je Umgebung im KV liegt
-
-Beide Umgebungen haben ein eigenes `SESSION_KV` (und ein eigenes `OAUTH_KV` für den
-Grant-Store). Darin liegt je Umgebung:
-
-| Eintrag | Schlüssel | Spiegelbar | Warum (nicht) |
-|---|---|---|---|
-| Identitäten | `google:<sub>`, `apple:<sub>` | nein | Jede Umgebung hat ihre eigene Anmeldung; ein Konto auf dev entsteht über einen Invite-Code auf dev. |
-| Profil | `user:<id>:profile` | nein | Gehört zur Anmeldung dieser Umgebung, nicht zu den Fachdaten. |
-| Connector-Marker | `user:<id>:connector` | nein | Sagt, ob Claudes Connector **zu dieser** Umgebung eingerichtet ist — der zu prod ist ein anderer. |
-| Final-Surge-Zugang | `user:<id>:finalsurge` | mit `--mit-zugaengen` | Dieselben Zugangsdaten tragen auf beiden Umgebungen. Die Session-Kopie (`…:finalsurge:session`) entsteht von selbst neu. |
-| Garmin-Zugang | `user:<id>:garmin` | mit `--mit-zugaengen` | Derselbe Personal API Key gilt auf beiden: Ein zweiter Token entwertet den ersten nicht (src/garmin/ADR-0004). |
-| Fehler-Marker | `user:<id>:<quelle>:fehler` | nein | Beobachtet die Abrufe **dieser** Umgebung. |
-| Erstbefüllungs-Zustand | `user:<id>:garmin:erstbefuellung` | nein | Beschreibt einen Lauf **dieser** Umgebung. |
-| Invites | `invite:<code>` | nein | Eine Einladung gilt für die Umgebung, in der sie ausgestellt wurde. |
-
-#### Spiegel prod → dev
-
-Um auf dev mit echten Daten zu prüfen, kopiert der Spiegel die Fachdaten **eines**
-Athleten aus der Produktion (aus dem Repo-Root oder aus `web/`):
-
-```bash
-pnpm spiegel:dev                       # paul, nur D1
-pnpm spiegel:dev --user jonas          # ein anderer Athlet
-pnpm spiegel:dev --mit-zugaengen       # zusätzlich Final-Surge- und Garmin-Zugang
-pnpm deploy:dev:frisch                 # in web/: spiegeln (paul, nur D1), dann deploy:dev
-```
-
-- **D1:** `koerperdaten`, `steuerungsplan`, `steuerung_woche` und, sobald prod sie hat,
-  `aktivitaet` und `aktivitaet_tag`. Auf dev werden zuerst alle Zeilen dieses Athleten
-  gelöscht, dann die von prod eingefügt (in Batches über `--file`).
-- **`--mit-zugaengen`:** zusätzlich die beiden Zugänge aus der Tabelle oben — sonst
-  nichts. Fehlt einer auf prod, wird er auf dev gelöscht. Werte werden nie ausgegeben.
-- **R2** wird nicht gespiegelt. Neue Aktivitäten holt dev mit Zugang über den
-  Read-Through samt Blobs; für gespiegelte Aktivitäten fehlen die Blobs auf dev —
-  `get_activity` liefert dort keine Verläufe (die Tage sind als abgefragt markiert und
-  werden nicht neu geholt).
-- Das **Ziel ist immer dev**, fest verdrahtet: Gelesen wird mit `--env production`,
-  jeder Schreibaufruf läuft durch eine Sperre, die alles mit Bezug auf prod abweist.
-
-Welche Variante wann: **Ohne Flag** für alles, was nur das Archiv und das
-Trainingsbuch braucht — Dashboard, Trainingsbuch, Verfahren und die Antworten ohne
-gültigen Key (dev fragt dann weder Garmin noch Final Surge). **Mit Zugängen**, wenn
-die Live-Pfade auf dev laufen sollen: Read-Through, Erstbefüllung, Coach-Plan. Liegt
-auf prod noch ein Garmin-Login von vor dem Umstieg, landet genau der auf dev — der
-Zustand der Bestandsathleten, nachstellbar.
-
-Das D1-Schema einer frischen Umgebung anlegen (in `web/`):
-
-```bash
-npx wrangler d1 migrations apply ATHLETE_DB --remote
-```
-
-Die Migrationen liegen im Repo-Root unter `migrations/`; `web/wrangler.jsonc`
-zeigt über `migrations_dir` dorthin, damit beide Umgebungen dasselbe Schema
-bekommen.
+Kurz: Ein Merge auf `main` deployt nach dev. Die Produktion startet man über
+„Run workflow" (`ziel=production`) und gibt sie im GitHub-Environment `production`
+frei.
 
 ## Ein Konto entsteht
 
