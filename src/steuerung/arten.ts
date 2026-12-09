@@ -5,7 +5,8 @@
  * Aus ihr lesen die Prüfung im Schreib-Tool (`pruefeAufruf`), das Eingabeschema und
  * der Teil der Beschreibung des Schreib-Tools, der Felder je Art nennt
  * (`ARTEN`, `STATUS`, `URHEBER`, `beschreibeArten`), Gruppierung und Reihenfolge im
- * Lieferformat und im Anhang der Verfahren (`lieferGruppe`) sowie *Zu klären*
+ * Lieferformat und im Anhang der Verfahren (`lieferGruppe`), der Platz in der Woche
+ * (`woche.ts` liest `inDerWoche` und `inSpaeterenWochen`) sowie *Zu klären*
  * (`zuKlaeren.ts` liest, welche Hinweise an einer Art hängen). Niemand sonst hält eine
  * Liste von Arten.
  *
@@ -17,6 +18,8 @@
  * Framework-frei: kennt weder MCP noch D1. Was eine Art *bedeutet*, steht im Glossar
  * (`CONTEXT.md`), wann Claude sie schreibt, im Verfahren.
  */
+
+import { isoWoche } from '../garmin/isoWoche'
 
 /**
  * Alle Arten, die das Schreib-Tool im Schema anbietet: die Kern-Arten der Grundlagen,
@@ -140,11 +143,32 @@ export interface ArtBeschreibung {
   imVerfahren: boolean
   /**
    * Höchstens so viele nicht verworfene Einträge dieser Art, gezählt je Woche — bei
-   * Arten ohne Woche also je Athlet (`art.obergrenze`). Auch ein *erledigter* Eintrag
-   * zählt: Ein neuer Stand ist eine neue Fassung desselben Eintrags, kein zweiter
-   * (Glossar *Art*). Fehlt: keine Obergrenze.
+   * Arten ohne Woche also je Athlet — oder je Datum, wenn `hoechstensJe` das sagt
+   * (`art.obergrenze`). Auch ein *erledigter* Eintrag zählt: Ein neuer Stand ist eine
+   * neue Fassung desselben Eintrags, kein zweiter (Glossar *Art*). Fehlt: keine Obergrenze.
    */
   hoechstens?: number
+  /** Worüber `hoechstens` zählt. Fehlt: je Woche. */
+  hoechstensJe?: 'woche' | 'datum'
+  /**
+   * Die Woche ergibt sich aus dem Datum: Der Server setzt sie selbst, eine mitgeschickte
+   * Woche muss dazu passen (`woche.aus-datum`). Zugleich gehört das Datum hier zur
+   * Adresse des Eintrags in der Woche, deshalb zählt es auch beim Duplikat-Schutz mit.
+   */
+  wocheAusDatum?: boolean
+  /** `datum` ist ein Zeitpunkt (`YYYY-MM-DDTHH:MM`); das Datum allein ist auch erlaubt. */
+  datumMitUhrzeit?: boolean
+  /**
+   * Wo ein Eintrag dieser Art in der Woche steht (`woche.ts`): `kopf` über den Tagen,
+   * `tag` als das Soll seines Datums, `unter-tag` unter dem Tag seines Datums. Fehlt: bei
+   * den übrigen Einträgen der Woche, gruppiert wie im Lieferformat.
+   */
+  inDerWoche?: 'kopf' | 'tag' | 'unter-tag'
+  /**
+   * Ein aktiver Eintrag dieser Art aus einer früheren Woche erscheint in jeder späteren
+   * Woche, mit seiner Herkunftswoche — statt in die nächste Woche abgeschrieben zu werden.
+   */
+  inSpaeterenWochen?: boolean
   /**
    * Was *Zu klären* an Einträgen dieser Art prüft (ADR-0015). Die Hinweise selbst rechnet
    * `zuKlaeren.ts`; hier steht nur, welche an welcher Art hängen. Der Hinweis auf lange
@@ -152,17 +176,18 @@ export interface ArtBeschreibung {
    */
   zuKlaeren?: ZuKlaerenHinweis
   /**
-   * Status-Sonderfall: Nach der ersten Fassung ist nur noch dieser Status möglich (die
-   * Meldung, #91). Fehlt: jeder Übergang ist erlaubt.
+   * Status-Sonderfall: Nach der ersten Fassung ist nur noch dieser Status möglich, und
+   * sonst ändert sich nichts (`meldung.nur-verwerfen`). Fehlt: jeder Übergang ist erlaubt.
    */
   nachErsterFassungNur?: Status
 }
 
 /**
  * Die Hinweise unter *Zu klären*, die an einer Art hängen: ein vorbeigegangener Block mit
- * noch geltenden Einträgen, ein gelaufenes Rennen ohne neue Fassung.
+ * noch geltenden Einträgen, ein gelaufenes Rennen ohne neue Fassung, eine vergangene
+ * Woche, deren Wochenkopf nicht erledigt ist.
  */
-export type ZuKlaerenHinweis = 'block-vorbei' | 'rennen-gelaufen'
+export type ZuKlaerenHinweis = 'block-vorbei' | 'rennen-gelaufen' | 'woche-offen'
 
 /** Was jede Art trägt: Titel in einer Zeile, Status und Urheber Pflicht, Text frei. */
 const GRUNDFELDER = { titel: 'pflicht', text: 'erlaubt', status: 'pflicht', urheber: 'pflicht' } as const
@@ -315,27 +340,103 @@ export const ARTEN_BESCHRIEBEN: Partial<Record<Art, ArtBeschreibung>> = {
   },
   /**
    * Offener Punkt: eine Frage oder Aufgabe, die bleibt, bis sie erledigt ist. In den
-   * Grundlagen dauerhaft oder für einen Block. Mit Woche gibt es ihn erst mit #91.
+   * Grundlagen dauerhaft oder für einen Block, oder in der Woche, in der er entstand.
+   * Dort bleibt er *aktiv*, bis er erledigt ist, und erscheint in jeder späteren Woche
+   * mit seiner Herkunftswoche: Abgeschrieben in die nächste Woche würde er zur Kopie, die
+   * auseinanderläuft (Glossar *Offener Punkt*).
    */
   offener_punkt: {
     bezeichnung: 'Offener Punkt',
     gruppe: 'Offene Punkte',
     reihenfolge: 100,
-    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    felder: { ...GRUNDFELDER, woche: 'erlaubt', block: 'erlaubt' },
     sperrbar: false,
     imVerfahren: true,
+    inSpaeterenWochen: true,
   },
   /**
    * Entscheidung: eine strategische Festlegung, die länger gilt als eine Woche. Was nur
-   * für eine Woche gilt, ist eine Entscheidung der Woche (mit `woche`, kommt mit #91).
+   * für eine Woche gilt, ist eine Entscheidung der Woche (mit `woche`), keine Regel.
    */
   entscheidung: {
     bezeichnung: 'Entscheidung',
     gruppe: 'Entscheidungen',
     reihenfolge: 110,
-    felder: { ...GRUNDFELDER, block: 'erlaubt' },
+    felder: { ...GRUNDFELDER, woche: 'erlaubt', block: 'erlaubt' },
     sperrbar: false,
     imVerfahren: true,
+  },
+  /**
+   * Wochenkopf: Zweck und Leitplanken einer Woche, sein Status ist der Status der Woche
+   * (Entwurf, läuft, abgeschlossen). Die Woche ist Pflicht, sie ist alles, was er
+   * adressiert. Höchstens einer je Woche, auch neben einem erledigten: Zwei Köpfe ließen
+   * offen, welcher Status gilt. Ist die Woche vorbei und er nicht erledigt, steht das
+   * unter *Zu klären*. Nicht im Verfahren: Er gehört zur Woche, nicht zu den Grundlagen.
+   */
+  wochenkopf: {
+    bezeichnung: 'Wochenkopf',
+    gruppe: 'Wochenkopf',
+    reihenfolge: 200,
+    felder: { ...GRUNDFELDER, woche: 'pflicht' },
+    sperrbar: false,
+    imVerfahren: false,
+    hoechstens: 1,
+    zuKlaeren: 'woche-offen',
+    inDerWoche: 'kopf',
+  },
+  /**
+   * Rückblick: was die Woche gebracht hat, geschrieben zum Wochenabschluss. Woche
+   * Pflicht, höchstens einer je Woche — ein zweiter Rückblick wäre eine neue Fassung des
+   * ersten. Er steht unter dem Wochenkopf über den Tagen, damit er bei einer
+   * abgeschlossenen Woche zuerst gelesen wird.
+   */
+  rueckblick: {
+    bezeichnung: 'Rückblick',
+    gruppe: 'Rückblick',
+    reihenfolge: 205,
+    felder: { ...GRUNDFELDER, woche: 'pflicht' },
+    sperrbar: false,
+    imVerfahren: false,
+    hoechstens: 1,
+    inDerWoche: 'kopf',
+  },
+  /**
+   * Tag: das mit dem Athleten vereinbarte Soll eines Datums. Das Datum ist Pflicht, die
+   * Woche leitet der Server daraus ab. Höchstens einer je Datum: Ein geändertes Soll ist
+   * eine neue Fassung, und nur so zeigen die Fassungen, was vorher vereinbart war (Glossar
+   * *Tag*). `schluessel` markiert einen Tag mit Schlüsseleinheit; erkannt wird sie nicht
+   * vom Server.
+   */
+  tag: {
+    bezeichnung: 'Tag',
+    gruppe: 'Tage',
+    reihenfolge: 210,
+    felder: { ...GRUNDFELDER, woche: 'erlaubt', datum: 'pflicht', schluessel: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: false,
+    hoechstens: 1,
+    hoechstensJe: 'datum',
+    wocheAusDatum: true,
+    inDerWoche: 'tag',
+  },
+  /**
+   * Meldung: eine Aussage zu einem Zeitpunkt, meist vom Athleten, optional zu einer
+   * Aktivität. Der Zeitpunkt ist Pflicht, die Woche ergibt sich daraus. Sie wird nicht
+   * überarbeitet, denn gegen sie prüft Claude: Nach der ersten Fassung lässt sie sich nur
+   * noch verwerfen (`meldung.nur-verwerfen`). Bis #96 steht sie unter dem Tag ihres
+   * Datums, danach unter ihrer Aktivität.
+   */
+  meldung: {
+    bezeichnung: 'Meldung',
+    gruppe: 'Meldungen',
+    reihenfolge: 215,
+    felder: { ...GRUNDFELDER, woche: 'erlaubt', datum: 'pflicht', aktivitaet_id: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: false,
+    wocheAusDatum: true,
+    datumMitUhrzeit: true,
+    nachErsterFassungNur: 'verworfen',
+    inDerWoche: 'unter-tag',
   },
   /**
    * Thema: alles außerhalb der Kern-Arten, mit einem Titel von Claude. Steht am Ende,
@@ -391,14 +492,25 @@ const VERWEISE: Partial<Record<Feld, Art>> = { block: 'block', zielrennen: 'renn
  */
 export const HOECHSTENS_SPERREN = 10
 
+/** Worüber die Obergrenze einer Art zählt, als Satzteil: „je Woche“, „je Datum“ oder nichts. */
+function jeText(b: ArtBeschreibung): string {
+  if (b.hoechstensJe === 'datum') return ' je Datum'
+  return b.felder.woche ? ' je Woche' : ''
+}
+
 /** Der Teil der Beschreibung des Schreib-Tools, der die Felder je Art nennt. */
 export function beschreibeArten(): string {
   const beschrieben = Object.entries(ARTEN_BESCHRIEBEN).map(([art, b]) => {
     const felder = Object.entries(felderVon(b!))
-      .map(([feld, regel]) => (regel === 'pflicht' ? `${feld} (Pflicht)` : feld))
+      .map(([feld, regel]) => {
+        if (feld === 'woche' && b!.wocheAusDatum) return 'woche (aus dem Datum)'
+        if (feld === 'datum' && b!.datumMitUhrzeit) return `datum als Zeitpunkt YYYY-MM-DDTHH:MM${regel === 'pflicht' ? ' (Pflicht)' : ''}`
+        return regel === 'pflicht' ? `${feld} (Pflicht)` : feld
+      })
       .join(', ')
-    const grenze = b!.hoechstens ? `, höchstens ${b!.hoechstens} nicht verworfene` : ''
-    return `\`${art}\` (${b!.bezeichnung}${grenze}): ${felder}`
+    const grenze = b!.hoechstens ? `, höchstens ${b!.hoechstens}${jeText(b!)} nicht verworfene` : ''
+    const nur = b!.nachErsterFassungNur ? `, nach der ersten Fassung nur noch ${b!.nachErsterFassungNur}` : ''
+    return `\`${art}\` (${b!.bezeichnung}${grenze}${nur}): ${felder}`
   })
   const offen = ARTEN.filter(a => !ARTEN_BESCHRIEBEN[a]).map(a => `\`${a}\``)
   return `Arten und ihre Felder: ${beschrieben.join('; ')}. `
@@ -446,6 +558,13 @@ export const PRUEFUNGEN = {
   // Blöcke überschneiden sich nicht (Glossar *Block*): Sonst gälten in einer Woche die
   // Einträge zweier Blöcke mit verschiedenem Zweck. Verworfene zählen nicht.
   'block.ueberschneidung': 'Zwei nicht verworfene Blöcke teilen sich eine Woche.',
+  // Bei Tag und Meldung ergibt sich die Woche aus dem Datum (ISO 8601, `isoWoche`). Eine
+  // abweichende Woche hieße, der Eintrag stünde in einer Woche, zu der sein Datum nicht
+  // gehört, und fehlte in der richtigen.
+  'woche.aus-datum': 'Eine Woche, die nicht zum Datum passt.',
+  // Gegen eine Meldung prüft Claude später, was der Athlet gesagt hat (Glossar *Meldung*).
+  // Überarbeitet wäre sie kein Beleg mehr; eine falsche wird verworfen, mit Warum.
+  'meldung.nur-verwerfen': 'Eine Meldung soll nach der ersten Fassung anders als durch Verwerfen geändert werden.',
   // Ab der zweiten Fassung zeigt das Warum, ob ein Wegfall gewollt war (ADR-0010).
   'warum.pflicht': 'Eine neue Fassung ohne Warum.',
   // Eine ID, die es nicht gibt oder die einem anderen Athleten gehört. Beides klingt
@@ -514,7 +633,7 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
     gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
     satz: 'Die Woche hat die Form YYYY-Www, z. B. 2026-W50.',
   },
-  // Ein Tag im Kalender, ISO. Die Uhrzeit der Meldung kommt mit #91.
+  // Ein Tag im Kalender, ISO. Den Zeitpunkt einer Meldung prüft `ZEITPUNKT`.
   datum: {
     gilt: istKalendertag,
     satz: 'Das Datum hat die Form YYYY-MM-DD und ist ein Tag im Kalender, z. B. 2027-04-04.',
@@ -527,6 +646,32 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
     gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
     satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
   },
+}
+
+/**
+ * Das Datum einer Art mit `datumMitUhrzeit`: ein Zeitpunkt in Ortszeit, wie der Athlet
+ * ihn erlebt, oder nur der Tag, wenn die Uhrzeit nicht bekannt ist.
+ */
+const ZEITPUNKT = {
+  gilt: (w: unknown) => {
+    if (typeof w !== 'string') return false
+    const m = /^(\d{4}-\d{2}-\d{2})(?:T([01]\d|2[0-3]):[0-5]\d)?$/.exec(w)
+    return m !== null && istKalendertag(m[1])
+  },
+  satz: 'Der Zeitpunkt hat die Form YYYY-MM-DDTHH:MM (Ortszeit), z. B. 2026-12-08T19:30; ist die Uhrzeit unbekannt, reicht YYYY-MM-DD.',
+}
+
+/**
+ * Die Woche, die sich bei einer Art mit `wocheAusDatum` aus dem Datum ergibt, oder
+ * `null`, wenn die Art sie nicht ableitet oder das Datum nicht in Form ist. Die Rechnung
+ * selbst steht nur in `isoWoche`.
+ */
+export function wocheAusDatum(art: string, datum: unknown): string | null {
+  const b = beschreibung(art)
+  if (!b?.wocheAusDatum) return null
+  const format = b.datumMitUhrzeit ? ZEITPUNKT : FORMATE.datum!
+  if (!format.gilt(datum)) return null
+  return isoWoche(String(datum).slice(0, 10))
 }
 
 /** `YYYY-MM-DD` und ein Tag, den es gibt (kein 30. Februar). */
@@ -627,9 +772,28 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
         melde(v, feld, 'feld.pflicht', `\`${feld}\` ist bei der Art ${art} (${b.bezeichnung}) Pflicht und darf nicht leer sein.`)
         continue
       }
-      const format = FORMATE[feld]
+      const format = feld === 'datum' && b.datumMitUhrzeit ? ZEITPUNKT : FORMATE[feld]
       if (format && gesetzt(wert) && !format.gilt(wert)) {
         melde(v, feld, 'feld.format', `„${String(wert)}“ passt nicht. ${format.satz}`)
+      }
+    }
+
+    const abgeleitet = wocheAusDatum(art, v.nachher.datum)
+    if (abgeleitet && FORMATE.woche!.gilt(v.nachher.woche) && v.nachher.woche !== abgeleitet) {
+      melde(v, 'woche', 'woche.aus-datum', `Das Datum ${String(v.nachher.datum)} liegt in der Woche ${abgeleitet}, nicht in ${String(v.nachher.woche)}. `
+        + 'Bei dieser Art ergibt sich die Woche aus dem Datum: Lass `woche` weg oder korrigiere das Datum.')
+    }
+
+    if (v.bisher && b.nachErsterFassungNur) {
+      const nur = b.nachErsterFassungNur
+      if (v.nachher.status !== nur) {
+        melde(v, 'status', 'meldung.nur-verwerfen', `Eine ${b.bezeichnung} wird nach der ersten Fassung nicht mehr geändert, nur noch verworfen. `
+          + `Setze \`status: ${nur}\` mit warum; was neu gesagt wurde, ist eine neue ${b.bezeichnung}.`)
+      }
+      for (const feld of FELDER) {
+        if (feld === 'status' || v.nachher[feld] === v.bisher.stand[feld]) continue
+        melde(v, feld, 'meldung.nur-verwerfen', `Eine ${b.bezeichnung} wird nicht überarbeitet: \`${feld}\` bleibt, wie es war. `
+          + `Schick nur \`status: ${nur}\` und warum; was neu gesagt wurde, ist eine neue ${b.bezeichnung}.`)
       }
     }
 
@@ -671,9 +835,9 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   const verstoesse: Verstoss[] = []
 
   // Der Endzustand: bestehende Einträge, überlagert mit diesem Aufruf, dazu die neuen.
-  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: string, wer: string, v?: Vorhaben }
+  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'datum' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: string, wer: string, v?: Vorhaben }
   const endstand = (art: string, s: Partial<Record<Feld, unknown>>, wer: string, v?: Vorhaben): Endstand =>
-    ({ art, titel: s.titel, woche: s.woche, status: s.status, sperre: s.sperre, von_kw: s.von_kw, bis_kw: s.bis_kw, wer, v })
+    ({ art, titel: s.titel, woche: s.woche, datum: s.datum, status: s.status, sperre: s.sperre, von_kw: s.von_kw, bis_kw: s.bis_kw, wer, v })
   const geaendert = new Map(vorhaben.filter(v => v.bisher).map(v => [v.bisher!.id, v]))
   const ende: Endstand[] = bestand.map((e) => {
     const v = geaendert.get(e.id)
@@ -687,8 +851,12 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   const an = (v: Vorhaben) => ({ position: v.position, ...(v.bisher ? { id: v.bisher.id } : {}) })
 
   // eintrag.duplikat: gleiche Art, gleicher Titel, gleiche Woche (beide leer zählt als
-  // gleich), beide nicht verworfen. Gemeldet wird nur am neuen Eintrag.
-  const schluessel = (e: Endstand) => JSON.stringify([e.art, String(e.titel).trim(), e.woche ?? null])
+  // gleich), beide nicht verworfen. Gemeldet wird nur am neuen Eintrag. Bei Arten, deren
+  // Woche aus dem Datum kommt, gehört das Datum dazu: Zwei Tage „Locker 8 km“ in einer
+  // Woche sind zwei Tage, keine Wiederholung.
+  const schluessel = (e: Endstand) => JSON.stringify([
+    e.art, String(e.titel).trim(), e.woche ?? null, ...(beschreibung(e.art)?.wocheAusDatum ? [e.datum ?? null] : []),
+  ])
   const erster = new Map<string, Endstand>()
   for (const e of ende) {
     if (e.status === 'verworfen') continue
@@ -708,27 +876,30 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     }
   }
 
-  // art.obergrenze: je Art und Woche (ohne Woche: je Athlet) höchstens so viele nicht
-  // verworfene, wie die Registry sagt. Gemeldet an jedem Eintrag dieses Aufrufs, der neu
-  // dazukommt: angelegt, aus *verworfen* zurückgeholt oder in die Woche verschoben.
-  const jeArtUndWoche = new Map<string, Endstand[]>()
+  // art.obergrenze: je Art und Woche (ohne Woche: je Athlet) oder je Art und Datum
+  // höchstens so viele nicht verworfene, wie die Registry sagt. Gemeldet an jedem Eintrag
+  // dieses Aufrufs, der neu dazukommt: angelegt, aus *verworfen* zurückgeholt oder in die
+  // Woche bzw. auf das Datum verschoben.
+  const zaehlGruppe = (art: string, s: Partial<Record<Feld, unknown>>) =>
+    JSON.stringify([art, beschreibung(art)?.hoechstensJe === 'datum' ? s.datum ?? null : s.woche ?? null])
+  const jeArtUndOrt = new Map<string, Endstand[]>()
   for (const e of gilt) {
     if (!beschreibung(e.art)?.hoechstens) continue
-    const k = JSON.stringify([e.art, e.woche ?? null])
-    jeArtUndWoche.set(k, [...(jeArtUndWoche.get(k) ?? []), e])
+    const k = zaehlGruppe(e.art, e)
+    jeArtUndOrt.set(k, [...(jeArtUndOrt.get(k) ?? []), e])
   }
-  for (const gruppe of jeArtUndWoche.values()) {
+  for (const gruppe of jeArtUndOrt.values()) {
     const b = beschreibung(gruppe[0]!.art)!
     if (gruppe.length <= b.hoechstens!) continue
     for (const e of gruppe) {
       const v = e.v
-      if (!v || (v.bisher && v.bisher.stand.status !== 'verworfen' && v.bisher.stand.woche === v.nachher.woche)) continue
+      if (!v || (v.bisher && v.bisher.stand.status !== 'verworfen' && zaehlGruppe(e.art, v.bisher.stand) === zaehlGruppe(e.art, v.nachher))) continue
       const andere = gruppe.filter(x => x !== e).map(x => x.wer).join(', ')
       verstoesse.push({
         ...an(v),
         feld: 'art',
         pruefung: 'art.obergrenze',
-        satz: `Einträge der Art ${e.art} (${b.bezeichnung}) gibt es höchstens ${b.hoechstens}, `
+        satz: `Einträge der Art ${e.art} (${b.bezeichnung}) gibt es höchstens ${b.hoechstens}${jeText(b)}, `
           + `gezählt wird alles, was nicht verworfen ist, auch Erledigtes. Es gibt schon: ${andere}. `
           + 'Ein neuer Stand ist eine neue Fassung: Ändere den bestehenden Eintrag über seine ID, mit warum.',
       })

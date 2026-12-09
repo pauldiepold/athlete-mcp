@@ -5,8 +5,7 @@
  *
  * Welche Hinweise an welcher Art hängen, steht in der Art-Registry (`zuKlaeren` je Art,
  * ADR-0015); hier steht nur, wie jeder Hinweis gerechnet wird. Der Hinweis auf lange
- * Vorgeschlagenes gilt für jede Art. Den Wochen-Teil (vergangene Woche, deren Wochenkopf
- * nicht erledigt ist) bringt #91.
+ * Vorgeschlagenes gilt für jede Art.
  *
  * Rein: kein D1, keine Uhr. „Heute“ kommt als Berliner Kalendertag herein, die
  * Kalenderwoche dazu aus `isoWoche`, dem einen Ort dieser Rechnung (CONTEXT-MAP).
@@ -55,6 +54,17 @@ const HINWEISE: Record<ZuKlaerenHinweis, (e: Eintrag, lage: Lage) => string | nu
     if (!renntag || renntag >= heute || rennen.stand.status === 'verworfen') return null
     if (standDatum(rennen.zeitpunkt) > renntag) return null
     return `Rennen „${rennen.stand.titel}“ (${rennen.id}, ${renntag}) ist gelaufen, seither ohne neue Fassung. Ergebnis eintragen.`
+  },
+  /**
+   * Eine vergangene Woche — vor der aktuellen —, deren Wochenkopf nicht erledigt ist: Der
+   * Status der Woche ist der ihres Kopfs (Glossar *Wochenkopf*), sie gälte sonst als noch
+   * laufend oder als Entwurf. Ein verworfener Kopf zählt nicht, er ist nie einer gewesen.
+   */
+  'woche-offen': (kopf, { heute }) => {
+    const { woche, status, titel } = kopf.stand
+    if (!woche || woche >= isoWoche(heute) || status === 'erledigt' || status === 'verworfen') return null
+    return `Woche ${woche} ist vorbei, ihr Wochenkopf „${titel}“ (${kopf.id}) ist ${status}. `
+      + 'Mit einem Rückblick abschließen und den Wochenkopf auf erledigt setzen.'
   },
 }
 

@@ -85,10 +85,20 @@ const BEOBACHTUNG = { art: 'beobachtung', titel: 'Longrun bricht nach 25 km ein'
 const FORM = { art: 'form', titel: 'Form', text: 'HM-Bestzeit 1:24, VDOT 52.', status: 'aktiv', urheber: 'claude' }
 const RENNEN = { art: 'rennen', titel: 'Halbmarathon Berlin', datum: '2027-04-04', status: 'aktiv', urheber: 'athlet' }
 const BLOCK = { art: 'block', titel: 'Grundlage Winter', von_kw: '2026-W49', bis_kw: '2027-W04', status: 'aktiv', urheber: 'athlet' }
+// Die Woche der Uhr (Mittwoch, 2026-12-09) ist 2026-W50: Montag 2026-12-07 bis Sonntag 2026-12-13.
+const WOCHENKOPF = { art: 'wochenkopf', titel: 'Entlastung nach dem Block', woche: '2026-W50', status: 'aktiv', urheber: 'claude' }
+const RUECKBLICK = { art: 'rueckblick', titel: 'Rückblick', woche: '2026-W50', status: 'aktiv', urheber: 'claude' }
+const TAG = { art: 'tag', titel: 'Schwelle 3×10 min', datum: '2026-12-08', status: 'aktiv', urheber: 'athlet', schluessel: true }
+const MELDUNG = { art: 'meldung', titel: 'Beine schwer nach der Schwelle', datum: '2026-12-08T19:30', status: 'aktiv', urheber: 'athlet' }
 
 /** Claude ruft ein Verfahren (oder ein anderes Tool ohne Argumente) auf. */
 async function rufe(name: string, client = claude): Promise<Antwort> {
   return alsAntwort(await client.callTool({ name, arguments: {} }))
+}
+
+/** Claude liest eine Woche. */
+async function woche(kw: string, argumente: Record<string, unknown> = {}, client = claude): Promise<Antwort> {
+  return alsAntwort(await client.callTool({ name: 'get_week', arguments: { kw, ...argumente } }))
 }
 
 /** Der Anhang eines Verfahrens: der letzte Text-Block hinter dem Verfahrenstext. */
@@ -104,11 +114,18 @@ beforeEach(async () => {
 })
 
 describe('Prüfungen der Art-Registry', () => {
-  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw und ein Rennen ohne Datum werden abgelehnt', async () => {
+  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw, ein Rennen, Tag oder eine Meldung ohne Datum und ein Wochenkopf oder Rückblick ohne Woche werden abgelehnt', async () => {
     const { von_kw: _ohneVon, ...blockOhneVon } = BLOCK
     const { datum: _ohneDatum, ...rennenOhneDatum } = RENNEN
+    const { datum: _tagOhneDatum, ...tagOhneDatum } = TAG
+    const { datum: _meldungOhneDatum, ...meldungOhneDatum } = MELDUNG
+    const { woche: _kopfOhneWoche, ...kopfOhneWoche } = WOCHENKOPF
+    const { woche: _rueckblickOhneWoche, ...rueckblickOhneWoche } = RUECKBLICK
 
-    const antwort = await schreibe([{ art: 'regel', text: 'nur Text' }, blockOhneVon, rennenOhneDatum])
+    const antwort = await schreibe([
+      { art: 'regel', text: 'nur Text' }, blockOhneVon, rennenOhneDatum,
+      tagOhneDatum, meldungOhneDatum, kopfOhneWoche, rueckblickOhneWoche,
+    ])
 
     expect(antwort.isError).toBe(true)
     for (const feld of ['titel', 'status', 'urheber']) {
@@ -116,6 +133,12 @@ describe('Prüfungen der Art-Registry', () => {
     }
     expect(antwort.text).toMatch(/Eintrag 2 · Feld `von_kw` · feld\.pflicht/)
     expect(antwort.text).toMatch(/Eintrag 3 · Feld `datum` · feld\.pflicht/)
+    // Ein Tag ohne Datum hätte keinen Platz in der Woche.
+    expect(antwort.text).toMatch(/Eintrag 4 · Feld `datum` · feld\.pflicht/)
+    expect(antwort.text).toMatch(/Eintrag 5 · Feld `datum` · feld\.pflicht/)
+    // Wochenkopf und Rückblick brauchen die Woche ausdrücklich.
+    expect(antwort.text).toMatch(/Eintrag 6 · Feld `woche` · feld\.pflicht/)
+    expect(antwort.text).toMatch(/Eintrag 7 · Feld `woche` · feld\.pflicht/)
   })
 
   it('feld.unbekannt: ein vertipptes Feld wird abgelehnt, statt still wegzufallen', async () => {
@@ -161,6 +184,17 @@ describe('Prüfungen der Art-Registry', () => {
     expect(kalender.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.format/)
     expect(kalender.text).toMatch(/Eintrag 3 · Feld `von_kw` · feld\.format/)
     expect(kalender.text).toMatch(/Eintrag 3 · Feld `bis_kw` · feld\.format/)
+
+    // Eine Meldung trägt einen Zeitpunkt, ein Tag nur ein Datum.
+    const zeitpunkt = await schreibe([
+      { ...MELDUNG, datum: '2026-12-08 19:30' },
+      { ...MELDUNG, titel: 'Spät', datum: '2026-12-08T25:00' },
+      { ...TAG, datum: '2026-12-08T07:30' },
+    ])
+    expect(zeitpunkt.text).toMatch(/Eintrag 1 · Feld `datum` · feld\.format: .*YYYY-MM-DDTHH:MM/)
+    expect(zeitpunkt.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.format/)
+    expect(zeitpunkt.text).toMatch(/Eintrag 3 · Feld `datum` · feld\.format/)
+    await lege([MELDUNG, { ...MELDUNG, titel: 'Gut geschlafen', datum: '2026-12-09' }])
   })
 
   it('art.unbekannt: eine unbekannte Art wird abgelehnt', async () => {
@@ -173,7 +207,8 @@ describe('Prüfungen der Art-Registry', () => {
   })
 
   it('art.noch-nicht-unterstuetzt: eine Kern-Art, die das Buch noch nicht kennt, wird abgelehnt', async () => {
-    const antwort = await schreibe([{ ...REGEL, art: 'tag' }])
+    // Die Bewertung kommt mit #96: Ihre Woche ergibt sich aus der Aktivität im Archiv.
+    const antwort = await schreibe([{ ...REGEL, art: 'bewertung', aktivitaet_id: 1 }])
 
     expect(antwort.isError).toBe(true)
     expect(antwort.text).toContain('art.noch-nicht-unterstuetzt')
@@ -267,7 +302,7 @@ describe('Prüfungen der Art-Registry', () => {
     expect(richtig.text).toContain(`von_kw: 2027-W05 · bis_kw: 2027-W12 · zielrennen: ${rennen}`)
   })
 
-  it('art.obergrenze: eine zweite Konfiguration, ein zweites Profil, eine zweite Form oder Baseline wird abgelehnt, auch neben einer erledigten', async () => {
+  it('art.obergrenze: eine zweite Konfiguration, ein zweites Profil, eine zweite Form oder Baseline wird abgelehnt, auch neben einer erledigten; ebenso ein zweiter Wochenkopf oder Rückblick je Woche und ein zweiter Tag je Datum', async () => {
     const erste = await lege(['konfiguration', 'profil', 'form', 'baseline'].map(art => ({
       art, titel: `Erste ${art}`, status: 'erledigt', urheber: 'claude',
     })))
@@ -285,6 +320,30 @@ describe('Prüfungen der Art-Registry', () => {
     // Gezählt wird nur, was nicht verworfen ist.
     await lege([{ id: erste[2], status: 'verworfen', warum: 'falsch erfasst' }])
     await lege([{ ...FORM, titel: 'Zweite form' }])
+
+    // Je Woche: ein Wochenkopf (auch neben einem erledigten) und ein Rückblick; je Datum: ein Tag.
+    const [kopf, rueckblick, tag] = await lege([{ ...WOCHENKOPF, status: 'erledigt' }, RUECKBLICK, TAG])
+
+    const jeWoche = await schreibe([
+      { ...WOCHENKOPF, titel: 'Zweiter Kopf' },
+      { ...RUECKBLICK, titel: 'Zweiter Rückblick' },
+      { ...TAG, titel: 'Doch locker', schluessel: false },
+    ])
+
+    expect(jeWoche.isError).toBe(true)
+    expect(jeWoche.text).toMatch(new RegExp(`Eintrag 1 · Feld \`art\` · art\\.obergrenze: .*je Woche.*${kopf}`))
+    expect(jeWoche.text).toMatch(new RegExp(`Eintrag 2 · Feld \`art\` · art\\.obergrenze: .*je Woche.*${rueckblick}`))
+    expect(jeWoche.text).toMatch(new RegExp(`Eintrag 3 · Feld \`art\` · art\\.obergrenze: .*je Datum.*${tag}`))
+
+    // In einer anderen Woche und an einem anderen Datum ist Platz.
+    await lege([
+      { ...WOCHENKOPF, titel: 'Zweiter Kopf', woche: '2026-W51' },
+      { ...RUECKBLICK, woche: '2026-W51' },
+      { ...TAG, titel: 'Doch locker', datum: '2026-12-09' },
+    ])
+    // Einen Tag auf ein belegtes Datum zu verschieben, ist derselbe Fehler.
+    const verschoben = await schreibe([{ id: tag, datum: '2026-12-09', warum: 'getauscht' }])
+    expect(verschoben.text).toMatch(new RegExp(`Eintrag 1 \\(${tag}\\) · Feld \`art\` · art\\.obergrenze`))
   })
 
   it('block.von-nicht-nach-bis: ein Block, der nach seinem Ende beginnt, wird abgelehnt', async () => {
@@ -331,6 +390,37 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.isError).toBe(true)
     expect(antwort.text).toContain('sperre.hoechstens-zehn')
     expect((await suche({ art: 'regel' })).text).not.toContain(REGEL.titel)
+  })
+
+  it('woche.aus-datum: ein Tag oder eine Meldung mit einer Woche, die nicht zum Datum passt, wird abgelehnt', async () => {
+    const antwort = await schreibe([
+      { ...TAG, woche: '2026-W51' },
+      // Der Neujahrstag 2027 ist ein Freitag und gehört nach ISO noch zur Woche 2026-W53.
+      { ...MELDUNG, datum: '2027-01-01T08:00', woche: '2027-W01' },
+    ])
+
+    expect(antwort.isError).toBe(true)
+    expect(antwort.text).toMatch(/Eintrag 1 · Feld `woche` · woche\.aus-datum: .*2026-12-08.*2026-W50/)
+    expect(antwort.text).toMatch(/Eintrag 2 · Feld `woche` · woche\.aus-datum: .*2027-01-01.*2026-W53/)
+
+    // Eine passende Woche ist erlaubt, nötig ist sie nicht.
+    await lege([{ ...TAG, woche: '2026-W50' }, { ...MELDUNG, datum: '2027-01-01T08:00' }])
+  })
+
+  it('meldung.nur-verwerfen: eine Meldung lässt sich nach der ersten Fassung nur noch verwerfen', async () => {
+    const [id] = await lege([MELDUNG])
+
+    const geaendert = await schreibe([{ id, text: 'doch nicht so schwer', warum: 'nachgefragt' }])
+    const erledigt = await schreibe([{ id, status: 'erledigt', warum: 'besprochen' }])
+    const verworfenMitText = await schreibe([{ id, status: 'verworfen', titel: 'Anders', warum: 'falsch' }])
+
+    expect(geaendert.isError).toBe(true)
+    expect(geaendert.text).toMatch(new RegExp(`Eintrag 1 \\(${id}\\) · Feld \`text\` · meldung\\.nur-verwerfen`))
+    expect(erledigt.text).toMatch(new RegExp(`Eintrag 1 \\(${id}\\) · Feld \`status\` · meldung\\.nur-verwerfen`))
+    expect(verworfenMitText.text).toMatch(new RegExp(`Feld \`titel\` · meldung\\.nur-verwerfen`))
+    // Verwerfen geht, und das Warum bleibt Pflicht.
+    expect((await schreibe([{ id, status: 'verworfen' }])).text).toContain('warum.pflicht')
+    await lege([{ id, status: 'verworfen', warum: 'dem falschen Tag zugeordnet' }])
   })
 
   it('hat für jede Prüfung der Registry genau einen Test, benannt nach ihr', () => {
@@ -708,6 +798,23 @@ describe('Zu klären', () => {
     expect(zuKlaeren).not.toContain(`(${kommend},`)
   })
 
+  it('nennt eine vergangene Woche, deren Wochenkopf nicht erledigt ist', async () => {
+    const [offen, entwurf, erledigt, verworfen, aktuell] = await lege([
+      { ...WOCHENKOPF, titel: 'Schwellenwoche', woche: '2026-W48' },
+      { ...WOCHENKOPF, titel: 'Nie gestartet', woche: '2026-W47', status: 'vorgeschlagen' },
+      { ...WOCHENKOPF, titel: 'Abgeschlossen', woche: '2026-W49', status: 'erledigt' },
+      { ...WOCHENKOPF, titel: 'Verworfen', woche: '2026-W46', status: 'verworfen' },
+      WOCHENKOPF,
+    ])
+
+    const text = (await anhang())!
+    const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN))
+
+    expect(zuKlaeren).toMatch(new RegExp(`Woche 2026-W48 ist vorbei.*„Schwellenwoche“ \\(${offen}\\) ist aktiv`))
+    expect(zuKlaeren).toMatch(new RegExp(`Woche 2026-W47 ist vorbei.*\\(${entwurf}\\) ist vorgeschlagen`))
+    for (const id of [erledigt, verworfen, aktuell]) expect(zuKlaeren).not.toContain(`(${id})`)
+  })
+
   it('nennt Einträge, die seit mehr als 14 Tagen vorgeschlagen sind, gerechnet ab dem letzten Wechsel auf vorgeschlagen', async () => {
     stelleUhr('2026-11-01T10:00:00Z')
     const [alt, zurueck, frisch] = await lege([
@@ -734,6 +841,144 @@ describe('Zu klären', () => {
     // Seit dem 25. und 26. November: 15 und 14 Tage.
     expect(zuKlaeren).toMatch(new RegExp(`„Frischer Vorschlag“ \\(${frisch}, regel\\) ist seit 2026-11-25 vorgeschlagen`))
     expect(zuKlaeren).not.toContain(zurueck)
+  })
+})
+
+describe('Wochen', () => {
+  const OFFENER_PUNKT = { art: 'offener_punkt', titel: 'Laktattest buchen', woche: '2026-W49', status: 'aktiv', urheber: 'claude' }
+
+  /** Claude legt eine Woche im alten Format an, wie vor dem Umstieg. */
+  const legacyWoche = (kw: string, content: string) => claude.callTool({ name: 'set_week', arguments: { kw, content } })
+
+  it('Tag und Meldung bekommen ihre Woche aus dem Datum', async () => {
+    const antwort = await schreibe([TAG, { ...MELDUNG, datum: '2027-01-01T08:00' }])
+
+    expect(antwort.isError, antwort.text).toBe(false)
+    expect(antwort.text).toContain('art: tag · status: aktiv · urheber: athlet · woche: 2026-W50 · datum: 2026-12-08 · schluessel: true')
+    expect(antwort.text).toContain('art: meldung · status: aktiv · urheber: athlet · woche: 2026-W53 · datum: 2027-01-01T08:00')
+
+    // Wird der Tag verschoben, wandert er mit seinem Datum in die andere Woche.
+    const [tag] = idsIn(antwort.text)
+    await lege([{ id: tag, datum: '2026-12-15', warum: 'verschoben' }])
+    expect((await woche('2026-W51')).text).toContain(`id: ${tag} · art: tag · status: aktiv · urheber: athlet · woche: 2026-W51 · datum: 2026-12-15`)
+    expect((await woche('2026-W50')).text).not.toContain(TAG.titel)
+  })
+
+  it('eine neue Woche zeigt Wochenkopf, Rückblick, die Tage mit ihren Meldungen und die übrigen Einträge der Woche', async () => {
+    stelleUhr('2026-12-02T10:00:00Z')
+    const [punkt] = await lege([OFFENER_PUNKT])
+    stelleUhr('2026-12-09T10:00:00Z')
+    const ids = await lege([
+      { ...WOCHENKOPF, text: 'Umfang −20 %, eine Schwelle am Dienstag.' },
+      { ...MELDUNG, text: 'RPE 8, Waden fest.' },
+      { ...TAG, text: '3×10 min @ 3:50, 2 min Trabpause.' },
+      { ...TAG, titel: 'Locker 8 km', datum: '2026-12-07', schluessel: false },
+      { ...MELDUNG, titel: 'Gut geschlafen', datum: '2026-12-09T07:10' },
+      { art: 'entscheidung', titel: 'Kein Krafttraining diese Woche', woche: '2026-W50', status: 'aktiv', urheber: 'athlet' },
+      { ...BEOBACHTUNG, woche: '2026-W50' },
+      { ...RUECKBLICK, text: 'Noch offen.' },
+    ])
+    const [kopf, meldung, tag, , , entscheidung, , rueckblick] = ids
+
+    const { text, isError } = await woche('2026-W50')
+
+    expect(isError).toBe(false)
+    expect(text).toMatch(/^# Woche 2026-W50 \(2026-12-07 bis 2026-12-13\)/)
+    const reihenfolge = [
+      '## Wochenkopf', `id: ${kopf}`, '## Rückblick', `id: ${rueckblick}`,
+      '## Montag, 2026-12-07', '### Locker 8 km',
+      '## Dienstag, 2026-12-08', `id: ${tag}`, `id: ${meldung}`,
+      '## Mittwoch, 2026-12-09', '### Gut geschlafen',
+      '## Beobachtungen', '## Entscheidungen', `id: ${entscheidung}`,
+      '## Offene Punkte früherer Wochen', `id: ${punkt}`,
+    ]
+    const positionen = reihenfolge.map(t => text.indexOf(t))
+    for (const [i, p] of positionen.entries()) expect(p, reihenfolge[i]).toBeGreaterThan(-1)
+    expect([...positionen].sort((a, b) => a - b)).toEqual(positionen)
+    // Kopfzeilen in den Feldnamen des Schreib-Tools, mit Text.
+    expect(text).toContain(`### Schwelle 3×10 min\nid: ${tag} · art: tag · status: aktiv · urheber: athlet · woche: 2026-W50 · datum: 2026-12-08 · schluessel: true · stand: 2026-12-09\n3×10 min @ 3:50`)
+    expect(text).toContain(`id: ${meldung} · art: meldung · status: aktiv · urheber: athlet · woche: 2026-W50 · datum: 2026-12-08T19:30`)
+    // Tage ohne Einträge stehen nicht da.
+    expect(text).not.toContain('Donnerstag')
+  })
+
+  it('ein aktiver offener Punkt aus einer früheren Woche erscheint in jeder späteren Woche, ein erledigter nicht', async () => {
+    stelleUhr('2026-12-02T10:00:00Z')
+    const [aktiv, erledigt] = await lege([OFFENER_PUNKT, { ...OFFENER_PUNKT, titel: 'Schuhe bestellen' }])
+    stelleUhr('2026-12-09T10:00:00Z')
+    await lege([{ id: erledigt, status: 'erledigt', warum: 'bestellt' }])
+
+    // Die aktuelle Woche hat selbst noch keinen Eintrag.
+    const text = (await woche('2026-W50')).text
+
+    expect(text).toContain('## Offene Punkte früherer Wochen')
+    expect(text).toContain(`### Laktattest buchen\nid: ${aktiv} · art: offener_punkt · status: aktiv · urheber: claude · woche: 2026-W49`)
+    expect(text).not.toContain('Schuhe bestellen')
+    expect((await woche('2027-W02')).text).toContain(`id: ${aktiv}`)
+    // In ihrer eigenen Woche steht er bei den Einträgen der Woche, davor gar nicht.
+    const eigene = (await woche('2026-W49')).text
+    expect(eigene).toContain(`## Offene Punkte\n\n### Laktattest buchen`)
+    expect(eigene).not.toContain('früherer Wochen')
+    expect((await woche('2026-W48')).text).toBe('')
+  })
+
+  it('eine Woche zeigt die Fassungen eines Tags nur mit fassungen: true', async () => {
+    stelleUhr('2026-12-06T18:00:00Z')
+    const [tag] = await lege([{ ...TAG, text: '3×10 min @ 3:50' }])
+    stelleUhr('2026-12-08T06:00:00Z')
+    await lege([{ id: tag, text: '3×8 min @ 3:50', warum: 'Wade zwickt' }])
+
+    const ohne = (await woche('2026-W50')).text
+    const mit = (await woche('2026-W50', { fassungen: true })).text
+
+    expect(ohne).toContain('3×8 min @ 3:50')
+    expect(ohne).not.toContain('3×10 min @ 3:50')
+    expect(ohne).not.toContain('Fassung 1')
+    expect(mit).toContain('Fassung 1 · stand: 2026-12-06')
+    expect(mit).toContain('3×10 min @ 3:50')
+    expect(mit).toContain('Fassung 2 · stand: 2026-12-08 · warum: Wade zwickt')
+  })
+
+  it('eine Legacy-Woche wird unverändert geliefert', async () => {
+    const markdown = '# KW 48\n\n## Plan\n| Tag | Soll |\n|---|---|\n| Mo | Ruhe |\n'
+    await legacyWoche('2026-W48', markdown)
+
+    expect((await woche('2026-W48')).text).toBe(markdown)
+    expect((await woche('2026-W47')).text).toBe('')
+  })
+
+  it('eine Umstiegswoche liefert zuerst das Markdown, darunter die Einträge', async () => {
+    const markdown = '# KW 50\n\n## Entwurf\nMo Ruhe, Di Schwelle'
+    await legacyWoche('2026-W50', markdown)
+    const [tag] = await lege([TAG])
+
+    const text = (await woche('2026-W50')).text
+
+    expect(text.startsWith(`${markdown}\n\n`)).toBe(true)
+    expect(text.indexOf('# Woche 2026-W50')).toBeGreaterThan(markdown.length)
+    expect(text.indexOf(`id: ${tag}`)).toBeGreaterThan(text.indexOf('# Woche 2026-W50'))
+  })
+
+  it('die Wochenliste enthält alte und neue Wochen, jede einmal, aufsteigend', async () => {
+    await legacyWoche('2026-W50', '# KW 50')
+    await legacyWoche('2026-W48', '# KW 48')
+    await lege([
+      TAG,
+      { ...WOCHENKOPF, woche: '2026-W51' },
+      { ...BEOBACHTUNG, woche: '2026-W49' },
+      REGEL,
+      // Eine Woche aus nur Verworfenem zeigt nichts und steht deshalb nicht in der Liste.
+      { ...WOCHENKOPF, woche: '2026-W52', status: 'verworfen' },
+    ])
+
+    expect(JSON.parse((await rufe('list_weeks')).text)).toEqual(['2026-W48', '2026-W49', '2026-W50', '2026-W51'])
+  })
+
+  it('zwei Tage derselben Woche mit gleichem Titel sind kein Duplikat', async () => {
+    await lege([
+      { ...TAG, titel: 'Locker 8 km', datum: '2026-12-07', schluessel: false },
+      { ...TAG, titel: 'Locker 8 km', datum: '2026-12-09', schluessel: false },
+    ])
   })
 })
 

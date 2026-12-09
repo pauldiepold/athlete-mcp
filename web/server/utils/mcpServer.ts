@@ -33,6 +33,7 @@ import { ARTEN, beschreibeArten, STATUS, URHEBER } from '@shared/steuerung/arten
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/trainingsbuch'
+import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woche'
 // Die Verfahrenstexte als Rohtext ins Bundle (ADR-0008). Nitro löst `.md`-Importe von
 // sich aus zu einem String auf; für Vitest tut das der Plugin in web/vitest.config.ts.
 import verfahrenMakro from '@shared/steuerung/verfahren/makroperiodisierung.md'
@@ -413,15 +414,20 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
     },
   )
 
+  // Seit #91 kennen beide Tools alte und neue Wochen. Die Zusammensetzung steht in
+  // `@shared/steuerung/woche` und ist dieselbe, die das Web zeigt (#92).
   server.registerTool(
     'list_weeks',
     {
       title: 'Wochen auflisten',
       annotations: LESEN_INTERN,
-      description: `Listet die vorhandenen Wochen-Keys (kw, aufsteigend; leer bei keinem Eintrag). ${STEUERUNG_HINT}`,
+      description:
+        'Listet die Wochen des Trainingsbuchs als JSON-Array von Wochen-Keys (kw, YYYY-Www, '
+        + 'aufsteigend; leer, wenn es keine gibt): Wochen im alten Format und Wochen mit '
+        + 'Einträgen, jede einmal. Lesen mit get_week.',
       inputSchema: {},
     },
-    async () => text(JSON.stringify(await store.listWochen(userId))),
+    async () => text(JSON.stringify(await listeWochen(db, userId))),
   )
 
   server.registerTool(
@@ -429,10 +435,24 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
     {
       title: 'Woche lesen',
       annotations: LESEN_INTERN,
-      description: `Liefert eine Woche als rohes Markdown (leer, wenn die kw nicht existiert). ${STEUERUNG_HINT}`,
-      inputSchema: { kw: KW_SCHEMA },
+      description:
+        'Liefert eine Woche des Trainingsbuchs in einem Aufruf: Wochenkopf (sein Status ist '
+        + 'der Status der Woche), Rückblick, je Datum den Tag (das vereinbarte Soll) mit den '
+        + 'Meldungen darunter, die übrigen Einträge der Woche (Entscheidungen, offene Punkte, '
+        + 'Beobachtungen …) und alle noch aktiven offenen Punkte früherer Wochen mit ihrer '
+        + `Herkunftswoche. Einträge stehen im Format von ${TOOL_SCHREIBEN}, Verworfenes findet `
+        + `${TOOL_SUCHEN}. Eine Woche im alten Format kommt als ihr Markdown, unverändert; hat `
+        + 'sie auch Einträge, steht das Markdown oben und die Einträge darunter. Leer, wenn es '
+        + 'zu der Woche nichts gibt. Mit `fassungen: true` kommen die früheren Fassungen je '
+        + 'Eintrag samt Warum mit (z. B. was vor einer Einheit vereinbart war). Coach-Plan, '
+        + 'Aktivitäten und Körperdaten stehen nicht darin: get_planned_workouts, '
+        + `get_activities, get_body_metrics_range. ${BUCH_BEGRIFFE}`,
+      inputSchema: {
+        kw: KW_SCHEMA,
+        fassungen: z.boolean().default(false).describe('Frühere Fassungen je Eintrag mitliefern (Default: nein)'),
+      },
     },
-    async ({ kw }) => text(await store.getWoche(userId, kw)),
+    async ({ kw, fassungen }) => text(wocheAlsMarkdown(await leseWoche(db, userId, kw, { fassungen }))),
   )
 
   server.registerTool(
@@ -477,8 +497,8 @@ const EINTRAG_SCHEMA = z.looseObject({
   text: eintragsFeld(z.string(), 'Der Inhalt als Markdown.'),
   status: eintragsFeld(z.string().meta({ enum: [...STATUS] }), 'Beim Anlegen Pflicht. vorgeschlagen = von dir angeregt, noch nicht angenommen.'),
   urheber: eintragsFeld(z.string().meta({ enum: [...URHEBER] }), 'Wessen Aussage oder Vorgabe. Beim Anlegen Pflicht.'),
-  woche: eintragsFeld(z.string().meta({ pattern: '^\\d{4}-W\\d{2}$' }), 'Kalenderwoche YYYY-Www. Ohne Woche gehört der Eintrag zu den Grundlagen.'),
-  datum: eintragsFeld(z.string(), 'Datum YYYY-MM-DD, bei Meldungen mit Uhrzeit.'),
+  woche: eintragsFeld(z.string().meta({ pattern: '^\\d{4}-W\\d{2}$' }), 'Kalenderwoche YYYY-Www. Ohne Woche gehört der Eintrag zu den Grundlagen. Bei Tag und Meldung setzt der Server sie aus dem Datum.'),
+  datum: eintragsFeld(z.string(), 'Datum YYYY-MM-DD; bei Meldungen der Zeitpunkt YYYY-MM-DDTHH:MM (Ortszeit).'),
   aktivitaet_id: eintragsFeld(z.number().int(), 'Die Id einer Aktivität aus get_activities.'),
   block: eintragsFeld(z.string(), 'ID des Blocks, für den der Eintrag gilt. Ohne Block gilt er dauerhaft.'),
   von_kw: eintragsFeld(z.string(), 'Erste Kalenderwoche eines Blocks, YYYY-Www.'),
