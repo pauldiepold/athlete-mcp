@@ -29,8 +29,10 @@ import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
+import { ARTEN, beschreibeArten, STATUS, URHEBER } from '@shared/steuerung/arten'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 import { SteuerungStore } from '@shared/steuerung/steuerungStore'
+import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/trainingsbuch'
 // Die Verfahrenstexte als Rohtext ins Bundle (ADR-0008). Nitro löst `.md`-Importe von
 // sich aus zu einem String auf; für Vitest tut das der Plugin in web/vitest.config.ts.
 import verfahrenMakro from '@shared/steuerung/verfahren/makroperiodisierung.md'
@@ -58,6 +60,18 @@ const SCHREIBEN: ToolAnnotations = {
   idempotentHint: true,
   openWorldHint: false,
 }
+// Einträge schreiben (Issue #89): nicht idempotent — derselbe Aufruf zweimal legt eine
+// zweite Fassung an (oder scheitert am Duplikat-Schutz). Destruktiv ist es nicht: Jede
+// Änderung ist eine neue Fassung, nichts wird überschrieben oder gelöscht.
+const EINTRAEGE_SCHREIBEN: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+}
+
+/** Die Namen der Tools des Trainingsbuchs; sie stehen in `@shared/steuerung/trainingsbuch`. */
+export { TOOL_SCHREIBEN as TOOL_TRAININGSBUCH_SCHREIBEN, TOOL_SUCHEN as TOOL_TRAININGSBUCH_SUCHEN }
 
 /** Alles, was die Tools eines Requests brauchen. */
 export interface McpKontext {
@@ -74,6 +88,11 @@ export interface McpKontext {
    * statt konfiguriert; `WEB_BASE_URL` ist damit entfallen.
    */
   origin: string
+  /**
+   * Die Uhr für Fassungen und deren Datum. Standard: echte Zeit; Tests setzen ein festes
+   * „jetzt", damit `stand:` vorhersagbar ist.
+   */
+  jetzt?: () => Date
 }
 
 const PLAN_HINT =
@@ -348,7 +367,8 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
 }
 
 /** Steuerungs-Kontext: eigenes Write-Modell in D1 (Steuerungsplan + Wochen). */
-function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void {
+function registerSteuerung(server: McpServer, kontext: McpKontext): void {
+  const { userId, db } = kontext
   const store = new SteuerungStore(db)
   const ok = text('ok')
 
@@ -416,6 +436,110 @@ function registerSteuerung(server: McpServer, { userId, db }: McpKontext): void 
       await store.setWoche(userId, kw, content)
       return ok
     },
+  )
+
+  registerTrainingsbuch(server, kontext)
+}
+
+/**
+ * Ein Feld eines Eintrags im Eingabeschema. Die Wertelisten (`enum`) und Muster stehen
+ * nur als Metadaten im JSON-Schema, für Claude sichtbar, werden aber **nicht** von Zod
+ * erzwungen: Sonst lehnte das SDK den ganzen Aufruf mit einer eigenen Meldung ab, bevor
+ * die Art-Registry alle Verstöße mit Eintrag, Feld und Prüfung nennen kann.
+ */
+function eintragsFeld<T extends z.ZodType>(typ: T, beschreibung: string) {
+  return typ.nullable().optional().meta({ description: beschreibung })
+}
+
+/**
+ * Das Eingabeschema eines Eintrags. Feldnamen deutsch wie im Glossar und in der Kopfzeile
+ * des Lieferformats. Unbekannte Felder lässt das Schema durch, damit die Prüfung sie als
+ * `feld.unbekannt` meldet, statt sie still zu verwerfen.
+ */
+const EINTRAG_SCHEMA = z.looseObject({
+  id: z.string().optional().meta({ description: 'Nur bei einer Änderung: die ID des Eintrags (z. B. e57). Ohne id wird ein Eintrag angelegt.' }),
+  art: z.string().meta({ enum: [...ARTEN] }).optional().meta({ description: 'Was der Eintrag ist. Beim Anlegen Pflicht, danach unveränderlich.' }),
+  titel: eintragsFeld(z.string(), 'Eine Zeile, für sich verständlich. Beim Anlegen Pflicht.'),
+  text: eintragsFeld(z.string(), 'Der Inhalt als Markdown.'),
+  status: eintragsFeld(z.string().meta({ enum: [...STATUS] }), 'Beim Anlegen Pflicht. vorgeschlagen = von dir angeregt, noch nicht angenommen.'),
+  urheber: eintragsFeld(z.string().meta({ enum: [...URHEBER] }), 'Wessen Aussage oder Vorgabe. Beim Anlegen Pflicht.'),
+  woche: eintragsFeld(z.string().meta({ pattern: '^\\d{4}-W\\d{2}$' }), 'Kalenderwoche YYYY-Www. Ohne Woche gehört der Eintrag zu den Grundlagen.'),
+  datum: eintragsFeld(z.string(), 'Datum YYYY-MM-DD, bei Meldungen mit Uhrzeit.'),
+  aktivitaet_id: eintragsFeld(z.number().int(), 'Die Id einer Aktivität aus get_activities.'),
+  block: eintragsFeld(z.string(), 'ID des Blocks, für den der Eintrag gilt. Ohne Block gilt er dauerhaft.'),
+  von_kw: eintragsFeld(z.string(), 'Erste Kalenderwoche eines Blocks, YYYY-Www.'),
+  bis_kw: eintragsFeld(z.string(), 'Letzte Kalenderwoche eines Blocks, YYYY-Www.'),
+  zielrennen: eintragsFeld(z.string(), 'ID des Rennens, auf das ein Block zielt.'),
+  schluessel: eintragsFeld(z.boolean(), 'Der Tag trägt eine Schlüsseleinheit.'),
+  sperre: eintragsFeld(z.boolean(), 'Sperrt einen verworfenen Eintrag als Fehler, den du nicht wiederholst. Höchstens zehn.'),
+  warum: z.string().optional().meta({ description: 'Ab der zweiten Fassung Pflicht: was sich ändert und weshalb, kurz.' }),
+})
+
+const BUCH_BEGRIFFE =
+  'Eintrag, Art, Fassung, Status und Sperre sind Begriffe des Modells: Gegenüber dem '
+  + 'Athleten verwendest du sie nicht, er spricht von seinem Trainingsbuch, seinen '
+  + 'Grundlagen und seinen Wochen.'
+
+/**
+ * Das Trainingsbuch aus Einträgen mit Fassungen (ADR-0010, Issue #89): ein Schreib-Tool
+ * für Listen und eine Suche. Was für welche Art gilt, steht in der Art-Registry
+ * (ADR-0015); Schema-Enum und der Teil der Beschreibung, der Felder je Art nennt, lesen
+ * daraus.
+ */
+function registerTrainingsbuch(server: McpServer, { userId, db, jetzt }: McpKontext): void {
+  const buch = () => new Trainingsbuch(db, userId, jetzt)
+
+  server.registerTool(
+    TOOL_SCHREIBEN,
+    {
+      title: 'Trainingsbuch schreiben',
+      annotations: EINTRAEGE_SCHREIBEN,
+      description:
+        'Schreibt Einträge ins Trainingsbuch des Athleten: eine Liste, atomar — gespeichert '
+        + 'werden alle oder keiner. Ohne `id` wird ein Eintrag angelegt (Pflicht: art, titel, '
+        + 'status, urheber). Mit `id` entsteht eine neue Fassung: Schick nur die geänderten '
+        + 'Felder und ein kurzes `warum`; alles andere bleibt wie in der letzten Fassung, ein '
+        + 'ausdrückliches null leert ein Feld. Gelöscht wird nichts: Falsches wird verworfen '
+        + '(status verworfen, mit warum). Eine Sperre gibt es nur an verworfenen Einträgen, '
+        + 'höchstens zehn. Ein fehlerhafter Aufruf nennt alle Verstöße mit Eintrag, Feld und '
+        + 'Prüfung; die Antwort auf einen gelungenen zeigt die gespeicherten Einträge mit ihren '
+        + `IDs. ${beschreibeArten()} ${BUCH_BEGRIFFE}`,
+      inputSchema: {
+        eintraege: z.array(EINTRAG_SCHEMA).min(1).describe('Die Einträge dieses Aufrufs, neue und geänderte gemischt'),
+        umzug_abgeschlossen: z
+          .boolean()
+          .optional()
+          .describe('Schließt den Umzug alter Grundlagen ab. Noch nicht verfügbar: wird abgelehnt.'),
+      },
+    },
+    async ({ eintraege, umzug_abgeschlossen }) => {
+      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[], umzug_abgeschlossen === true)
+      return { ...text(antwort), ...(fehler ? { isError: true } : {}) }
+    },
+  )
+
+  server.registerTool(
+    TOOL_SUCHEN,
+    {
+      title: 'Trainingsbuch durchsuchen',
+      annotations: LESEN_INTERN,
+      description:
+        'Durchsucht das Trainingsbuch des Athleten nach Art, Status, Woche, Block oder '
+        + 'Änderungen seit einem Tag. Mit `fassungen: true` kommen alle früheren Fassungen je '
+        + 'Eintrag samt Warum mit (z. B. „Wie lautete die Ampel im Oktober?"). Die Antwort '
+        + `steht im selben Format, das ${TOOL_SCHREIBEN} annimmt. Die geltenden Grundlagen `
+        + 'liefern get_playbook_week und get_playbook_season schon mit; suche für Erledigtes, '
+        + `Verworfenes, Einträge einer Woche und frühere Fassungen. ${BUCH_BEGRIFFE}`,
+      inputSchema: {
+        art: z.enum(ARTEN).optional().describe('Nur Einträge dieser Art'),
+        status: z.enum(STATUS).optional().describe('Nur Einträge mit diesem Status'),
+        woche: KW_SCHEMA.optional(),
+        block: z.string().regex(/^e\d+$/, 'ID eines Eintrags, z. B. e12').optional().describe('Nur Einträge, die für diesen Block gelten (ID)'),
+        seit: DATUM_SCHEMA.optional().describe('Nur Einträge mit einer Fassung an diesem Tag oder später (YYYY-MM-DD)'),
+        fassungen: z.boolean().default(false).describe('Alle Fassungen je Eintrag mitliefern (Default: nein)'),
+      },
+    },
+    async filter => text(await buch().suche(filter)),
   )
 }
 
@@ -519,27 +643,46 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
   + 'Trainingsbuch, schicken die beiden von sich aus hierher.'
 
 /**
+ * Der Anhang von Woche und Saison (ADR-0012): die geltenden Grundlagen des Athleten und
+ * die Titel seiner Sperren, als eigener Text-Block hinter dem Verfahren. Leer, solange das
+ * Buch nichts davon enthält. Ist D1 gerade nicht lesbar, bleibt das Verfahren nutzbar und
+ * sagt das in einem Satz.
+ */
+async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<string[]> {
+  try {
+    const anhang = await new Trainingsbuch(db, userId, jetzt).verfahrensAnhang()
+    return anhang ? [anhang] : []
+  }
+  catch (err) {
+    console.error('Grundlagen für den Verfahrens-Anhang nicht gelesen:', err)
+    return [`Das Trainingsbuch war eben nicht lesbar. Hol die Grundlagen bei Bedarf mit ${TOOL_SUCHEN}.`]
+  }
+}
+
+/**
  * Woche und Saison variieren nach dem Zustand der Garmin-Verbindung (Issue #82): Ohne
  * gültigen Key steht ein eigener Text-Block vor dem Verfahren (`verfahrenVorspann`).
  * Der KV wird dafür erst im Tool-Aufruf gelesen — das Bauen des Servers bleibt
- * synchron. Der Einstieg bleibt außen vor: Er liest den Verbindungszustand ohnehin
- * selbst und schickt in die Einstellungen.
+ * synchron. Hinter dem Verfahren hängen seit ADR-0012 die Grundlagen des Athleten
+ * (`grundlagenAnhang`). Der Einstieg bleibt außen vor: Er liest den Verbindungszustand
+ * ohnehin selbst und schickt in die Einstellungen, und Grundlagen gibt es dort noch keine.
  */
 function registerVerfahren(server: McpServer, kontext: McpKontext): void {
-  const mitVorspann = (verfahren: string) => async () => ({
-    content: [...(await verfahrenVorspann(kontext)), verfahren].map(t => ({ type: 'text' as const, text: t })),
-  })
+  const mitVorspannUndAnhang = (verfahren: string) => async () => {
+    const [vorspann, anhang] = await Promise.all([verfahrenVorspann(kontext), grundlagenAnhang(kontext)])
+    return { content: [...vorspann, verfahren, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
+  }
 
   server.registerTool(
     'get_playbook_week',
     { title: 'Arbeitsweise: Woche', annotations: LESEN_INTERN, description: VERFAHREN_WOCHE_BESCHREIBUNG, inputSchema: {} },
-    mitVorspann(verfahrenWoche),
+    mitVorspannUndAnhang(verfahrenWoche),
   )
 
   server.registerTool(
     'get_playbook_season',
     { title: 'Arbeitsweise: Saison', annotations: LESEN_INTERN, description: VERFAHREN_MAKRO_BESCHREIBUNG, inputSchema: {} },
-    mitVorspann(verfahrenMakro),
+    mitVorspannUndAnhang(verfahrenMakro),
   )
 
   server.registerTool(
