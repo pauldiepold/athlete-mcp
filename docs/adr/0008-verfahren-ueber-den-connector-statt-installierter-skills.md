@@ -1,6 +1,6 @@
 # Das Verfahren kommt über den Connector, nicht über installierte Skills
 
-Status: accepted (durch einen Spike auf `dev.training.pauldiepold.de` belegt, siehe unten)
+Status: accepted (durch einen Spike auf `dev.training.pauldiepold.de` belegt, siehe unten) — erweitert durch [ADR-0012](./0012-verfahrensantwort-traegt-die-grundlagen-des-athleten.md): Die Verfahrensantwort trägt die aktiven Grundlagen des Athleten.
 
 Die Anleitungen, nach denen Claude mit den Daten eines Athleten arbeitet — **Wochensteuerung**, **Makroperiodisierung** und neu das **Onboarding** —, werden als **Tool-Antworten des MCP-Servers** ausgeliefert statt als Agent Skills, die jeder Athlet in sein Claude-Konto hochlädt. Ein Claude-**Plugin** wird nicht gebaut. Der Athlet installiert damit **nichts** außer dem Connector; die drei Verfahren stehen in dem Moment zur Verfügung, in dem der Connector steht.
 
