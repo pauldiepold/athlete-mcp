@@ -82,6 +82,20 @@ async function lege(eintraege: Record<string, unknown>[], client = claude): Prom
 
 const REGEL = { art: 'regel', titel: 'Ampel vor harter Einheit', text: 'RHR ≤ 53 und HRV-Wochenschnitt ≥ 37.', status: 'aktiv', urheber: 'athlet' }
 const BEOBACHTUNG = { art: 'beobachtung', titel: 'Longrun bricht nach 25 km ein', status: 'aktiv', urheber: 'claude' }
+const FORM = { art: 'form', titel: 'Form', text: 'HM-Bestzeit 1:24, VDOT 52.', status: 'aktiv', urheber: 'claude' }
+const RENNEN = { art: 'rennen', titel: 'Halbmarathon Berlin', datum: '2027-04-04', status: 'aktiv', urheber: 'athlet' }
+const BLOCK = { art: 'block', titel: 'Grundlage Winter', von_kw: '2026-W49', bis_kw: '2027-W04', status: 'aktiv', urheber: 'athlet' }
+
+/** Claude ruft ein Verfahren (oder ein anderes Tool ohne Argumente) auf. */
+async function rufe(name: string, client = claude): Promise<Antwort> {
+  return alsAntwort(await client.callTool({ name, arguments: {} }))
+}
+
+/** Der Anhang eines Verfahrens: der letzte Text-Block hinter dem Verfahrenstext. */
+async function anhang(name = 'get_playbook_week'): Promise<string | undefined> {
+  const { content } = await claude.callTool({ name, arguments: {} }) as { content: { text: string }[] }
+  return content.length > 1 ? content.at(-1)!.text : undefined
+}
 
 beforeEach(async () => {
   stelleUhr('2026-12-09T10:00:00Z')
@@ -90,12 +104,18 @@ beforeEach(async () => {
 })
 
 describe('Prüfungen der Art-Registry', () => {
-  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber wird abgelehnt', async () => {
-    const antwort = await schreibe([{ art: 'regel', text: 'nur Text' }])
+  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw und ein Rennen ohne Datum werden abgelehnt', async () => {
+    const { von_kw: _ohneVon, ...blockOhneVon } = BLOCK
+    const { datum: _ohneDatum, ...rennenOhneDatum } = RENNEN
+
+    const antwort = await schreibe([{ art: 'regel', text: 'nur Text' }, blockOhneVon, rennenOhneDatum])
 
     expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('feld.pflicht')
-    for (const feld of ['titel', 'status', 'urheber']) expect(antwort.text).toContain(`\`${feld}\``)
+    for (const feld of ['titel', 'status', 'urheber']) {
+      expect(antwort.text).toMatch(new RegExp(`Eintrag 1 · Feld \`${feld}\` · feld\\.pflicht`))
+    }
+    expect(antwort.text).toMatch(/Eintrag 2 · Feld `von_kw` · feld\.pflicht/)
+    expect(antwort.text).toMatch(/Eintrag 3 · Feld `datum` · feld\.pflicht/)
   })
 
   it('feld.unbekannt: ein vertipptes Feld wird abgelehnt, statt still wegzufallen', async () => {
@@ -106,12 +126,20 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('`title`')
   })
 
-  it('feld.nicht-erlaubt: eine Regel mit Datum wird abgelehnt', async () => {
-    const antwort = await schreibe([{ ...REGEL, datum: '2026-12-09' }])
+  it('feld.nicht-erlaubt: eine Regel mit Datum, eine Form mit Woche oder Block und ein Block mit Block werden abgelehnt', async () => {
+    const [block] = await lege([BLOCK])
+
+    const antwort = await schreibe([
+      { ...REGEL, datum: '2026-12-09' },
+      { ...FORM, woche: '2026-W50', block },
+      { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W10', block },
+    ])
 
     expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('feld.nicht-erlaubt')
-    expect(antwort.text).toContain('`datum`')
+    expect(antwort.text).toMatch(/Eintrag 1 · Feld `datum` · feld\.nicht-erlaubt/)
+    expect(antwort.text).toMatch(/Eintrag 2 · Feld `woche` · feld\.nicht-erlaubt/)
+    expect(antwort.text).toMatch(/Eintrag 2 · Feld `block` · feld\.nicht-erlaubt/)
+    expect(antwort.text).toMatch(/Eintrag 3 · Feld `block` · feld\.nicht-erlaubt/)
   })
 
   it('feld.format: Status, Urheber, Woche und ein mehrzeiliger Titel außerhalb ihrer Form werden abgelehnt', async () => {
@@ -123,6 +151,16 @@ describe('Prüfungen der Art-Registry', () => {
     for (const feld of ['titel', 'status', 'urheber', 'woche']) {
       expect(antwort.text).toMatch(new RegExp(`Feld \`${feld}\` · feld\\.format`))
     }
+
+    const kalender = await schreibe([
+      { ...RENNEN, datum: '04.04.2027' },
+      { ...RENNEN, titel: 'Stadtlauf', datum: '2027-02-30' },
+      { ...BLOCK, von_kw: '2026-49', bis_kw: '2027-W4' },
+    ])
+    expect(kalender.text).toMatch(/Eintrag 1 · Feld `datum` · feld\.format/)
+    expect(kalender.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.format/)
+    expect(kalender.text).toMatch(/Eintrag 3 · Feld `von_kw` · feld\.format/)
+    expect(kalender.text).toMatch(/Eintrag 3 · Feld `bis_kw` · feld\.format/)
   })
 
   it('art.unbekannt: eine unbekannte Art wird abgelehnt', async () => {
@@ -207,13 +245,72 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('`block`')
   })
 
-  it('verweis.art: ein Block-Verweis auf eine Regel statt auf einen Block wird abgelehnt', async () => {
-    const [regel] = await lege([REGEL])
+  it('verweis.art: ein Block-Verweis zeigt auf einen Block, ein Zielrennen auf ein Rennen', async () => {
+    const [rennen, block] = await lege([RENNEN, BLOCK])
 
-    const antwort = await schreibe([{ ...BEOBACHTUNG, block: regel }])
+    const falsch = await schreibe([
+      { ...BEOBACHTUNG, block: rennen },
+      { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W12', zielrennen: block },
+    ])
+
+    expect(falsch.isError).toBe(true)
+    expect(falsch.text).toMatch(new RegExp(`Eintrag 1 · Feld \`block\` · verweis\\.art: ${rennen} ist ein Eintrag der Art rennen`))
+    expect(falsch.text).toMatch(new RegExp(`Eintrag 2 · Feld \`zielrennen\` · verweis\\.art: ${block} ist ein Eintrag der Art block`))
+
+    // Richtig gesetzt, stehen beide Verweise in der Kopfzeile.
+    const richtig = await schreibe([
+      { ...REGEL, block },
+      { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W12', zielrennen: rennen },
+    ])
+    expect(richtig.isError, richtig.text).toBe(false)
+    expect(richtig.text).toContain(`art: regel · status: aktiv · urheber: athlet · block: ${block}`)
+    expect(richtig.text).toContain(`von_kw: 2027-W05 · bis_kw: 2027-W12 · zielrennen: ${rennen}`)
+  })
+
+  it('art.obergrenze: eine zweite Konfiguration, ein zweites Profil, eine zweite Form oder Baseline wird abgelehnt, auch neben einer erledigten', async () => {
+    const erste = await lege(['konfiguration', 'profil', 'form', 'baseline'].map(art => ({
+      art, titel: `Erste ${art}`, status: 'erledigt', urheber: 'claude',
+    })))
+
+    const antwort = await schreibe(['konfiguration', 'profil', 'form', 'baseline'].map(art => ({
+      art, titel: `Zweite ${art}`, status: 'aktiv', urheber: 'claude',
+    })))
 
     expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('verweis.art')
+    expect(antwort.text).toContain('Nichts gespeichert: 4 Verstöße')
+    erste.forEach((id, i) => {
+      expect(antwort.text).toMatch(new RegExp(`Eintrag ${i + 1} · Feld \`art\` · art\\.obergrenze: .*${id}`))
+    })
+
+    // Gezählt wird nur, was nicht verworfen ist.
+    await lege([{ id: erste[2], status: 'verworfen', warum: 'falsch erfasst' }])
+    await lege([{ ...FORM, titel: 'Zweite form' }])
+  })
+
+  it('block.von-nicht-nach-bis: ein Block, der nach seinem Ende beginnt, wird abgelehnt', async () => {
+    const antwort = await schreibe([{ ...BLOCK, von_kw: '2027-W04', bis_kw: '2026-W49' }])
+
+    expect(antwort.isError).toBe(true)
+    expect(antwort.text).toMatch(/Eintrag 1 · Feld `bis_kw` · block\.von-nicht-nach-bis/)
+    // Ein Block aus einer einzigen Woche ist erlaubt.
+    await lege([{ ...BLOCK, von_kw: '2026-W49', bis_kw: '2026-W49' }])
+  })
+
+  it('block.ueberschneidung: Blöcke überschneiden sich nicht, verworfene zählen nicht', async () => {
+    const [winter] = await lege([BLOCK])
+
+    const antwort = await schreibe([
+      { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W04', bis_kw: '2027-W12' },
+      { ...BLOCK, titel: 'Regeneration', von_kw: '2027-W13', bis_kw: '2027-W14' },
+    ])
+
+    expect(antwort.isError).toBe(true)
+    expect(antwort.text).toContain('Nichts gespeichert: 1 Verstoß')
+    expect(antwort.text).toMatch(new RegExp(`Eintrag 1 · Feld \`von_kw\` · block\\.ueberschneidung: .*${winter}`))
+
+    // Nach dem Verwerfen des alten Blocks ist die Zeit frei.
+    await lege([{ id: winter, status: 'verworfen', warum: 'Plan geändert' }])
+    await lege([{ ...BLOCK, titel: 'Spezifik', von_kw: '2027-W04', bis_kw: '2027-W12' }])
   })
 
   it('sperre.nur-verworfen: eine Sperre an einer aktiven Regel wird abgelehnt', async () => {
@@ -469,5 +566,205 @@ describe('Verfahren tragen die Grundlagen', () => {
 
     expect(text).toMatch(/^# Verfahren: Onboarding/)
     expect(text).not.toContain(REGEL.titel)
+  })
+})
+
+describe('Grundlagen', () => {
+  it('eine neue Form ist eine neue Fassung der Form', async () => {
+    stelleUhr('2026-11-02T10:00:00Z')
+    const [form] = await lege([FORM])
+    stelleUhr('2026-12-09T10:00:00Z')
+
+    await lege([{ id: form, text: 'HM-Bestzeit 1:22, VDOT 54.', warum: 'neue Bestzeit in Valencia' }])
+
+    const verlauf = (await suche({ art: 'form', fassungen: true })).text
+    expect(idsIn(verlauf)).toEqual([form])
+    expect(verlauf).toContain('Fassung 1 · stand: 2026-11-02')
+    expect(verlauf).toContain('Fassung 2 · stand: 2026-12-09 · warum: neue Bestzeit in Valencia')
+    const verfahren = await anhang()
+    expect(verfahren).toContain('VDOT 54')
+    expect(verfahren).not.toContain('VDOT 52')
+  })
+
+  it('das Verfahren trägt alle Arten der Grundlagen, gruppiert in der Reihenfolge der Registry', async () => {
+    const [rennen] = await lege([RENNEN])
+    const [block] = await lege([{ ...BLOCK, zielrennen: rennen }])
+    await lege([
+      { art: 'thema', titel: 'Ernährung im Rennen', status: 'aktiv', urheber: 'athlet' },
+      { art: 'entscheidung', titel: 'Kein Hallenrennen im Januar', status: 'aktiv', urheber: 'athlet' },
+      { art: 'offener_punkt', titel: 'Laktattest buchen', status: 'aktiv', urheber: 'claude', block },
+      { art: 'begriff', titel: 'Schwelle', text: 'Pace, die ich 60 min halte.', status: 'aktiv', urheber: 'athlet' },
+      BEOBACHTUNG,
+      { ...REGEL, block },
+      { art: 'beschwerde', titel: 'Wade links', status: 'aktiv', urheber: 'athlet' },
+      { art: 'baseline', titel: 'Baseline', text: 'RHR 48, HRV 42.', status: 'aktiv', urheber: 'claude' },
+      FORM,
+      { art: 'profil', titel: 'Profil', status: 'aktiv', urheber: 'athlet' },
+      { art: 'konfiguration', titel: 'Konfiguration', text: 'Coach: ja, Final Surge.', status: 'aktiv', urheber: 'athlet' },
+    ])
+
+    const text = (await anhang())!
+
+    const gruppen = ['Konfiguration', 'Profil', 'Form', 'Baseline', 'Rennen', 'Blöcke', 'Beschwerden', 'Regeln',
+      'Beobachtungen', 'Begriffe', 'Offene Punkte', 'Entscheidungen', 'Themen']
+    const positionen = gruppen.map(g => text.indexOf(`\n## ${g}\n`))
+    for (const [i, p] of positionen.entries()) expect(p, gruppen[i]).toBeGreaterThan(-1)
+    expect([...positionen].sort((a, b) => a - b)).toEqual(positionen)
+    expect(text).toContain(`### Grundlage Winter\nid: ${block} · art: block · status: aktiv · urheber: athlet · von_kw: 2026-W49 · bis_kw: 2027-W04 · zielrennen: ${rennen}`)
+    expect(text).toContain(`### Halbmarathon Berlin\nid: ${rennen} · art: rennen · status: aktiv · urheber: athlet · datum: 2027-04-04`)
+  })
+
+  it('die Verfahrensantwort enthält keine erledigten oder verworfenen Einträge außer den Titeln der Sperren', async () => {
+    await lege([
+      { ...FORM, titel: 'Form vom Sommer', status: 'erledigt' },
+      { ...RENNEN, titel: 'Abgesagter Lauf', status: 'verworfen' },
+      { ...BLOCK, titel: 'Alter Block', status: 'erledigt', von_kw: '2026-W30', bis_kw: '2026-W40' },
+      { art: 'begriff', titel: 'Veralteter Begriff', status: 'erledigt', urheber: 'athlet' },
+      { art: 'offener_punkt', titel: 'Erledigte Frage', status: 'erledigt', urheber: 'claude' },
+      { art: 'beschwerde', titel: 'Ausgeheilte Achillessehne', status: 'erledigt', urheber: 'athlet' },
+      { art: 'thema', titel: 'Verworfenes Thema', status: 'verworfen', urheber: 'claude' },
+      { ...REGEL, titel: 'Gesperrte Regel', status: 'verworfen', sperre: true, text: 'Begründung der Sperre' },
+      { art: 'entscheidung', titel: 'Geltende Entscheidung', status: 'aktiv', urheber: 'athlet' },
+    ])
+
+    for (const name of ['get_playbook_week', 'get_playbook_season']) {
+      const text = (await anhang(name))!
+      expect(text).toContain('### Geltende Entscheidung')
+      for (const titel of ['Form vom Sommer', 'Abgesagter Lauf', 'Alter Block', 'Veralteter Begriff', 'Erledigte Frage',
+        'Ausgeheilte Achillessehne', 'Verworfenes Thema', 'Begründung der Sperre']) {
+        expect(text, titel).not.toContain(titel)
+      }
+      expect(text).toMatch(/^- Gesperrte Regel$/m)
+    }
+  })
+})
+
+describe('Zu klären', () => {
+  const ZU_KLAEREN = '## Zu klären'
+
+  it('fehlt, wenn nichts zu klären ist', async () => {
+    stelleUhr('2026-11-30T10:00:00Z')
+    const [block] = await lege([BLOCK, { ...RENNEN, datum: '2026-12-06' }])
+    await lege([{ ...REGEL, block }, { ...BEOBACHTUNG, status: 'vorgeschlagen' }])
+    stelleUhr('2026-12-09T10:00:00Z')
+
+    // Block läuft noch, Rennen schon mit Fassung nach dem Renntag, Vorschlag 9 Tage alt.
+    const [rennen] = idsIn((await suche({ art: 'rennen' })).text)
+    await lege([{ id: rennen, status: 'erledigt', text: 'Gelaufen in 1:23:40.', warum: 'Ergebnis' }])
+
+    const text = (await anhang())!
+    expect(text).toContain('### Ampel vor harter Einheit')
+    expect(text).not.toContain(ZU_KLAEREN)
+  })
+
+  it('nennt einen vorbeigegangenen Block mit der Zahl seiner noch aktiven Einträge, vor den Grundlagen', async () => {
+    const [vorbei, ohneEintraege, erledigt] = await lege([
+      { ...BLOCK, titel: 'Herbstblock', von_kw: '2026-W40', bis_kw: '2026-W45' },
+      { ...BLOCK, titel: 'Sommerblock', von_kw: '2026-W30', bis_kw: '2026-W35', status: 'erledigt' },
+      { ...BLOCK, titel: 'Frühjahrsblock', von_kw: '2026-W10', bis_kw: '2026-W20', status: 'erledigt' },
+    ])
+    await lege([
+      { ...REGEL, block: vorbei },
+      { ...BEOBACHTUNG, block: vorbei },
+      { art: 'offener_punkt', titel: 'Schon erledigt', status: 'erledigt', urheber: 'claude', block: vorbei },
+      { art: 'begriff', titel: 'Tempo im Frühjahr', status: 'aktiv', urheber: 'athlet', block: erledigt },
+      { ...BLOCK, titel: 'Winterblock', von_kw: '2026-W49', bis_kw: '2027-W04' },
+    ])
+
+    for (const name of ['get_playbook_week', 'get_playbook_season']) {
+      const text = (await anhang(name))!
+      const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN), text.indexOf('\n## ', text.indexOf(ZU_KLAEREN) + 1))
+
+      expect(text.indexOf(ZU_KLAEREN)).toBeGreaterThan(-1)
+      expect(text.indexOf(ZU_KLAEREN)).toBeLessThan(text.indexOf('## Blöcke'))
+      expect(zuKlaeren).toMatch(new RegExp(`Block „Herbstblock“ \\(${vorbei}, bis 2026-W45\\).*2 aktive Einträge`))
+      expect(zuKlaeren).toMatch(new RegExp(`Block „Frühjahrsblock“ \\(${erledigt}, bis 2026-W20\\).*1 aktiver Eintrag`))
+      expect(zuKlaeren).not.toContain(ohneEintraege)
+      expect(zuKlaeren).not.toContain('Winterblock')
+    }
+  })
+
+  it('nennt ein gelaufenes Rennen ohne Fassung nach dem Renntag', async () => {
+    stelleUhr('2026-11-20T10:00:00Z')
+    const [ohne, mit, verworfen, kommend] = await lege([
+      { ...RENNEN, titel: 'Crosslauf', datum: '2026-12-06' },
+      { ...RENNEN, titel: 'Nikolauslauf', datum: '2026-12-06' },
+      { ...RENNEN, titel: 'Abgesagter Lauf', datum: '2026-12-06', status: 'verworfen' },
+      RENNEN,
+    ])
+    stelleUhr('2026-12-06T18:00:00Z')
+    // Eine Fassung am Renntag selbst ist noch kein Ergebnis.
+    await lege([{ id: ohne, text: 'Start 10 Uhr.', warum: 'Startzeit' }])
+    stelleUhr('2026-12-07T08:00:00Z')
+    await lege([{ id: mit, status: 'erledigt', text: '38:10', warum: 'Ergebnis' }])
+    stelleUhr('2026-12-09T10:00:00Z')
+
+    const text = (await anhang())!
+    const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN))
+
+    expect(zuKlaeren).toMatch(new RegExp(`Rennen „Crosslauf“ \\(${ohne}, 2026-12-06\\)`))
+    expect(zuKlaeren).not.toContain(`(${mit},`)
+    expect(zuKlaeren).not.toContain(`(${verworfen},`)
+    expect(zuKlaeren).not.toContain(`(${kommend},`)
+  })
+
+  it('nennt Einträge, die seit mehr als 14 Tagen vorgeschlagen sind, gerechnet ab dem letzten Wechsel auf vorgeschlagen', async () => {
+    stelleUhr('2026-11-01T10:00:00Z')
+    const [alt, zurueck, frisch] = await lege([
+      { ...BEOBACHTUNG, titel: 'Alter Vorschlag', status: 'vorgeschlagen' },
+      { ...REGEL, titel: 'Wieder vorgeschlagen', status: 'vorgeschlagen' },
+      { ...REGEL, titel: 'Frischer Vorschlag', status: 'aktiv' },
+    ])
+    stelleUhr('2026-11-20T10:00:00Z')
+    // Ein neuer Text ändert nichts daran, seit wann er vorgeschlagen ist.
+    await lege([{ id: alt, text: 'nachgeschärft', warum: 'genauer' }])
+    stelleUhr('2026-11-25T10:00:00Z')
+    await lege([
+      { id: zurueck, status: 'aktiv', warum: 'angenommen' },
+      { id: frisch, status: 'vorgeschlagen', warum: 'neu zur Debatte' },
+    ])
+    stelleUhr('2026-11-26T10:00:00Z')
+    await lege([{ id: zurueck, status: 'vorgeschlagen', warum: 'doch offen' }])
+    stelleUhr('2026-12-10T10:00:00Z')
+
+    const text = (await anhang())!
+    const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN), text.indexOf('\n## ', text.indexOf(ZU_KLAEREN) + 1))
+
+    expect(zuKlaeren).toMatch(new RegExp(`„Alter Vorschlag“ \\(${alt}, beobachtung\\) ist seit 2026-11-01 vorgeschlagen`))
+    // Seit dem 25. und 26. November: 15 und 14 Tage.
+    expect(zuKlaeren).toMatch(new RegExp(`„Frischer Vorschlag“ \\(${frisch}, regel\\) ist seit 2026-11-25 vorgeschlagen`))
+    expect(zuKlaeren).not.toContain(zurueck)
+  })
+})
+
+describe('get_training_profile', () => {
+  it('liefert dasselbe wie der Anhang der Verfahren, sobald es Einträge ohne Woche gibt', async () => {
+    await lege([
+      { ...BLOCK, titel: 'Herbstblock', von_kw: '2026-W40', bis_kw: '2026-W45' },
+      FORM,
+      { ...REGEL, status: 'verworfen', sperre: true },
+    ])
+
+    const profil = await rufe('get_training_profile')
+
+    expect(profil.isError).toBe(false)
+    expect(profil.text).toContain('## Zu klären')
+    expect(profil.text).toContain('### Form')
+    expect(profil.text).toContain('## Sperren')
+    expect(profil.text).toBe(await anhang('get_playbook_week'))
+    expect(profil.text).toBe(await anhang('get_playbook_season'))
+  })
+
+  it('liefert ohne Einträge ohne Woche weiter die alten Grundlagen', async () => {
+    const leer = await rufe('get_training_profile')
+    expect(leer.text).toBe('')
+
+    await claude.callTool({ name: 'set_training_profile', arguments: { content: '# Grundlagen\nalt' } })
+    await lege([
+      { ...BEOBACHTUNG, woche: '2026-W50' },
+      { ...FORM, status: 'verworfen' },
+    ])
+
+    expect((await rufe('get_training_profile')).text).toBe('# Grundlagen\nalt')
   })
 })
