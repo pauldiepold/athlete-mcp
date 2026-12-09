@@ -9,7 +9,7 @@
  */
 
 import { datumInBerlin } from '../zeitzone'
-import { FELDER, imVerfahren, pruefeAufruf } from './arten'
+import { FELDER, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
 import type { Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { gruppiert, kopf, standDatum } from './lieferformat'
 import { TrainingsbuchStore } from './trainingsbuchStore'
@@ -100,6 +100,11 @@ export class Trainingsbuch {
       const bisher = typeof eingabe.id === 'string' ? nachId.get(eingabe.id) : undefined
       const { nachher, sperreAufgehoben } = ueberlagere(bisher?.stand, eingabe)
       if (sperreAufgehoben && bisher) aufgehoben.push(bisher)
+      // Bei Tag und Meldung setzt der Server die Woche aus dem Datum, auch wenn ein Tag auf
+      // ein anderes Datum wandert. Eine mitgeschickte Woche bleibt stehen, damit die
+      // Prüfung `woche.aus-datum` sie mit dem Datum vergleichen kann.
+      const abgeleitet = wocheAusDatum(String(bisher?.art ?? eingabe.art), nachher.datum)
+      if (abgeleitet && (eingabe.woche === undefined || eingabe.woche === null || eingabe.woche === '')) nachher.woche = abgeleitet
       return { position: i + 1, eingabe, ...(bisher ? { bisher } : {}), nachher }
     })
 
