@@ -293,9 +293,6 @@ export const PRUEFUNGEN = {
   // Höchstens zehn: Nur ihr Titel geht ins Verfahren, und eine lange Liste wird nicht
   // mehr befolgt (#71). Claude schlägt dem Athleten dann vor, welche wegfällt.
   'sperre.hoechstens-zehn': 'Mehr als zehn Sperren.',
-  // Den Umzug der Legacy-Grundlagen abzuschließen kommt mit #95. Bis dahin hätte der
-  // Parameter keine Wirkung, und Claude hielte den Umzug fälschlich für beendet.
-  'umzug.noch-nicht-unterstuetzt': 'Der Umzug kann noch nicht abgeschlossen werden.',
 } as const
 export type PruefName = keyof typeof PRUEFUNGEN
 
@@ -358,7 +355,7 @@ function gesetzt(wert: unknown): boolean {
  * `bestand` sind die Einträge des angemeldeten Athleten, nie die eines anderen: Eine
  * fremde ID findet hier nichts und ist damit unbekannt.
  */
-export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[], umzugAbschliessen: boolean): Verstoss[] {
+export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss[] {
   const verstoesse: Verstoss[] = []
   const nachId = new Map(bestand.map(e => [e.id, e]))
   const melde = (v: Vorhaben, feld: string, pruefung: PruefName, satz: string) => {
@@ -366,14 +363,6 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[], umzugAbsc
     verstoesse.push({ position: v.position, ...(id ? { id } : {}), feld, pruefung, satz })
   }
 
-  if (umzugAbschliessen) {
-    melde(
-      vorhaben[0] ?? { position: 1, eingabe: {}, nachher: {} },
-      'umzug_abgeschlossen',
-      'umzug.noch-nicht-unterstuetzt',
-      'Den Umzug abzuschließen nimmt das Trainingsbuch noch nicht an. Lass `umzug_abgeschlossen` weg.',
-    )
-  }
 
   const gezaehlteIds = new Map<string, number>()
   for (const v of vorhaben) {
@@ -469,7 +458,7 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[], umzugAbsc
 
   // Die Prüfungen über den ganzen Bestand sehen nur Einträge, die für sich in Ordnung
   // sind: Ein fehlerhafter würde ohnehin nicht gespeichert, und sein Endzustand ist offen.
-  const fehlerhaft = new Set(verstoesse.filter(v => v.feld !== 'umzug_abgeschlossen').map(v => v.position))
+  const fehlerhaft = new Set(verstoesse.map(v => v.position))
   verstoesse.push(...pruefeGesamtbestand(vorhaben.filter(v => !fehlerhaft.has(v.position)), bestand))
   return verstoesse
 }

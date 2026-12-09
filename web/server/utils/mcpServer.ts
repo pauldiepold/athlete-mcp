@@ -506,14 +506,10 @@ function registerTrainingsbuch(server: McpServer, { userId, db, jetzt }: McpKont
         + `IDs. ${beschreibeArten()} ${BUCH_BEGRIFFE}`,
       inputSchema: {
         eintraege: z.array(EINTRAG_SCHEMA).min(1).describe('Die Einträge dieses Aufrufs, neue und geänderte gemischt'),
-        umzug_abgeschlossen: z
-          .boolean()
-          .optional()
-          .describe('Schließt den Umzug alter Grundlagen ab. Noch nicht verfügbar: wird abgelehnt.'),
       },
     },
-    async ({ eintraege, umzug_abgeschlossen }) => {
-      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[], umzug_abgeschlossen === true)
+    async ({ eintraege }) => {
+      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[])
       return { ...text(antwort), ...(fehler ? { isError: true } : {}) }
     },
   )

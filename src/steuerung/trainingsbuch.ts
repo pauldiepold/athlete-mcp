@@ -89,7 +89,7 @@ export class Trainingsbuch {
    * Speichert eine Liste von Einträgen atomar: ohne `id` anlegen, mit `id` eine neue
    * Fassung. Bei einem Verstoß speichert der Aufruf nichts und nennt alle Verstöße.
    */
-  async schreibe(eintraege: Record<string, unknown>[], umzugAbschliessen = false): Promise<SchreibAntwort> {
+  async schreibe(eintraege: Record<string, unknown>[]): Promise<SchreibAntwort> {
     const bestand = await this.store.eintraege(this.userId)
     const nachId = new Map(bestand.map(e => [e.id, e]))
 
@@ -101,7 +101,7 @@ export class Trainingsbuch {
       return { position: i + 1, eingabe, ...(bisher ? { bisher } : {}), nachher }
     })
 
-    const verstoesse = pruefeAufruf(vorhaben, bestand, umzugAbschliessen)
+    const verstoesse = pruefeAufruf(vorhaben, bestand)
     if (verstoesse.length > 0) return { text: fehlerText(verstoesse), fehler: true }
 
     const zeitpunkt = this.jetzt().toISOString()
@@ -175,7 +175,7 @@ export class Trainingsbuch {
       teile.push(
         '## Sperren',
         'Widerlegte Fehler, die du nicht wiederholst:\n'
-        + sperren.map(e => `- ${e.stand.titel} (${e.id})`).join('\n'),
+        + sperren.map(e => `- ${e.stand.titel}`).join('\n'),
       )
     }
     return teile.join('\n\n')

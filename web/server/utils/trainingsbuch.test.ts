@@ -61,8 +61,8 @@ let db: D1Database
 let claude: Client
 
 /** Claude schreibt eine Liste von Einträgen. */
-async function schreibe(eintraege: Record<string, unknown>[], client = claude, extra: Record<string, unknown> = {}): Promise<Antwort> {
-  return alsAntwort(await client.callTool({ name: SCHREIBEN, arguments: { eintraege, ...extra } }))
+async function schreibe(eintraege: Record<string, unknown>[], client = claude): Promise<Antwort> {
+  return alsAntwort(await client.callTool({ name: SCHREIBEN, arguments: { eintraege } }))
 }
 
 /** Claude sucht im Trainingsbuch. */
@@ -234,14 +234,6 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.isError).toBe(true)
     expect(antwort.text).toContain('sperre.hoechstens-zehn')
     expect((await suche({ art: 'regel' })).text).not.toContain(REGEL.titel)
-  })
-
-  it('umzug.noch-nicht-unterstuetzt: den Umzug abzuschließen wird noch abgelehnt', async () => {
-    const antwort = await schreibe([REGEL], claude, { umzug_abgeschlossen: true })
-
-    expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('umzug.noch-nicht-unterstuetzt')
-    expect((await suche()).text).not.toContain(REGEL.titel)
   })
 
   it('hat für jede Prüfung der Registry genau einen Test, benannt nach ihr', () => {
@@ -458,7 +450,8 @@ describe('Verfahren tragen die Grundlagen', () => {
       expect(text).not.toContain('Schon erledigt')
       expect(text).not.toContain('Widerlegt, ohne Sperre')
       expect(text).toContain('## Sperren')
-      expect(text).toContain('- Nach Krafttraining keine Schwelle (e6)')
+      expect(text).toMatch(/^- Nach Krafttraining keine Schwelle$/m)
+      expect(text).not.toContain('(e6)')
       expect(text).not.toContain('Begründung')
     })
   }
