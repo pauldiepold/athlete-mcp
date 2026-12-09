@@ -18,7 +18,7 @@ Die Einträge einer Kalenderwoche, adressiert über `kw` im ISO-Format `YYYY-Www
 _Avoid_: Wochenlog, Wochen-Key (in Nutzerflächen)
 
 **Schlüsseleinheit**:
-Eine Einheit der Woche, an der sich die Woche entscheidet und die nach dem Lauf gegen ihr Soll bewertet wird (z. B. Schwelle, Intervalle, Longrun mit Tempoanteil). Ein Trainingsbegriff, keine Art: Er bestimmt, welche Aktivitäten das Verfahren von sich aus *bewertet*.
+Eine Einheit der Woche, an der sich die Woche entscheidet und die nach dem Lauf gegen ihr Soll bewertet wird (z. B. Schwelle, Intervalle, Longrun mit Tempoanteil). Ein Trainingsbegriff, keine Art: Er bestimmt, welche Aktivitäten das Verfahren von sich aus *bewertet*. Im Trainingsbuch hält der *Tag* fest, dass er eine Schlüsseleinheit trägt (Merkmal `schluessel`). Der Server erkennt sie nicht selbst.
 _Avoid_: Key Session und Qualitätseinheit (Synonyme, die Claude versteht, aber nicht schreibt), Anker
 
 **Qualitätstag**:
@@ -31,14 +31,20 @@ _Avoid_: Gate, Ampel (als Oberbegriff), Freigabe, Bedingung
 ### Das Modell
 
 **Eintrag**:
-Die kleinste Einheit des Trainingsbuchs: Art, Titel in einer Zeile, Text, Status und Urheber, dazu je nach Art Woche, Datum, Aktivität, Block oder Sperre. Ohne Woche gehört er zu den *Grundlagen*.
+Die kleinste Einheit des Trainingsbuchs: Art, Titel in einer Zeile, Text, Status und Urheber, dazu je nach Art Woche, Datum, Aktivität, Block oder Sperre. Ohne Woche gehört er zu den *Grundlagen*. Seine Art ist fest: Wird aus einer Beobachtung eine Regel, entsteht ein neuer Eintrag, und der alte wird *erledigt*, mit Verweis im *Warum*. Ein Eintrag gehört genau einem Athleten, niemand sonst liest oder ändert ihn.
 _Avoid_: Abschnitt, Key
 
 **Art**:
-Was ein Eintrag ist. Eine **Kern-Art** sprechen Verfahren und Web gezielt an. Alles andere ist ein **freier Abschnitt** mit einem Titel von Claude.
+Was ein Eintrag ist. Eine **Kern-Art** sprechen Verfahren und Web gezielt an. Alles andere ist ein **Thema** mit einem Titel von Claude.
 - Kern-Arten der Grundlagen: Konfiguration, Profil, Form, Baseline (je einmal) · Rennen, Block, Regel, Beobachtung, Begriff, Offener Punkt, Entscheidung, Beschwerde.
 - Kern-Arten der Woche: Wochenkopf, Tag, Bewertung, Meldung, Rückblick, dazu Entscheidung, Offener Punkt und Beobachtung.
+- „Je einmal“ und alle anderen Obergrenzen zählen jeden Eintrag, der nicht *verworfen* ist. Ein neuer Stand ist eine neue Fassung desselben Eintrags, kein zweiter Eintrag.
+Die Arten mit ihren Feldern und Prüfungen stehen in der **Art-Registry** (`src/steuerung/arten.ts`, [ADR-0015](../../docs/adr/0015-art-registry-als-einzige-quelle-der-pruefregeln.md)), nicht hier. Dieses Glossar sagt, was eine Art bedeutet, die Registry, was für sie gilt.
 _Avoid_: Typ, Kategorie
+
+**Thema**:
+Ein Eintrag außerhalb der Kern-Arten, mit einem Titel von Claude, z. B. „Ernährung im Rennen“. Im Schreib-Tool `art: thema`. Häufen sich Themen mit ähnlichem Titel, fehlt eine Kern-Art.
+_Avoid_: freier Abschnitt (bis Issue #94 so genannt), Abschnitt, Sonstiges
 
 **Fassung**:
 Ein Stand eines Eintrags. Jede Änderung legt eine neue Fassung an, die neueste gilt, ältere bleiben abrufbar. Ab der zweiten Fassung trägt jede ein **Warum**. Das *Änderungslog* ist die Liste aller Fassungen und wird nicht mehr geschrieben.
@@ -52,11 +58,11 @@ _Avoid_: abgeschlossen, ersetzt, zurückgezogen
 Wessen Aussage oder Vorgabe ein Eintrag ist: Athlet · Coach · Claude · Dritte. Ob ein Wert gemessen, abgeleitet oder nur gesagt ist, steht im Text.
 
 **Sperre**:
-Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Höchstens zehn je Athlet, nur ihr Titel geht ins Verfahren. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
+Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Höchstens zehn je Athlet, nur ihr Titel geht ins Verfahren. Der Titel muss deshalb für sich verständlich sein. Wird ein gesperrter Eintrag wieder aktiv, fällt die Sperre weg. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
 _Avoid_: Verbotsliste
 
 **Block**:
-Ein zusammenhängender Zeitraum der Vorbereitung mit *einem* Zweck, als Kalenderwochen von–bis, optional mit Zielrennen. Auch eine Regeneration ist ein Block. Blöcke überschneiden sich nicht, Lücken sind erlaubt. Phasen (Grundlage, Spezifik, Taper) stehen im Text des Blocks. Ein Eintrag mit Block gilt nur für ihn, einer ohne gilt dauerhaft.
+Ein zusammenhängender Zeitraum der Vorbereitung mit *einem* Zweck, als Kalenderwochen von–bis (`von_kw`, `bis_kw`), optional mit Zielrennen (Verweis auf einen Eintrag der Art Rennen). Auch eine Regeneration ist ein Block. Blöcke überschneiden sich nicht, Lücken sind erlaubt. Phasen (Grundlage, Spezifik, Taper) stehen im Text des Blocks. Ein Eintrag mit Block gilt nur für ihn, einer ohne gilt dauerhaft. Ist ein Block vorbei und gelten noch Einträge für ihn, steht das unter *Zu klären*.
 _Avoid_: Zyklus, Plan, Trainingsplan (Final Surge), Archiv
 
 ### Kern-Arten mit eigener Bedeutung
@@ -68,16 +74,20 @@ _Avoid_: Watch, Muster-Watch, Flag, Erkenntnis
 **Begriff**:
 Ein Trainingsbegriff, wie ihn dieser Athlet versteht (Schwelle, ST, LT1 …). Das Trainingsglossar steht pro Athlet in den Grundlagen. Die Begriffe des Trainingsbuchs selbst stehen in den Verfahren.
 
+**Offener Punkt**:
+Eine Frage oder Aufgabe, die noch beantwortet oder erledigt werden muss. Er bleibt *aktiv*, bis er erledigt ist, auch über die Woche hinaus, in der er entstand. Er wird nie in die nächste Woche abgeschrieben: Die Woche zeigt die aktiven offenen Punkte früherer Wochen mit.
+_Avoid_: Übergabe, To-do
+
 **Wochenkopf**:
 Zweck und Leitplanken einer Woche. Sein Status ist der Status der Woche: vorgeschlagen = Entwurf, aktiv = läuft, erledigt = abgeschlossen.
 _Avoid_: Wochenplan, Entwurf (als eigener Abschnitt)
 
 **Tag**:
-Das mit dem Athleten vereinbarte Soll eines Tages, mit Kurztitel und Beschreibung. Seine Fassungen zeigen, was vorher vereinbart war. Den Coach-Plan und das Ist trägt er nicht, sie werden daneben gestellt.
+Das mit dem Athleten vereinbarte Soll eines Tages, mit Kurztitel und Beschreibung. Seine Fassungen zeigen, was vorher vereinbart war. Den Coach-Plan und das Ist trägt er nicht, sie werden daneben gestellt. Höchstens ein Tag je Datum, seine Woche ergibt sich aus dem Datum. Einen Tag gibt es nur, wo das Soll vom Coach-Plan abweicht oder ihn genauer fasst, und ohne Coach immer. Fehlt er, ist der Coach-Plan das Soll.
 _Avoid_: Tageszeile, Soll/Ist-Tabelle
 
 **Bewertung**:
-Claudes Urteil über eine Aktivität: Soll gegen Ist, welche Zahl gilt, Ampel-Ergebnis. Höchstens eine je Aktivität, sie darf sich über Fassungen ändern.
+Claudes Urteil über eine Aktivität: Soll gegen Ist, welche Zahl gilt, Ampel-Ergebnis. Höchstens eine je Aktivität, sie darf sich über Fassungen ändern. Ihre Woche ergibt sich aus dem Datum der Aktivität.
 _Avoid_: Auswertung, Fazit, Einordnung
 
 **Meldung**:
@@ -85,7 +95,8 @@ Eine Aussage zu einem Zeitpunkt, meist vom Athleten: wie sich eine Einheit angef
 _Avoid_: Subjektiv, Feedback, Notiz
 
 **Legacy**:
-Grundlagen oder Wochen im alten Markdown-Format. Legacy-Grundlagen zieht Claude einmalig in Einträge um (der **Umzug**, [ADR-0014](../../docs/adr/0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)). Alte Wochen bleiben Legacy.
+Grundlagen oder Wochen im alten Markdown-Format. Legacy-Grundlagen zieht Claude einmalig in Einträge um (der **Umzug**, [ADR-0014](../../docs/adr/0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)). Alte Wochen bleiben Legacy. Die Woche, in der umgestellt wird, ist beides: Ihr altes Markdown bleibt stehen, neue Einträge kommen daneben.
+Der Umzug ist erst **abgeschlossen**, wenn Claude es im letzten Schreibaufruf ausdrücklich meldet. Bis dahin liefert das Verfahren die Legacy-Grundlagen, die Umzugsanleitung und die schon angelegten Einträge, damit ein neuer Chat fortsetzen kann. Danach sind die Legacy-Grundlagen nur noch auf Wunsch abrufbar.
 _Avoid_: Altdaten, Migration (es gibt kein Skript)
 
 ### Arbeitsweise
@@ -94,6 +105,10 @@ _Avoid_: Altdaten, Migration (es gibt kein Skript)
 Die Arbeitsweise, nach der Claude mit den Daten dieses Athleten arbeitet — *Wochensteuerung*, *Makroperiodisierung* und *Onboarding* liegen als Markdown unter `verfahren/` und gehen über den Connector als Tool-Antwort raus, nicht als installierter Skill ([ADR-0008](../../docs/adr/0008-verfahren-ueber-den-connector-statt-installierter-skills.md)). Sie liegen **hier**, weil sie den Steuerungs-Store bedienen: Sie enthalten nur Arbeitsweise, die Athleten-Fakten stehen im Steuerungsplan und in den Wochen. Die Antwort der beiden laufenden Verfahren trägt die aktiven Grundlagen des Athleten und seine Sperren gleich mit ([ADR-0012](../../docs/adr/0012-verfahrensantwort-traegt-die-grundlagen-des-athleten.md)). Leere Grundlagen sind für sie das Signal „noch nicht onboarded" — dann verweisen sie aufs Onboarding, statt selbst zu interviewen.
 Nach außen heißen sie `get_playbook_week`, `get_playbook_season` und `get_playbook_onboarding`: Tool-Namen sind englisch, weil sie Prompt-Material sind, und tragen ihr deutsches `title` („Arbeitsweise: Woche/Saison/Einstieg") für den Athleten (Issue #58). Im Repo und im Gespräch bleibt es das **Verfahren**.
 _Avoid_: Skill, Prompt, Anleitung (das ist die Fläche für den Menschen), Playbook (nur der Tool-Name)
+
+**Zu klären**:
+Ein kurzer Block in der Verfahrensantwort, den der Server berechnet: was im Buch aufgeräumt werden muss, z. B. ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne neue Fassung, eine vergangene Woche, deren Wochenkopf nicht erledigt ist, oder ein Eintrag, der lange *vorgeschlagen* ist. Er hält das Buch sauber, ohne dass Claude von selbst daran denken muss.
+_Avoid_: Warnungen, Aufgaben
 
 **Onboarding**:
 Das einmalige Verfahren vom leeren Store zum ersten Steuerungsplan (Issue #50): Zustand über die vorhandenen Tools lesen, einmal inhaltlich interviewen (Zielrennen, Form, Phase), Starter-Plan schreiben, die Weboberfläche erklären (Startseite, Trainingsbuch, Körperdaten), in einen **neuen** Chat übergeben. Das Technische — Verbindungen, Zugangsdaten — bleibt in der Weboberfläche; das Verfahren fragt **nie** danach. Sein Auslöser ist eng: der `STARTSATZ` aus `startsatz.ts`, den die Einrichtung zum Kopieren anbietet, plus der leere Plan als objektives Merkmal.
