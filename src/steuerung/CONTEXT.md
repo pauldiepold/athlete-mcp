@@ -32,6 +32,7 @@ _Avoid_: Gate, Ampel (als Oberbegriff), Freigabe, Bedingung
 
 **Eintrag**:
 Die kleinste Einheit des Trainingsbuchs: Art, Titel in einer Zeile, Text, Status und Urheber, dazu je nach Art Woche, Datum, Aktivität, Block oder Sperre. Ohne Woche gehört er zu den *Grundlagen*. Seine Art ist fest: Wird aus einer Beobachtung eine Regel, entsteht ein neuer Eintrag, und der alte wird *erledigt*, mit Verweis im *Warum*. Ein Eintrag gehört genau einem Athleten, niemand sonst liest oder ändert ihn.
+Geschrieben wird mit `save_training_entries` (Titel: „Trainingsbuch schreiben“), einer Liste von Einträgen je Aufruf, gespeichert ganz oder gar nicht. Gesucht wird mit `search_training_entries` („Trainingsbuch durchsuchen“). Beide liefern das **Lieferformat**: ein Markdown-Block je Eintrag mit einer Kopfzeile in den Feldnamen des Schreib-Tools (`id: e57 · art: regel · status: aktiv · …`), Daten in ISO. Die ID ist kurz und je Athlet fortlaufend. Eine fremde ID verhält sich wie eine unbekannte.
 _Avoid_: Abschnitt, Key
 
 **Art**:

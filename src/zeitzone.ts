@@ -13,7 +13,12 @@
 
 /** Heutiges Datum in der Zeitzone des Athleten als YYYY-MM-DD (en-CA liefert ISO-Reihenfolge). */
 export function heuteInBerlin(): string {
+  return datumInBerlin(new Date());
+}
+
+/** Der Kalendertag eines Zeitpunkts in der Zeitzone des Athleten, als YYYY-MM-DD. */
+export function datumInBerlin(zeitpunkt: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
-  }).format(new Date());
+  }).format(zeitpunkt);
 }

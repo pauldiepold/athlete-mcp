@@ -1,0 +1,183 @@
+/**
+ * Das Trainingsbuch aus Einträgen mit Fassungen (ADR-0010) für **einen** Athleten:
+ * schreiben, suchen und der Anhang der Verfahren (ADR-0012).
+ *
+ * Hier liegt, was zwischen Registry, Store und Lieferformat geschieht: die Eingabe mit
+ * der letzten Fassung überlagern, prüfen lassen, atomar speichern und die Antwort in
+ * Markdown setzen. Framework-frei — die Tools in `web/server/utils/mcpServer.ts`
+ * reichen nur Argumente durch und die Texte zurück.
+ */
+
+import { FELDER, imVerfahren, pruefeAufruf } from './arten'
+import type { Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
+import { gruppiert, kopf, standDatum } from './lieferformat'
+import { TrainingsbuchStore } from './trainingsbuchStore'
+
+/**
+ * Die Namen der beiden Tools des Trainingsbuchs, an einer Stelle: Die Registrierung in
+ * `mcpServer.ts` nimmt sie von hier, und die Texte für Claude nennen sie. Sie können sich
+ * nach dem Review noch ändern; eine Umbenennung nach dem prod-Release kostet jeden
+ * Athleten eine Neueinrichtung des Connectors.
+ */
+export const TOOL_SCHREIBEN = 'save_training_entries'
+export const TOOL_SUCHEN = 'search_training_entries'
+
+/** Was das Schreib-Tool zurückgibt: Markdown für Claude, und ob es ein Fehler war. */
+export interface SchreibAntwort {
+  text: string
+  fehler: boolean
+}
+
+/** Die Filter der Suche. Alle optional; ohne Filter kommt das ganze Buch. */
+export interface Suchfilter {
+  art?: string
+  status?: Status
+  woche?: string
+  block?: string
+  /** `YYYY-MM-DD`: nur Einträge mit einer Fassung an diesem Tag oder später. */
+  seit?: string
+  /** Alle Fassungen je Eintrag mitliefern. */
+  fassungen?: boolean
+}
+
+/** Leerwert eines Felds: `false` für die Merkmale, sonst `null`. */
+const leer = (feld: Feld) => (feld === 'schluessel' || feld === 'sperre' ? false : null)
+
+/**
+ * Der Stand nach diesem Aufruf: Was Claude nicht übergibt, kommt aus der letzten
+ * Fassung; ein ausdrückliches `null` leert das Feld (Spec #94).
+ *
+ * Dazu die eine automatische Änderung: Wechselt ein gesperrter Eintrag weg von
+ * *verworfen*, ohne dass Claude die Sperre nennt, fällt sie weg (Glossar *Sperre*) — ein
+ * geltender Eintrag kann kein gesperrter Fehler sein.
+ */
+function ueberlagere(bisher: Stand | undefined, eingabe: Record<string, unknown>): { nachher: Record<Feld, unknown>, sperreAufgehoben: boolean } {
+  const nachher = {} as Record<Feld, unknown>
+  for (const feld of FELDER) {
+    const wert = eingabe[feld]
+    if (wert === undefined) nachher[feld] = bisher ? bisher[feld] : leer(feld)
+    else if (wert === null || wert === '') nachher[feld] = leer(feld)
+    else nachher[feld] = typeof wert === 'string' && feld === 'titel' ? wert.trim() : wert
+  }
+  const sperreAufgehoben = bisher?.sperre === true && eingabe.sperre === undefined && nachher.status !== 'verworfen'
+  if (sperreAufgehoben) nachher.sperre = false
+  return { nachher, sperreAufgehoben }
+}
+
+/** Die Fehlerantwort: alle Verstöße, je mit Eintrag, Feld, Prüfung und Satz. */
+function fehlerText(verstoesse: Verstoss[]): string {
+  const zeilen = [...verstoesse]
+    .sort((a, b) => a.position - b.position)
+    .map(v => `- Eintrag ${v.position}${v.id ? ` (${v.id})` : ''} · Feld \`${v.feld}\` · ${v.pruefung}: ${v.satz}`)
+  const anzahl = verstoesse.length === 1 ? '1 Verstoß' : `${verstoesse.length} Verstöße`
+  return `Nichts gespeichert: ${anzahl}. Kein Eintrag dieses Aufrufs ist gespeichert. `
+    + `Korrigiere die genannten Einträge und schicke die ganze Liste noch einmal.\n\n${zeilen.join('\n')}`
+}
+
+export class Trainingsbuch {
+  private readonly store: TrainingsbuchStore
+
+  constructor(
+    db: D1Database,
+    private readonly userId: string,
+    private readonly jetzt: () => Date = () => new Date(),
+  ) {
+    this.store = new TrainingsbuchStore(db)
+  }
+
+  /**
+   * Speichert eine Liste von Einträgen atomar: ohne `id` anlegen, mit `id` eine neue
+   * Fassung. Bei einem Verstoß speichert der Aufruf nichts und nennt alle Verstöße.
+   */
+  async schreibe(eintraege: Record<string, unknown>[]): Promise<SchreibAntwort> {
+    const bestand = await this.store.eintraege(this.userId)
+    const nachId = new Map(bestand.map(e => [e.id, e]))
+
+    const aufgehoben: Eintrag[] = []
+    const vorhaben: Vorhaben[] = eintraege.map((eingabe, i) => {
+      const bisher = typeof eingabe.id === 'string' ? nachId.get(eingabe.id) : undefined
+      const { nachher, sperreAufgehoben } = ueberlagere(bisher?.stand, eingabe)
+      if (sperreAufgehoben && bisher) aufgehoben.push(bisher)
+      return { position: i + 1, eingabe, ...(bisher ? { bisher } : {}), nachher }
+    })
+
+    const verstoesse = pruefeAufruf(vorhaben, bestand)
+    if (verstoesse.length > 0) return { text: fehlerText(verstoesse), fehler: true }
+
+    const zeitpunkt = this.jetzt().toISOString()
+    const warum = (v: Vorhaben) => (typeof v.eingabe.warum === 'string' && v.eingabe.warum.trim() ? v.eingabe.warum.trim() : null)
+    const neu = vorhaben.filter(v => !v.bisher)
+    const neueIds = await this.store.speichere(this.userId, {
+      neu: neu.map(v => ({ art: String(v.eingabe.art), stand: v.nachher as unknown as Stand, warum: warum(v) })),
+      fassungen: vorhaben.filter(v => v.bisher).map(v => ({ id: v.bisher!.id, stand: v.nachher as unknown as Stand, warum: warum(v)! })),
+    }, zeitpunkt)
+
+    // Die Antwort in der Reihenfolge der Liste, mit den neuen IDs.
+    const ids = new Map(neu.map((v, i) => [v, neueIds[i]!]))
+    const gespeichert: Eintrag[] = vorhaben.map(v => ({
+      id: v.bisher?.id ?? ids.get(v)!,
+      nr: v.bisher?.nr ?? 0,
+      art: v.bisher?.art ?? String(v.eingabe.art),
+      stand: v.nachher as unknown as Stand,
+      zeitpunkt,
+    }))
+
+    const teile = [
+      `Gespeichert: ${gespeichert.length === 1 ? '1 Eintrag' : `${gespeichert.length} Einträge`}.`,
+      ...gespeichert.map(kopf),
+    ]
+    for (const e of aufgehoben) {
+      teile.push(`Sperre an ${e.id} aufgehoben: „${e.stand.titel}“ ist nicht mehr verworfen und damit kein gesperrter Fehler mehr.`)
+    }
+    return { text: teile.join('\n\n'), fehler: false }
+  }
+
+  /** Sucht im Buch des Athleten und liefert die Treffer im Lieferformat. */
+  async suche(filter: Suchfilter): Promise<string> {
+    const eintraege = await this.store.eintraege(this.userId)
+    const fassungen = filter.seit || filter.fassungen ? await this.store.fassungen(this.userId) : undefined
+
+    const treffer = eintraege.filter(e =>
+      (!filter.art || e.art === filter.art)
+      && (!filter.status || e.stand.status === filter.status)
+      && (!filter.woche || e.stand.woche === filter.woche)
+      && (!filter.block || e.stand.block === filter.block)
+      && (!filter.seit || (fassungen?.get(e.id) ?? []).some(f => standDatum(f.zeitpunkt) >= filter.seit!)),
+    )
+
+    if (treffer.length === 0) return 'Keine Einträge gefunden, die zu dieser Suche passen.'
+    const anzahl = treffer.length === 1 ? '1 Eintrag' : `${treffer.length} Einträge`
+    return `# Trainingsbuch: ${anzahl}\n\n${gruppiert(treffer, filter.fassungen ? fassungen : undefined)}`
+  }
+
+  /**
+   * Der Anhang der Verfahren für Woche und Saison (ADR-0012): die geltenden Grundlagen —
+   * Einträge ohne Woche, aktiv oder vorgeschlagen, nur Arten, die ins Verfahren gehören —
+   * und die Titel der Sperren. `null`, wenn es nichts davon gibt.
+   */
+  async verfahrensAnhang(): Promise<string | null> {
+    const eintraege = await this.store.eintraege(this.userId)
+    const grundlagen = eintraege.filter(e =>
+      e.stand.woche === null
+      && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
+      && imVerfahren(e.art),
+    )
+    const sperren = eintraege.filter(e => e.stand.sperre)
+    if (grundlagen.length === 0 && sperren.length === 0) return null
+
+    const teile = [
+      '# Trainingsbuch: Grundlagen dieses Athleten',
+      'Die geltenden Einträge ohne Woche (aktiv und vorgeschlagen), im Format von '
+      + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`,
+    ]
+    if (grundlagen.length > 0) teile.push(gruppiert(grundlagen))
+    if (sperren.length > 0) {
+      teile.push(
+        '## Sperren',
+        'Widerlegte Fehler, die du nicht wiederholst:\n'
+        + sperren.map(e => `- ${e.stand.titel}`).join('\n'),
+      )
+    }
+    return teile.join('\n\n')
+  }
+}

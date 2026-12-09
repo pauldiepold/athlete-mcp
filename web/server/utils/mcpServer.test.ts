@@ -5,6 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { PRODUKTNAME } from '@shared/produkt'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 
+import { d1Sqlite } from '../../test/d1Sqlite'
 import { buildMcpServer } from './mcpServer'
 import type { McpKontext } from './mcpServer'
 
@@ -38,6 +39,8 @@ const ERWARTETE_TOOLS = [
   { name: 'list_weeks', title: 'Wochen auflisten', required: [] },
   { name: 'get_week', title: 'Woche lesen', required: ['kw'] },
   { name: 'set_week', title: 'Woche schreiben', required: ['kw', 'content'] },
+  { name: 'save_training_entries', title: 'Trainingsbuch schreiben', required: ['eintraege'] },
+  { name: 'search_training_entries', title: 'Trainingsbuch durchsuchen', required: [] },
   { name: 'get_web_links', title: 'Links zur Weboberfläche', required: [] },
   { name: 'get_playbook_week', title: 'Arbeitsweise: Woche', required: [] },
   { name: 'get_playbook_season', title: 'Arbeitsweise: Saison', required: [] },
@@ -164,6 +167,9 @@ describe('buildMcpServer', () => {
     // Issue #75: Ohne `readOnlyHint` gilt ein Tool als schreibend und destruktiv. Der Test
     // fängt künftige Tools ab, die die Annotations vergessen.
     const SCHREIB_TOOLS = ['set_training_profile', 'set_week']
+    // Einträge schreiben ist nicht idempotent: derselbe Aufruf zweimal legt eine zweite
+    // Fassung an (Issue #89). Destruktiv ist es nicht, nichts wird überschrieben.
+    const EINTRAEGE_SCHREIBEN = 'save_training_entries'
     const { tools } = await (await verbinde()).listTools()
 
     for (const tool of tools) {
@@ -174,6 +180,13 @@ describe('buildMcpServer', () => {
           readOnlyHint: false,
           destructiveHint: false,
           idempotentHint: true,
+          openWorldHint: false,
+        })
+      } else if (tool.name === EINTRAEGE_SCHREIBEN) {
+        expect(tool.annotations, tool.name).toMatchObject({
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
           openWorldHint: false,
         })
       } else {
@@ -213,15 +226,16 @@ describe('Verfahrens-Tools', () => {
   ]
 
   /**
-   * Ein Athlet mit gültigem Garmin-Key, sonst nichts: KV liefert nur den Zugang, D1
-   * bleibt der explodierende Proxy. Woche und Saison lesen seit Issue #82 den
-   * Garmin-Zustand (für den Vorspann), Athleten-Fakten lesen sie nie.
+   * Ein Athlet mit gültigem Garmin-Key und leerem Trainingsbuch: KV liefert nur den
+   * Zugang, D1 ist eine leere Datenbank mit allen Migrationen. Woche und Saison lesen seit
+   * Issue #82 den Garmin-Zustand (für den Vorspann) und seit ADR-0012 die Grundlagen.
    */
   function kontextMitGueltigemKey(): McpKontext {
     const zugang = JSON.stringify({ key: 'k', ablauf: '2099-01-01T00:00:00.000Z', token: null, token_ablauf: null })
     return {
       ...kontextOhneZugriff(),
       kv: { get: async (key: string) => (key === 'user:paul:garmin' ? zugang : null) } as unknown as KVNamespace,
+      db: d1Sqlite(),
     }
   }
   const verbindeGueltig = () => verbinde(kontextMitGueltigemKey())
@@ -236,14 +250,34 @@ describe('Verfahrens-Tools', () => {
       expect(antwort.length).toBeGreaterThan(1000)
     })
 
-    it(`${name} schlägt keine Athleten-Fakten nach — D1 bleibt unberührt`, async () => {
-      // D1 ist der explodierende Proxy: Ein Verfahren ist Arbeitsweise, kein
-      // Athleten-Fakt. Den Garmin-Zustand aus dem KV darf es lesen — Variation nach
-      // Zustand ist erlaubt (ADR-0008), der Einstieg braucht nicht einmal den.
-      const ergebnis = await (await verbindeGueltig()).callTool({ name, arguments: {} })
+    if (name === 'get_playbook_onboarding') {
+      it(`${name} schlägt keine Athleten-Fakten nach — D1 bleibt unberührt`, async () => {
+        // D1 ist der explodierende Proxy: Der Einstieg ist Arbeitsweise, kein
+        // Athleten-Fakt, und braucht nicht einmal den Garmin-Zustand.
+        const ergebnis = await (await verbinde()).callTool({ name, arguments: {} })
 
-      expect(ergebnis.isError).toBeFalsy()
-    })
+        expect(ergebnis.isError).toBeFalsy()
+      })
+    }
+    else {
+      it(`${name} liest die Grundlagen aus D1 und hängt bei leerem Buch nichts an`, async () => {
+        // ADR-0012 hebt „D1 bleibt unberührt" für Woche und Saison auf: Sie tragen die
+        // aktiven Grundlagen des Athleten mit. Ein leeres Buch ergibt keinen Anhang.
+        const ergebnis = await (await verbindeGueltig()).callTool({ name, arguments: {} })
+
+        expect(ergebnis.isError).toBeFalsy()
+        expect(ergebnis.content).toHaveLength(1)
+      })
+
+      it(`${name} liest D1 tatsächlich — mit explodierendem D1 bleibt das Verfahren lesbar und sagt es`, async () => {
+        const ergebnis = await verbinde({ ...kontextMitGueltigemKey(), db: kontextOhneZugriff().db })
+          .then(client => client.callTool({ name, arguments: {} }))
+
+        expect(ergebnis.isError).toBeFalsy()
+        expect(textVon(ergebnis)).toMatch(/^# Verfahren: /)
+        expect(textVon(ergebnis)).toContain('Das Trainingsbuch war eben nicht lesbar')
+      })
+    }
 
     it(`${name} nennt weder tool_search noch deferred Tools noch eine eigene MCP-URL`, async () => {
       // Claude-Code-Mechanik, die es im claude.ai-Chat nicht gibt, und die seit
@@ -562,7 +596,9 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
 
   /** Die Text-Blöcke einer Tool-Antwort, einzeln. */
   async function bloecke(name: string, kv: Record<string, string>): Promise<string[]> {
-    const ergebnis = await (await verbinde(kontextMit(kv, []))).callTool({ name, arguments: {} })
+    // Leeres Trainingsbuch: Woche und Saison lesen seit ADR-0012 die Grundlagen aus D1.
+    const kontext = { ...kontextMit(kv, []), db: d1Sqlite() }
+    const ergebnis = await (await verbinde(kontext)).callTool({ name, arguments: {} })
     expect(ergebnis.isError).toBeFalsy()
     return (ergebnis.content as { text: string }[]).map((b) => b.text)
   }
