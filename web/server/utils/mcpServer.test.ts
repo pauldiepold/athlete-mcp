@@ -380,10 +380,11 @@ describe('Verfahren: Onboarding', () => {
     }
   })
 
-  it('schreibt am Ende einen Starter-Steuerungsplan — sein Vorhandensein ist das Fertig-Signal', async () => {
+  it('legt am Ende die Grundlagen als Einträge an — ihr Vorhandensein ist das Fertig-Signal', async () => {
     const text = await onboarding()
 
-    expect(text).toContain('set_training_profile')
+    expect(text).toContain('save_training_entries')
+    expect(text).not.toContain('set_training_profile')
     expect(text).toContain('Fertig-Signal')
   })
 
