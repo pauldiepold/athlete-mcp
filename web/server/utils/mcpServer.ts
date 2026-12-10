@@ -64,9 +64,6 @@ const EINTRAEGE_SCHREIBEN: ToolAnnotations = {
   openWorldHint: false,
 }
 
-/** Die Namen der Tools des Trainingsbuchs; sie stehen in `@shared/steuerung/trainingsbuch`. */
-export { TOOL_SCHREIBEN as TOOL_TRAININGSBUCH_SCHREIBEN, TOOL_SUCHEN as TOOL_TRAININGSBUCH_SUCHEN }
-
 /** Alles, was die Tools eines Requests brauchen. */
 export interface McpKontext {
   /** Der aufgelöste Athlet — seit Issue #43 aus dem Bearer-Token, nicht aus der URL. */
@@ -649,9 +646,9 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
 
 /**
  * Der Anhang von Woche und Saison (ADR-0012): *Zu klären*, die geltenden Grundlagen des
- * Athleten und die Titel seiner Sperren, als eigener Text-Block hinter dem Verfahren. Leer, solange das
- * Buch nichts davon enthält. Ist D1 gerade nicht lesbar, bleibt das Verfahren nutzbar und
- * sagt das in einem Satz.
+ * Athleten und die Titel seiner Sperren, als eigener Text-Block hinter dem Verfahren.
+ * Leer, solange das Buch nichts davon enthält. Ist D1 gerade nicht lesbar, bleibt das
+ * Verfahren nutzbar und sagt das in einem Satz.
  */
 async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<string[]> {
   try {
@@ -670,8 +667,9 @@ async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<stri
  * Der KV wird dafür erst im Tool-Aufruf gelesen — das Bauen des Servers bleibt
  * synchron. Hinter dem Verfahren stehen die Buchregeln (`trainingsbuch.md`, #95), die
  * für beide Verfahren gleich sind, und seit ADR-0012 die Grundlagen des Athleten
- * (`grundlagenAnhang`; im Umzug die Anleitung samt alten Grundlagen). Der Einstieg bleibt außen vor: Er liest den Verbindungszustand
- * ohnehin selbst und schickt in die Einstellungen, und Grundlagen gibt es dort noch keine.
+ * (`grundlagenAnhang`; im Umzug die Anleitung samt alten Grundlagen). Der Einstieg bleibt
+ * außen vor: Er liest den Verbindungszustand ohnehin selbst und schickt in die
+ * Einstellungen, und Grundlagen gibt es dort noch keine.
  */
 function registerVerfahren(server: McpServer, kontext: McpKontext): void {
   const mitVorspannUndAnhang = (verfahren: string) => async () => {

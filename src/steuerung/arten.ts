@@ -523,6 +523,22 @@ export function traegtWochenstatus(art: string): boolean {
   return beschreibung(art)?.traegtWochenstatus ?? false
 }
 
+/**
+ * Teilt eine nach der Registry sortierte Liste in ihre Gruppen, in der Reihenfolge der
+ * Liste: aufeinanderfolgende Glieder derselben Gruppe kommen zusammen. Für Lieferformat,
+ * Woche und Grundlagen im Browser.
+ */
+export function inGruppen<T>(sortiert: T[], art: (t: T) => Art): { gruppe: string, glieder: T[] }[] {
+  const gruppen: { gruppe: string, glieder: T[] }[] = []
+  for (const t of sortiert) {
+    const { gruppe } = lieferGruppe(art(t))
+    const letzte = gruppen.at(-1)
+    if (letzte?.gruppe === gruppe) letzte.glieder.push(t)
+    else gruppen.push({ gruppe, glieder: [t] })
+  }
+  return gruppen
+}
+
 /** Darf ein Eintrag dieser Art im Anhang der Verfahren stehen? */
 export function imVerfahren(art: string): boolean {
   return beschreibung(art)?.imVerfahren ?? false
@@ -546,11 +562,25 @@ const VERWEISE: Partial<Record<Feld, Art>> = { block: 'block', zielrennen: 'renn
  */
 export const HOECHSTENS_SPERREN = 10
 
-/** Worüber die Obergrenze einer Art zählt, als Satzteil: „je Woche“, „je Datum“ oder nichts. */
+/** Worüber `hoechstens` zählt: das Feld, das die Einträge gruppiert, und der Satzteil dazu. */
+const ZAEHLT_JE: Record<NonNullable<ArtBeschreibung['hoechstensJe']>, { feld: Feld, text: string }> = {
+  woche: { feld: 'woche', text: ' je Woche' },
+  datum: { feld: 'datum', text: ' je Datum' },
+  aktivitaet: { feld: 'aktivitaet_id', text: ' je Aktivität' },
+}
+
+/** Das Feld, über das die Obergrenze einer Art zählt. Fehlt `hoechstensJe`: die Woche. */
+function zaehltJe(b: ArtBeschreibung): Feld {
+  return ZAEHLT_JE[b.hoechstensJe ?? 'woche'].feld
+}
+
+/**
+ * Worüber die Obergrenze einer Art zählt, als Satzteil: „je Woche“, „je Datum“ … oder
+ * nichts, wenn eine Art ohne Woche je Athlet zählt.
+ */
 function jeText(b: ArtBeschreibung): string {
-  if (b.hoechstensJe === 'datum') return ' je Datum'
-  if (b.hoechstensJe === 'aktivitaet') return ' je Aktivität'
-  return b.felder.woche ? ' je Woche' : ''
+  const je = ZAEHLT_JE[b.hoechstensJe ?? 'woche']
+  return je.feld === 'woche' && !b.felder.woche ? '' : je.text
 }
 
 /** Der Teil der Beschreibung des Schreib-Tools, der die Felder je Art nennt. */
@@ -684,6 +714,12 @@ export function artDes(v: Pick<Vorhaben, 'bisher' | 'eingabe'>): unknown {
 /** Die Form einer Kalenderwoche, `YYYY-Www` mit W01 bis W53. Auch für das Eingabeschema. */
 export const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
 
+/** Die Form einer Kalenderwoche, für `woche`, `von_kw` und `bis_kw`. */
+const KALENDERWOCHE = {
+  gilt: (w: unknown) => typeof w === 'string' && KW_MUSTER.test(w),
+  satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
+}
+
 /** Die Form der Felder, die eine eigene haben. */
 const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: string }>> = {
   titel: {
@@ -698,10 +734,7 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
     gilt: w => (URHEBER as readonly unknown[]).includes(w),
     satz: `Erlaubt sind: ${URHEBER.join(', ')}.`,
   },
-  woche: {
-    gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
-    satz: 'Die Woche hat die Form YYYY-Www, z. B. 2026-W50.',
-  },
+  woche: KALENDERWOCHE,
   // Ein Tag im Kalender, ISO. Den Zeitpunkt einer Meldung prüft `ZEITPUNKT`.
   datum: {
     gilt: istKalendertag,
@@ -711,14 +744,8 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
     gilt: w => Number.isInteger(w) && (w as number) > 0,
     satz: 'Die Aktivitäts-Id ist eine ganze Zahl, wie get_week und get_activities sie zeigen.',
   },
-  von_kw: {
-    gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
-    satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
-  },
-  bis_kw: {
-    gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
-    satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
-  },
+  von_kw: KALENDERWOCHE,
+  bis_kw: KALENDERWOCHE,
 }
 
 /**
@@ -774,7 +801,6 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     const id = typeof v.eingabe.id === 'string' ? v.eingabe.id : undefined
     verstoesse.push({ position: v.position, ...(id ? { id } : {}), feld, pruefung, satz })
   }
-
 
   const gezaehlteIds = new Map<string, number>()
   for (const v of vorhaben) {
@@ -848,7 +874,7 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     }
 
     const abgeleitet = wocheAusDatum(art, v.nachher.datum)
-    if (abgeleitet && FORMATE.woche!.gilt(v.nachher.woche) && v.nachher.woche !== abgeleitet) {
+    if (abgeleitet && KALENDERWOCHE.gilt(v.nachher.woche) && v.nachher.woche !== abgeleitet) {
       melde(v, 'woche', 'woche.aus-datum', `Das Datum ${String(v.nachher.datum)} liegt in der Woche ${abgeleitet}, nicht in ${String(v.nachher.woche)}. `
         + 'Bei dieser Art ergibt sich die Woche aus dem Datum: Lass `woche` weg oder korrigiere das Datum.')
     }
@@ -884,7 +910,7 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     }
 
     const { von_kw: von, bis_kw: bis } = v.nachher
-    if (felder.von_kw && felder.bis_kw && FORMATE.von_kw!.gilt(von) && FORMATE.bis_kw!.gilt(bis) && String(von) > String(bis)) {
+    if (felder.von_kw && felder.bis_kw && KALENDERWOCHE.gilt(von) && KALENDERWOCHE.gilt(bis) && String(von) > String(bis)) {
       melde(v, 'bis_kw', 'block.von-nicht-nach-bis', `Der Block beginnt ${String(von)} und endet ${String(bis)}, also vor seinem Beginn. \`von_kw\` ist die erste, \`bis_kw\` die letzte Woche; ein Block aus einer Woche hat beide gleich.`)
     }
 
@@ -902,8 +928,9 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
 
 /**
  * Die Prüfungen über den ganzen Bestand nach dem Aufruf: Duplikate, Obergrenzen je Art,
- * Überschneidung von Blöcken und die Zahl der Sperren. `vorhaben` sind nur die für sich fehlerfreien Einträge des Aufrufs; die
- * übrigen bestehenden Einträge gehen mit ihrem bisherigen Stand ein.
+ * Überschneidung von Blöcken und die Zahl der Sperren. `vorhaben` sind nur die für sich
+ * fehlerfreien Einträge des Aufrufs; die übrigen bestehenden Einträge gehen mit ihrem
+ * bisherigen Stand ein.
  */
 function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss[] {
   const verstoesse: Verstoss[] = []
@@ -957,8 +984,8 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   // dieses Aufrufs, der neu dazukommt: angelegt, aus *verworfen* zurückgeholt oder in die
   // Woche bzw. auf das Datum verschoben.
   const zaehlGruppe = (art: string, s: Partial<Record<Feld, unknown>>) => {
-    const je = beschreibung(art)?.hoechstensJe
-    return JSON.stringify([art, je === 'datum' ? s.datum ?? null : je === 'aktivitaet' ? s.aktivitaet_id ?? null : s.woche ?? null])
+    const b = beschreibung(art)
+    return JSON.stringify([art, b ? s[zaehltJe(b)] ?? null : null])
   }
   const jeArtUndOrt = new Map<string, Endstand[]>()
   for (const e of gilt) {
@@ -1009,8 +1036,7 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     for (const v of vorhaben) {
       if (v.nachher.sperre === true && v.bisher?.stand.sperre !== true) {
         verstoesse.push({
-          position: v.position,
-          ...(v.bisher ? { id: v.bisher.id } : {}),
+          ...an(v),
           feld: 'sperre',
           pruefung: 'sperre.hoechstens-zehn',
           satz: `Höchstens ${HOECHSTENS_SPERREN} Sperren; nach diesem Aufruf wären es ${sperren}. Schlag dem Athleten vor, welche Sperre wegfällt (\`sperre: false\`), und schick dann beides zusammen.`,

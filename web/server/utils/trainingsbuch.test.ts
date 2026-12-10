@@ -12,9 +12,10 @@ import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
 import { PRUEFUNGEN } from '@shared/steuerung/arten'
 import { SteuerungStore } from '@shared/steuerung/steuerungStore'
+import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steuerung/trainingsbuch'
 
 import { d1Sqlite } from '../../test/d1Sqlite'
-import { buildMcpServer, TOOL_TRAININGSBUCH_SCHREIBEN as SCHREIBEN, TOOL_TRAININGSBUCH_SUCHEN as SUCHEN } from './mcpServer'
+import { buildMcpServer } from './mcpServer'
 import type { McpKontext } from './mcpServer'
 
 /**

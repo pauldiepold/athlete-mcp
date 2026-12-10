@@ -7,7 +7,7 @@
  * Die Wochen setzt `woche.ts` zusammen, für Claude und für das Web dasselbe Modul.
  */
 
-import { lieferGruppe, traegtWochenstatus } from './arten'
+import { inGruppen, lieferGruppe, traegtWochenstatus } from './arten'
 import type { Eintrag, Fassung } from './arten'
 import { SteuerungStore } from './steuerungStore'
 import { Trainingsbuch } from './trainingsbuch'
@@ -47,16 +47,11 @@ export async function leseGrundlagen(db: D1Database, userId: string): Promise<Gr
     .filter(e => e.stand.woche === null)
     .sort((a, b) => lieferGruppe(a.art).reihenfolge - lieferGruppe(b.art).reihenfolge || a.nr - b.nr)
 
-  const gruppen: GrundlagenGruppe[] = []
-  for (const e of ohneWoche) {
-    const name = lieferGruppe(e.art).gruppe
-    let gruppe = gruppen.at(-1)
-    if (gruppe?.gruppe !== name) {
-      gruppe = { gruppe: name, geltend: [], frueher: [] }
-      gruppen.push(gruppe)
-    }
-    ;(gilt(e) ? gruppe.geltend : gruppe.frueher).push(mitFassungen(e))
-  }
+  const gruppen: GrundlagenGruppe[] = inGruppen(ohneWoche, e => e.art).map(({ gruppe, glieder }) => ({
+    gruppe,
+    geltend: glieder.filter(gilt).map(mitFassungen),
+    frueher: glieder.filter(e => !gilt(e)).map(mitFassungen),
+  }))
 
   return { gruppen, legacy: legacy.trim() ? legacy : null, imUmzug }
 }

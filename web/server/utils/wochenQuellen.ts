@@ -58,7 +58,8 @@ export function wochenQuellen(
 
   return {
     async ist(von, bis): Promise<IstDesZeitraums> {
-      // Körperdaten gibt es nur bis heute; ein Tag in der Zukunft kostete einen Abruf für nichts.
+      // Körperdaten gibt es nur bis heute; ein Tag in der Zukunft kostete einen Abruf
+      // für nichts.
       const bisHeute = bis < heute(kontext) ? bis : heute(kontext)
       const lesen = Promise.all([
         garminAktivitaetenZeitraum(kontext, von, bis),
