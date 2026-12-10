@@ -81,6 +81,12 @@ export class TrainingsbuchStore {
     return results.map(z => ({ id: z.eintrag_id, nr: z.eintrag_nr, art: z.art, stand: standAus(z), zeitpunkt: z.zeitpunkt }))
   }
 
+  /** Ist der Umzug der Legacy-Grundlagen abgeschlossen (ADR-0014)? */
+  async umzugAbgeschlossen(userId: string): Promise<boolean> {
+    const zeile = await this.db.prepare('SELECT 1 AS ja FROM steuerung_umzug WHERE user_id = ?').bind(userId).first<{ ja: number }>()
+    return zeile !== null
+  }
+
   /** Alle Fassungen aller Einträge des Athleten, je Eintrag die älteste zuerst. */
   async fassungen(userId: string): Promise<Map<string, Fassung[]>> {
     const { results } = await this.db
@@ -103,7 +109,12 @@ export class TrainingsbuchStore {
    * desselben Athleten dazwischen, scheitert der `batch` an der Eindeutigkeit und
    * speichert nichts — bei einem einzigen Schreiber (Claude) ein theoretischer Fall.
    */
-  async speichere(userId: string, auftrag: Speicherauftrag, zeitpunkt: string): Promise<string[]> {
+  async speichere(
+    userId: string,
+    auftrag: Speicherauftrag,
+    zeitpunkt: string,
+    { umzugAbschliessen = false }: { umzugAbschliessen?: boolean } = {},
+  ): Promise<string[]> {
     const zeile = await this.db
       .prepare('SELECT COALESCE(MAX(nr), 0) AS nr FROM steuerung_eintrag WHERE user_id = ?')
       .bind(userId)
@@ -129,6 +140,13 @@ export class TrainingsbuchStore {
       )
     }
     for (const { id, stand, warum } of auftrag.fassungen) anweisungen.push(fassung(id, stand, warum))
+    // Der Abschluss des Umzugs gehört in denselben Batch: Er gilt nur, wenn auch die
+    // Einträge dieses Aufrufs gespeichert sind. Ein zweiter Abschluss ändert nichts.
+    if (umzugAbschliessen) {
+      anweisungen.push(this.db
+        .prepare('INSERT INTO steuerung_umzug (user_id, abgeschlossen) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING')
+        .bind(userId, zeitpunkt))
+    }
 
     if (anweisungen.length > 0) await this.db.batch(anweisungen)
     return neueIds

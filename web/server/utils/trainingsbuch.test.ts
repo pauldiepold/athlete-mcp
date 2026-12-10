@@ -157,7 +157,8 @@ async function woche(kw: string, argumente: Record<string, unknown> = {}, client
 /** Der Anhang eines Verfahrens: der letzte Text-Block hinter dem Verfahrenstext. */
 async function anhang(name = 'get_playbook_week'): Promise<string | undefined> {
   const { content } = await claude.callTool({ name, arguments: {} }) as { content: { text: string }[] }
-  return content.length > 1 ? content.at(-1)!.text : undefined
+  // Verfahren und Buchregeln stehen immer da (#95); alles danach ist der Anhang.
+  return content.length > 2 ? content.at(-1)!.text : undefined
 }
 
 /** Eine Aktivität, wie der Import des Garmin-Kontexts sie archiviert. */
@@ -755,7 +756,8 @@ describe('Verfahren tragen die Grundlagen', () => {
   it('hängt bei leerem Buch nichts an', async () => {
     const ergebnis = await claude.callTool({ name: 'get_playbook_week', arguments: {} })
 
-    expect((ergebnis.content as unknown[]).length).toBe(1)
+    expect((ergebnis.content as unknown[]).length).toBe(2)
+    expect(await anhang()).toBeUndefined()
   })
 
   it('lässt den Einstieg unverändert', async () => {
@@ -1246,16 +1248,108 @@ describe('get_training_profile', () => {
     expect(profil.text).toBe(await anhang('get_playbook_season'))
   })
 
-  it('liefert ohne Einträge ohne Woche weiter die alten Grundlagen', async () => {
-    const leer = await rufe('get_training_profile')
-    expect(leer.text).toBe('')
+  it('ist leer, solange das Buch leer ist', async () => {
+    expect((await rufe('get_training_profile')).text).toBe('')
+  })
+})
 
-    await claude.callTool({ name: 'set_training_profile', arguments: { content: '# Grundlagen\nalt' } })
-    await lege([
-      { ...BEOBACHTUNG, woche: '2026-W50' },
-      { ...FORM, status: 'verworfen' },
-    ])
+describe('Umzug der alten Grundlagen', () => {
+  const ALT = '# Grundlagen\n## Ziel\nHerbstmarathon unter 3:00.'
 
-    expect((await rufe('get_training_profile')).text).toBe('# Grundlagen\nalt')
+  async function legeLegacy(wochen: string[] = []): Promise<void> {
+    await claude.callTool({ name: 'set_training_profile', arguments: { content: ALT } })
+    for (const kw of wochen) {
+      await claude.callTool({ name: 'set_week', arguments: { kw, content: `# ${kw}\nalt` } })
+    }
+  }
+
+  async function schliesseAb(eintraege: Record<string, unknown>[] = []): Promise<Antwort> {
+    return alsAntwort(await claude.callTool({ name: SCHREIBEN, arguments: { eintraege, umzug_abgeschlossen: true } }))
+  }
+
+  it('liefert alte Grundlagen mit Anleitung, alten Wochen und schon angelegten Einträgen', async () => {
+    await legeLegacy(['2026-W47', '2026-W49', '2026-W48'])
+    await lege([FORM, { ...REGEL, status: 'verworfen', sperre: true }])
+
+    const text = await anhang()
+
+    expect(text).toMatch(/^# Trainingsbuch: Umzug der Grundlagen/)
+    expect(text).toContain('## Umzugsanleitung')
+    expect(text).toContain('umzug_abgeschlossen: true')
+    expect(text).toContain('2026-W49, 2026-W48, 2026-W47')
+    expect(text).toContain('## Schon angelegte Einträge')
+    expect(text).toContain('#### Form\nid: e1 · art: form')
+    expect(text).toContain('id: e2 · art: regel · status: verworfen')
+    expect(text).toContain('## Alte Grundlagen')
+    expect(text).toContain('Herbstmarathon unter 3:00.')
+    expect(text).not.toContain('# Trainingsbuch: Grundlagen dieses Athleten')
+    expect((await rufe('get_training_profile')).text).toBe(text)
+    expect(await anhang('get_playbook_season')).toBe(text)
+  })
+
+  it('liefert neue Grundlagen ohne Umzugsanleitung', async () => {
+    await lege([FORM])
+
+    const text = await anhang()
+
+    expect(text).toMatch(/^# Trainingsbuch: Grundlagen dieses Athleten/)
+    expect(text).not.toContain('Umzug')
+  })
+
+  it('bleibt ohne Abschluss im Umzug, auch wenn alle Stufen geschrieben sind', async () => {
+    await legeLegacy()
+    await lege([{ art: 'konfiguration', titel: 'Ohne Coach', status: 'aktiv', urheber: 'athlet' }, FORM])
+    await lege([RENNEN])
+    await lege([REGEL])
+
+    expect(await anhang()).toMatch(/^# Trainingsbuch: Umzug der Grundlagen/)
+  })
+
+  it('liefert nach dem Abschluss die neuen Grundlagen, die alten nur noch mit legacy', async () => {
+    await legeLegacy(['2026-W49'])
+    await lege([FORM])
+
+    const abschluss = await schliesseAb([REGEL])
+
+    expect(abschluss.isError).toBe(false)
+    expect(abschluss.text).toContain('Umzug abgeschlossen')
+    const text = await anhang()
+    expect(text).toMatch(/^# Trainingsbuch: Grundlagen dieses Athleten/)
+    expect(text).toContain(REGEL.titel)
+    expect(text).not.toContain('Herbstmarathon unter 3:00.')
+    expect((await rufe('get_training_profile')).text).toBe(text)
+    const legacy = alsAntwort(await claude.callTool({ name: 'get_training_profile', arguments: { legacy: true } }))
+    expect(legacy.text).toBe(ALT)
+  })
+
+  it('schließt mit einer leeren Liste ab', async () => {
+    await legeLegacy()
+    await lege([FORM])
+
+    expect((await schliesseAb()).isError).toBe(false)
+    expect(await anhang()).toMatch(/^# Trainingsbuch: Grundlagen dieses Athleten/)
+  })
+
+  it('weist eine leere Liste ohne Abschluss ab', async () => {
+    const antwort = await schreibe([])
+
+    expect(antwort.isError).toBe(true)
+    expect(antwort.text).toContain('leer')
+  })
+
+  it('bricht einen Abschluss mit fehlerhaftem Eintrag ganz ab', async () => {
+    await legeLegacy()
+
+    const antwort = await schliesseAb([{ ...REGEL, woche: '2026-W50' }])
+
+    expect(antwort.isError).toBe(true)
+    expect(await anhang()).toMatch(/^# Trainingsbuch: Umzug der Grundlagen/)
+  })
+
+  it('sagt mit legacy, wenn es keine alten Grundlagen gibt', async () => {
+    const legacy = alsAntwort(await claude.callTool({ name: 'get_training_profile', arguments: { legacy: true } }))
+
+    expect(legacy.isError).toBe(false)
+    expect(legacy.text).toContain('keine Grundlagen im alten Format')
   })
 })

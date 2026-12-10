@@ -265,8 +265,10 @@ describe('Verfahrens-Tools', () => {
         // aktiven Grundlagen des Athleten mit. Ein leeres Buch ergibt keinen Anhang.
         const ergebnis = await (await verbindeGueltig()).callTool({ name, arguments: {} })
 
+        // Hinter dem Verfahren stehen immer die Buchregeln (#95), ein Anhang kommt nicht dazu.
         expect(ergebnis.isError).toBeFalsy()
-        expect(ergebnis.content).toHaveLength(1)
+        expect(ergebnis.content).toHaveLength(2)
+        expect((ergebnis.content as { text: string }[])[1]!.text).toMatch(/^# Das Trainingsbuch/)
       })
 
       it(`${name} liest D1 tatsächlich — mit explodierendem D1 bleibt das Verfahren lesbar und sagt es`, async () => {
@@ -639,11 +641,12 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
         expect(vorspann).toContain(`${ORIGIN}/einstellungen`)
       })
 
-      it('bleibt mit gültigem Key unverändert — nur das Verfahren', async () => {
+      it('bleibt mit gültigem Key unverändert — nur Verfahren und Buchregeln', async () => {
         const antwort = await bloecke(name, { 'user:paul:garmin': zugang(inTagen(200)) })
 
-        expect(antwort).toHaveLength(1)
+        expect(antwort).toHaveLength(2)
         expect(antwort[0]).toMatch(/^# Verfahren: /)
+        expect(antwort[1]).toMatch(/^# Das Trainingsbuch/)
       })
 
       it('stellt bei fälligem Ablauf-Hinweis dessen Zeile voran', async () => {

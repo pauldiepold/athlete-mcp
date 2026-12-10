@@ -12,7 +12,8 @@ import { isoWoche } from '../garmin/isoWoche'
 import { datumInBerlin } from '../zeitzone'
 import { beschreibung, FELDER, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
 import type { Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
-import { gruppiert, kopf, standDatum } from './lieferformat'
+import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
+import { SteuerungStore } from './steuerungStore'
 import { TrainingsbuchStore } from './trainingsbuchStore'
 import { zuKlaeren } from './zuKlaeren'
 
@@ -85,6 +86,7 @@ export type AktivitaetDatum = (id: number) => Promise<string | null>
 
 export class Trainingsbuch {
   private readonly store: TrainingsbuchStore
+  private readonly legacy: SteuerungStore
 
   constructor(
     db: D1Database,
@@ -94,13 +96,22 @@ export class Trainingsbuch {
     private readonly aktivitaetDatum: AktivitaetDatum = async () => null,
   ) {
     this.store = new TrainingsbuchStore(db)
+    this.legacy = new SteuerungStore(db)
   }
 
   /**
    * Speichert eine Liste von Einträgen atomar: ohne `id` anlegen, mit `id` eine neue
    * Fassung. Bei einem Verstoß speichert der Aufruf nichts und nennt alle Verstöße.
+   * Mit `umzugAbschliessen` schließt derselbe Aufruf den Umzug ab (ADR-0014); dann darf
+   * die Liste leer sein.
    */
-  async schreibe(eintraege: Record<string, unknown>[]): Promise<SchreibAntwort> {
+  async schreibe(
+    eintraege: Record<string, unknown>[],
+    { umzugAbschliessen = false }: { umzugAbschliessen?: boolean } = {},
+  ): Promise<SchreibAntwort> {
+    if (eintraege.length === 0 && !umzugAbschliessen) {
+      return { text: 'Nichts gespeichert: Die Liste `eintraege` ist leer. Schick mindestens einen Eintrag.', fehler: true }
+    }
     const bestand = await this.store.eintraege(this.userId)
     const nachId = new Map(bestand.map(e => [e.id, e]))
 
@@ -140,7 +151,7 @@ export class Trainingsbuch {
     const neueIds = await this.store.speichere(this.userId, {
       neu: neu.map(v => ({ art: String(v.eingabe.art), stand: v.nachher as unknown as Stand, warum: warum(v) })),
       fassungen: vorhaben.filter(v => v.bisher).map(v => ({ id: v.bisher!.id, stand: v.nachher as unknown as Stand, warum: warum(v)! })),
-    }, zeitpunkt)
+    }, zeitpunkt, { umzugAbschliessen })
 
     // Die Antwort in der Reihenfolge der Liste, mit den neuen IDs.
     const ids = new Map(neu.map((v, i) => [v, neueIds[i]!]))
@@ -156,6 +167,10 @@ export class Trainingsbuch {
       `Gespeichert: ${gespeichert.length === 1 ? '1 Eintrag' : `${gespeichert.length} Einträge`}.`,
       ...gespeichert.map(kopf),
     ]
+    if (umzugAbschliessen) {
+      teile.push('Umzug abgeschlossen: Die Verfahren liefern ab jetzt die neuen Grundlagen. Die alten bleiben mit '
+        + '`get_training_profile` und `legacy: true` abrufbar.')
+    }
     for (const e of aufgehoben) {
       teile.push(`Sperre an ${e.id} aufgehoben: „${e.stand.titel}“ ist nicht mehr verworfen und damit kein gesperrter Fehler mehr.`)
     }
@@ -191,13 +206,75 @@ export class Trainingsbuch {
   }
 
   /**
-   * Der Anhang der Verfahren für Woche und Saison (ADR-0012), in dieser Reihenfolge:
-   * *Zu klären* (fehlt, wenn nichts zu klären ist), die geltenden Grundlagen — Einträge
-   * ohne Woche, aktiv oder vorgeschlagen, nur Arten, die ins Verfahren gehören — und die
-   * Titel der Sperren. `null`, wenn es nichts davon gibt. `get_training_profile` liefert
-   * denselben Text.
+   * Läuft der Umzug noch? Ja, solange Grundlagen im alten Format vorliegen und Claude den
+   * Umzug nicht ausdrücklich abgeschlossen hat (ADR-0014). Schon angelegte Einträge ändern
+   * daran nichts: Ein abgebrochener Umzug wird fortgesetzt.
    */
-  async verfahrensAnhang(): Promise<string | null> {
+  async imUmzug(): Promise<boolean> {
+    const [legacy, abgeschlossen] = await Promise.all([
+      this.legacy.getPlan(this.userId),
+      this.store.umzugAbgeschlossen(this.userId),
+    ])
+    return legacy.trim() !== '' && !abgeschlossen
+  }
+
+  /** Die Grundlagen im alten Format, unverändert; leer, wenn es keine gibt. */
+  async legacyGrundlagen(): Promise<string> {
+    return this.legacy.getPlan(this.userId)
+  }
+
+  /**
+   * Der Anhang der Verfahren für Woche und Saison. Im Umzug: die Umzugsanleitung, die
+   * alten Wochen, die schon angelegten Einträge und die alten Grundlagen
+   * (`umzugsAnhang`). Sonst die geltenden Grundlagen (`grundlagenAnhang`). `null`, wenn
+   * es nichts anzuhängen gibt. `get_training_profile` liefert denselben Text.
+   */
+  async verfahrensAnhang(umzugsanleitung: string): Promise<string | null> {
+    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang()
+  }
+
+  /**
+   * Der Anhang im Umzug (Spec #94, Issue #95): zuerst, was zu tun ist, dann die Anleitung,
+   * die alten Wochen (neueste zuerst; die letzten vier liest Claude mit), die Einträge, die
+   * ein früherer Chat schon angelegt hat — alle ohne Woche, auch verworfene, damit ein
+   * fortgesetzter Umzug sieht, welche Stufe fertig ist —, und am Ende die alten Grundlagen.
+   */
+  private async umzugsAnhang(umzugsanleitung: string): Promise<string> {
+    const [legacy, wochen, eintraege] = await Promise.all([
+      this.legacy.getPlan(this.userId),
+      this.legacy.listWochen(this.userId),
+      this.store.eintraege(this.userId),
+    ])
+    const angelegt = eintraege.filter(e => e.stand.woche === null)
+    const neuesteZuerst = [...wochen].sort().reverse()
+    return [
+      '# Trainingsbuch: Umzug der Grundlagen',
+      'Die Grundlagen dieses Athleten stehen noch im alten Format. Bevor du mit ihnen weiterarbeitest, '
+      + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Eine dringende Frage des Athleten '
+      + 'beantwortest du vorher.',
+      umzugsanleitung.trim(),
+      '## Alte Wochen',
+      neuesteZuerst.length > 0
+        ? `Im alten Format, die neueste zuerst. Die letzten vier liest du mit get_week: ${neuesteZuerst.join(', ')}.`
+        : 'Es gibt keine Wochen im alten Format.',
+      '## Schon angelegte Einträge',
+      angelegt.length > 0
+        ? `Ein früherer Chat hat schon ${angelegt.length === 1 ? 'einen Eintrag' : `${angelegt.length} Einträge`} angelegt. `
+          + 'Mach bei der ersten Stufe weiter, die hier noch fehlt; Vorhandenes änderst du über die ID.\n\n'
+          + gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
+        : 'Noch keine. Der Umzug beginnt mit Stufe 1.',
+      '## Alte Grundlagen',
+      stufeHerab(legacy.trim()),
+    ].join('\n\n')
+  }
+
+  /**
+   * Der Anhang nach dem Umzug (ADR-0012), in dieser Reihenfolge: *Zu klären* (fehlt, wenn
+   * nichts zu klären ist), die geltenden Grundlagen — Einträge ohne Woche, aktiv oder
+   * vorgeschlagen, nur Arten, die ins Verfahren gehören — und die Titel der Sperren.
+   * `null`, wenn es nichts davon gibt.
+   */
+  private async grundlagenAnhang(): Promise<string | null> {
     const [eintraege, fassungen] = await Promise.all([
       this.store.eintraege(this.userId),
       this.store.fassungen(this.userId),

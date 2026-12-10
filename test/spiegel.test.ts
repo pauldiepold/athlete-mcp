@@ -4,6 +4,7 @@ import {
   einfuegeDateien,
   kvSchluessel,
   leseAbfrage,
+  loeschDatei,
   pruefeZielDev,
   sqlLiteral,
   SPIEGEL_TABELLEN,
@@ -46,25 +47,22 @@ describe("leseAbfrage", () => {
 describe("einfuegeDateien", () => {
   const woche = SPIEGEL_TABELLEN.find((t) => t.name === "steuerung_woche")!;
 
-  it("löscht zuerst die Zeilen dieses Athleten und fügt dann ein — mit Escaping", () => {
+  it("fügt die Zeilen dieses Athleten ein — mit Escaping", () => {
     const [datei, ...rest] = einfuegeDateien(woche, "paul", [
       { user_id: "paul", kw: "2026-W48", content: "# Woche\nIt's ok" },
     ]);
 
     expect(rest).toEqual([]);
     expect(datei).toBe(
-      "DELETE FROM steuerung_woche WHERE user_id = 'paul';\n"
-        + "INSERT INTO steuerung_woche (user_id, kw, content) VALUES ('paul', '2026-W48', '# Woche\nIt''s ok');\n",
+      "INSERT INTO steuerung_woche (user_id, kw, content) VALUES ('paul', '2026-W48', '# Woche\nIt''s ok');\n",
     );
   });
 
-  it("löscht auch dann, wenn prod für diesen Athleten nichts hat", () => {
-    expect(einfuegeDateien(woche, "paul", [])).toEqual([
-      "DELETE FROM steuerung_woche WHERE user_id = 'paul';\n",
-    ]);
+  it("ergibt keine Datei, wenn prod für diesen Athleten nichts hat", () => {
+    expect(einfuegeDateien(woche, "paul", [])).toEqual([]);
   });
 
-  it("teilt größere Mengen auf mehrere Dateien, das Löschen nur in der ersten", () => {
+  it("teilt größere Mengen auf mehrere Dateien", () => {
     const zeilen = Array.from({ length: 5 }, (_, i) => ({
       user_id: "paul",
       kw: `2026-W0${i}`,
@@ -74,9 +72,21 @@ describe("einfuegeDateien", () => {
     const dateien = einfuegeDateien(woche, "paul", zeilen, 250);
 
     expect(dateien.length).toBeGreaterThan(1);
-    expect(dateien.join("").match(/DELETE/g)).toHaveLength(1);
-    expect(dateien[0]!.startsWith("DELETE")).toBe(true);
+    expect(dateien.join("")).not.toContain("DELETE");
     expect(dateien.join("").match(/INSERT/g)).toHaveLength(5);
+  });
+
+  it("schreibt eine Fassung mit allen Spalten, Zahlen ohne Anführungszeichen", () => {
+    const fassung = SPIEGEL_TABELLEN.find((t) => t.name === "steuerung_fassung")!;
+
+    const [datei] = einfuegeDateien(fassung, "paul", [{
+      user_id: "paul", eintrag_id: "e1", nr: 1, zeitpunkt: "2026-12-10T10:00:00Z", warum: null, titel: "Form",
+      text: null, status: "aktiv", urheber: "claude", woche: null, datum: null, aktivitaet_id: null, block: null,
+      von_kw: null, bis_kw: null, zielrennen: null, schluessel: 0, sperre: 0,
+    }]);
+
+    expect(datei).toContain("VALUES ('paul', 'e1', 1, '2026-12-10T10:00:00Z', NULL, 'Form', NULL, 'aktiv', 'claude'");
+    expect(datei).toMatch(/, 0, 0\);\n$/);
   });
 
   it("bricht ab, wenn eine einzelne Zeile über D1s Grenze je Anweisung käme", () => {
@@ -90,6 +100,31 @@ describe("einfuegeDateien", () => {
     expect(() =>
       einfuegeDateien(woche, "paul", [{ user_id: "jonas", kw: "2026-W01", content: "" }]),
     ).toThrow(/jonas/);
+  });
+});
+
+describe("loeschDatei", () => {
+  const alle = new Set(SPIEGEL_TABELLEN.map((t) => t.name));
+
+  it("löscht die Fassungen vor den Einträgen, sonst halten die Fremdschlüssel nicht", () => {
+    const sql = loeschDatei("paul", alle);
+
+    expect(sql.indexOf("DELETE FROM steuerung_fassung")).toBeLessThan(sql.indexOf("DELETE FROM steuerung_eintrag"));
+    expect(sql).toContain("DELETE FROM steuerung_umzug WHERE user_id = 'paul';");
+    expect(sql.match(/DELETE/g)).toHaveLength(SPIEGEL_TABELLEN.length);
+  });
+
+  it("fügt die Einträge vor den Fassungen ein", () => {
+    const namen = SPIEGEL_TABELLEN.map((t) => t.name);
+
+    expect(namen.indexOf("steuerung_eintrag")).toBeLessThan(namen.indexOf("steuerung_fassung"));
+  });
+
+  it("löscht nur Tabellen, die es auf dev gibt", () => {
+    const sql = loeschDatei("paul", new Set(["koerperdaten", "steuerungsplan", "steuerung_woche"]));
+
+    expect(sql.match(/DELETE/g)).toHaveLength(3);
+    expect(sql).not.toContain("steuerung_fassung");
   });
 });
 

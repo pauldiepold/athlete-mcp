@@ -6,8 +6,10 @@
  *   pnpm spiegel:dev [--user <userId>] [--mit-zugaengen]
  *
  * - D1: `koerperdaten`, `steuerungsplan`, `steuerung_woche` und — wenn prod sie schon
- *   hat — `aktivitaet` und `aktivitaet_tag`. Auf dev werden zuerst die Zeilen dieses
- *   Athleten gelöscht, dann eingefügt.
+ *   hat — `aktivitaet`, `aktivitaet_tag` und die Tabellen des Trainingsbuchs
+ *   (`steuerung_eintrag`, `steuerung_fassung`, `steuerung_umzug`). Auf dev werden zuerst
+ *   die Zeilen dieses Athleten in allen diesen Tabellen gelöscht, auch in denen, die
+ *   prod noch nicht hat, dann eingefügt.
  * - `--mit-zugaengen`: zusätzlich `user:<id>:finalsurge` und `user:<id>:garmin` aus
  *   dem SESSION_KV. Fehlt einer auf prod, wird er auf dev gelöscht. Werte werden nie
  *   ausgegeben.
@@ -30,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import {
   einfuegeDateien,
   kvSchluessel,
+  loeschDatei,
   leseAbfrage,
   pruefeUserId,
   pruefeZielDev,
@@ -99,18 +102,25 @@ function spiegleD1(userId: string, arbeitsverzeichnis: string): void {
   const aufProd = tabellen(ausProd(["d1", "execute", QUELLE.d1, "--remote", "--json", "--command", TABELLEN_SQL]));
   const aufDev = tabellen(wrangler(["d1", "execute", ZIEL.d1, "--remote", "--json", "--command", TABELLEN_SQL]));
 
-  for (const tabelle of SPIEGEL_TABELLEN) {
+  const zuKopieren = SPIEGEL_TABELLEN.filter((tabelle) => {
     if (!aufProd.has(tabelle.name)) {
       if (tabelle.optional) {
-        log(`${tabelle.name}: gibt es auf prod noch nicht — übersprungen`);
-        continue;
+        log(`${tabelle.name}: gibt es auf prod noch nicht — nur auf dev geleert`);
+        return false;
       }
       die(`${tabelle.name} fehlt auf prod`);
     }
     if (!aufDev.has(tabelle.name)) {
       die(`${tabelle.name} fehlt auf dev — erst in web/: npx wrangler d1 migrations apply ATHLETE_DB --remote`);
     }
+    return true;
+  });
 
+  const loeschen = join(arbeitsverzeichnis, "loeschen.sql");
+  writeFileSync(loeschen, loeschDatei(userId, aufDev), { mode: 0o600 });
+  nachDev(["d1", "execute", ZIEL.d1, "--remote", "-y", "--file", loeschen]);
+
+  for (const tabelle of zuKopieren) {
     const zeilen = d1Zeilen(
       ausProd(["d1", "execute", QUELLE.d1, "--remote", "--json", "--command", leseAbfrage(tabelle, userId)]),
     );

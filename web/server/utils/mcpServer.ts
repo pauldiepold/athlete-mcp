@@ -35,6 +35,8 @@ import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woch
 // sich aus zu einem String auf; für Vitest tut das der Plugin in web/vitest.config.ts.
 import verfahrenMakro from '@shared/steuerung/verfahren/makroperiodisierung.md'
 import verfahrenOnboarding from '@shared/steuerung/verfahren/onboarding.md'
+import verfahrenTrainingsbuch from '@shared/steuerung/verfahren/trainingsbuch.md'
+import umzugsanleitung from '@shared/steuerung/verfahren/umzug.md'
 import verfahrenWoche from '@shared/steuerung/verfahren/wochensteuerung.md'
 import { DATENQUELLE_NAMEN } from '@shared/verbindungen'
 import type { Datenquelle } from '@shared/verbindungen'
@@ -368,9 +370,10 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   const store = new SteuerungStore(db)
   const ok = text('ok')
 
-  // Seit #90 liefert es, sobald der Athlet Grundlagen aus Einträgen hat, genau den Anhang
-  // der Verfahren (Spec #94); vorher unverändert das alte Markdown, damit bis zum Umzug
-  // (#95) nichts bricht — auch nicht das „leer heißt Einstieg“ der Verfahrenstexte.
+  // Liefert denselben Anhang wie die Verfahren (Spec #94): im Umzug die Anleitung samt
+  // alten Grundlagen, danach die geltenden Einträge. Leer, wenn das Buch leer ist — das
+  // „leer heißt Einstieg“ der Verfahrenstexte. Mit `legacy: true` die alten Grundlagen,
+  // auch nach dem Umzug (#95); ein eigenes Tool dafür gibt es nicht.
   server.registerTool(
     'get_training_profile',
     {
@@ -379,17 +382,25 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       description:
         'Liefert die Grundlagen des Athleten neu: dasselbe, was get_playbook_week und '
         + 'get_playbook_season schon anhängen (Zu klären, die geltenden Einträge ohne Woche, '
-        + 'die Titel der Sperren). Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
-        + 'hat; zu Gesprächsbeginn reicht das Verfahren. Hat der Athlet noch keine Einträge '
-        + 'ohne Woche, kommen seine Grundlagen im alten Format als Markdown (leer, wenn es '
-        + `keine gibt). ${STEUERUNG_HINT}`,
-      inputSchema: {},
+        + 'die Titel der Sperren; solange die Grundlagen noch im alten Format stehen, die '
+        + 'Anleitung zum Umzug). Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
+        + 'hat; zu Gesprächsbeginn reicht das Verfahren. Mit `legacy: true` kommen die alten '
+        + 'Grundlagen als Markdown, auch nach dem Umzug. Leer, wenn das Trainingsbuch noch '
+        + `keine Grundlagen hat. ${STEUERUNG_HINT}`,
+      inputSchema: {
+        legacy: z.boolean().default(false).describe('Die alten Grundlagen im früheren Format liefern (Default: nein)'),
+      },
     },
-    async () => {
+    async ({ legacy }) => {
       const buch = new Trainingsbuch(db, userId, kontext.jetzt)
-      if (!(await buch.hatGrundlagen())) return text(await store.getPlan(userId))
-      return text(await buch.verfahrensAnhang()
-        ?? `Das Trainingsbuch hat gerade keine geltenden Grundlagen. Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`)
+      if (legacy) {
+        return text(await buch.legacyGrundlagen() || 'Dieser Athlet hat keine Grundlagen im alten Format.')
+      }
+      const anhang = await buch.verfahrensAnhang(umzugsanleitung)
+      if (anhang) return text(anhang)
+      return text((await buch.hatGrundlagen())
+        ? `Das Trainingsbuch hat gerade keine geltenden Grundlagen. Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`
+        : '')
     },
   )
 
@@ -544,11 +555,15 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + 'Prüfung; die Antwort auf einen gelungenen zeigt die gespeicherten Einträge mit ihren '
         + `IDs. ${beschreibeArten()} ${BUCH_BEGRIFFE}`,
       inputSchema: {
-        eintraege: z.array(EINTRAG_SCHEMA).min(1).describe('Die Einträge dieses Aufrufs, neue und geänderte gemischt'),
+        eintraege: z.array(EINTRAG_SCHEMA).describe('Die Einträge dieses Aufrufs, neue und geänderte gemischt'),
+        umzug_abgeschlossen: z.boolean().optional().describe(
+          'Nur im letzten Schreibaufruf des Umzugs: true schließt den Umzug der alten Grundlagen ab. '
+          + 'Danach liefern die Verfahren die neuen Grundlagen. Die Liste darf dann leer sein.',
+        ),
       },
     },
-    async ({ eintraege }) => {
-      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[])
+    async ({ eintraege, umzug_abgeschlossen }) => {
+      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[], { umzugAbschliessen: umzug_abgeschlossen === true })
       return { ...text(antwort), ...(fehler ? { isError: true } : {}) }
     },
   )
@@ -685,7 +700,7 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
  */
 async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<string[]> {
   try {
-    const anhang = await new Trainingsbuch(db, userId, jetzt).verfahrensAnhang()
+    const anhang = await new Trainingsbuch(db, userId, jetzt).verfahrensAnhang(umzugsanleitung)
     return anhang ? [anhang] : []
   }
   catch (err) {
@@ -698,14 +713,15 @@ async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<stri
  * Woche und Saison variieren nach dem Zustand der Garmin-Verbindung (Issue #82): Ohne
  * gültigen Key steht ein eigener Text-Block vor dem Verfahren (`verfahrenVorspann`).
  * Der KV wird dafür erst im Tool-Aufruf gelesen — das Bauen des Servers bleibt
- * synchron. Hinter dem Verfahren hängen seit ADR-0012 die Grundlagen des Athleten
- * (`grundlagenAnhang`). Der Einstieg bleibt außen vor: Er liest den Verbindungszustand
+ * synchron. Hinter dem Verfahren stehen die Buchregeln (`trainingsbuch.md`, #95), die
+ * für beide Verfahren gleich sind, und seit ADR-0012 die Grundlagen des Athleten
+ * (`grundlagenAnhang`; im Umzug die Anleitung samt alten Grundlagen). Der Einstieg bleibt außen vor: Er liest den Verbindungszustand
  * ohnehin selbst und schickt in die Einstellungen, und Grundlagen gibt es dort noch keine.
  */
 function registerVerfahren(server: McpServer, kontext: McpKontext): void {
   const mitVorspannUndAnhang = (verfahren: string) => async () => {
     const [vorspann, anhang] = await Promise.all([verfahrenVorspann(kontext), grundlagenAnhang(kontext)])
-    return { content: [...vorspann, verfahren, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
+    return { content: [...vorspann, verfahren, verfahrenTrainingsbuch, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
   }
 
   server.registerTool(
