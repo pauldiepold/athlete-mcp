@@ -19,9 +19,6 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
-import { formatWorkout } from '@shared/finalsurge/formatWorkout'
-import { FinalSurgeClient, login } from '@shared/finalsurge/finalSurgeClient'
-import { SessionCache } from '@shared/finalsurge/sessionCache'
 import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { addDays } from '@shared/garmin/koerperdatenNachlauf'
@@ -39,11 +36,13 @@ import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woch
 import verfahrenMakro from '@shared/steuerung/verfahren/makroperiodisierung.md'
 import verfahrenOnboarding from '@shared/steuerung/verfahren/onboarding.md'
 import verfahrenWoche from '@shared/steuerung/verfahren/wochensteuerung.md'
-import { beobachte, DATENQUELLE_NAMEN, istVerbunden } from '@shared/verbindungen'
+import { DATENQUELLE_NAMEN } from '@shared/verbindungen'
 import type { Datenquelle } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
 
+import { coachPlanZeitraum } from './coachPlan'
 import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort, verfahrenVorspann } from './garminToolAntwort'
+import { wochenQuellen } from './wochenQuellen'
 import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
 
 /**
@@ -94,6 +93,11 @@ export interface McpKontext {
    * „jetzt", damit `stand:` vorhersagbar ist.
    */
   jetzt?: () => Date
+  /**
+   * Wie lange `get_week` auf Garmin und Final Surge wartet. Standard: die Werte aus
+   * `wochenQuellen`; Tests setzen kurze, um einen Timeout ohne Warten zu prüfen.
+   */
+  zeitlimits?: { garminMs?: number, finalSurgeMs?: number }
 }
 
 const PLAN_HINT =
@@ -172,20 +176,11 @@ const KW_SCHEMA = z
   .describe('Kalenderwoche im ISO-Format YYYY-Www (z. B. 2026-W25)')
 
 /** Final-Surge-Kontext: per-user Zugangsdaten + gecachte Session aus dem KV. */
-function registerFinalSurge(server: McpServer, { userId, kv, origin }: McpKontext): void {
+function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
   const fetchPlanned = async (start: string, end: string) => {
-    if (!(await istVerbunden(kv, userId, 'finalsurge'))) {
-      return nichtVerbunden('finalsurge', origin)
-    }
-
-    // `beobachte` ist der zweite Zustand aus Issue #44: Ob die hinterlegten
-    // Zugangsdaten noch gelten, weiß man erst beim Benutzen — dieser Aufruf ist der
-    // Beweis in die eine wie in die andere Richtung.
-    return beobachte(kv, userId, 'finalsurge', async () => {
-      const cache = new SessionCache(kv, userId, login)
-      const raw = await new FinalSurgeClient(cache).getWorkouts(start, end)
-      return text(JSON.stringify(raw.map(formatWorkout), null, 2))
-    })
+    const workouts = await coachPlanZeitraum(kontext, start, end)
+    if (workouts === null) return nichtVerbunden('finalsurge', kontext.origin)
+    return text(JSON.stringify(workouts, null, 2))
   }
 
   server.registerTool(
@@ -434,25 +429,31 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
     'get_week',
     {
       title: 'Woche lesen',
-      annotations: LESEN_INTERN,
+      annotations: LESEN_EXTERN,
       description:
         'Liefert eine Woche des Trainingsbuchs in einem Aufruf: Wochenkopf (sein Status ist '
-        + 'der Status der Woche), Rückblick, je Datum den Tag (das vereinbarte Soll) mit den '
-        + 'Meldungen darunter, die übrigen Einträge der Woche (Entscheidungen, offene Punkte, '
-        + 'Beobachtungen …) und alle noch aktiven offenen Punkte früherer Wochen mit ihrer '
-        + `Herkunftswoche. Einträge stehen im Format von ${TOOL_SCHREIBEN}, Verworfenes findet `
-        + `${TOOL_SUCHEN}. Eine Woche im alten Format kommt als ihr Markdown, unverändert; hat `
-        + 'sie auch Einträge, steht das Markdown oben und die Einträge darunter. Leer, wenn es '
-        + 'zu der Woche nichts gibt. Mit `fassungen: true` kommen die früheren Fassungen je '
-        + 'Eintrag samt Warum mit (z. B. was vor einer Einheit vereinbart war). Coach-Plan, '
-        + 'Aktivitäten und Körperdaten stehen nicht darin: get_planned_workouts, '
-        + `get_activities, get_body_metrics_range. ${BUCH_BEGRIFFE}`,
+        + 'der Status der Woche), Rückblick und je Datum den Coach-Plan aus Final Surge, die '
+        + 'Körperdaten kompakt (Ruhepuls, HRV, Schlaf, Stress, Body Battery), den Tag (das '
+        + 'vereinbarte Soll; fehlt er, ist der Coach-Plan das Soll) und die Aktivitäten aus '
+        + 'Garmin mit ihrer aktivitaet_id, unter jeder Aktivität ihre Meldungen und ihre '
+        + 'Bewertung. Dazu die Summe der Woche (Aktivitäten, km, Zeit), die übrigen Einträge '
+        + 'der Woche und alle noch aktiven offenen Punkte früherer Wochen mit ihrer '
+        + 'Herkunftswoche. Ein Tag mit Schlüsseleinheit ohne Bewertung ist als „noch nicht '
+        + 'besprochen“ markiert. Aktivitäten kommen archive-first, heute und gestern immer '
+        + 'live; get_activities ist für die Woche nicht nötig. '
+        + `Einträge stehen im Format von ${TOOL_SCHREIBEN}, Verworfenes findet ${TOOL_SUCHEN}. `
+        + 'Eine Woche im alten Format kommt als ihr Markdown, unverändert, darunter das Ist und '
+        + 'neue Einträge. Leer, wenn es zu der Woche nichts gibt. Mit `runden: true` kommen die '
+        + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen je Eintrag samt '
+        + `Warum (z. B. was vor einer Einheit vereinbart war). ${BUCH_BEGRIFFE}`,
       inputSchema: {
         kw: KW_SCHEMA,
+        runden: z.boolean().default(false).describe('Runden je Aktivität mitliefern (Default: nein)'),
         fassungen: z.boolean().default(false).describe('Frühere Fassungen je Eintrag mitliefern (Default: nein)'),
       },
     },
-    async ({ kw, fassungen }) => text(wocheAlsMarkdown(await leseWoche(db, userId, kw, { fassungen }))),
+    async ({ kw, runden, fassungen }) =>
+      text(wocheAlsMarkdown(await leseWoche(db, userId, kw, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }), { runden })),
   )
 
   server.registerTool(
@@ -522,8 +523,10 @@ const BUCH_BEGRIFFE =
  * (ADR-0015); Schema-Enum und der Teil der Beschreibung, der Felder je Art nennt, lesen
  * daraus.
  */
-function registerTrainingsbuch(server: McpServer, { userId, db, jetzt }: McpKontext): void {
-  const buch = () => new Trainingsbuch(db, userId, jetzt)
+function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }: McpKontext): void {
+  // Das Archiv der Aktivitäten liefert das Datum einer Bewertung (ADR-0013).
+  const aktivitaetDatum = async (id: number) => (await new AktivitaetArchive(db, bucket).read(userId, id))?.date ?? null
+  const buch = () => new Trainingsbuch(db, userId, jetzt, aktivitaetDatum)
 
   server.registerTool(
     TOOL_SCHREIBEN,

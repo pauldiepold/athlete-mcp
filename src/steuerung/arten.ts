@@ -26,8 +26,7 @@ import { isoWoche } from '../garmin/isoWoche'
  * die der Woche und `thema` für alles außerhalb des Kerns. Das Enum ist von Anfang an
  * vollständig, damit sich das Tool-Schema nicht mit jedem Ticket ändert — eine
  * geänderte Werkzeugliste sieht ein Athlet erst nach Neueinrichtung des Connectors.
- * Welche davon schon beschrieben sind, sagt `ARTEN_BESCHRIEBEN`; die übrigen lehnt die
- * Prüfung `art.noch-nicht-unterstuetzt` ab.
+ * Seit #96 ist jede Art in `ARTEN_BESCHRIEBEN` beschrieben; der Typ erzwingt das.
  */
 export const ARTEN = [
   // Grundlagen
@@ -149,7 +148,7 @@ export interface ArtBeschreibung {
    */
   hoechstens?: number
   /** Worüber `hoechstens` zählt. Fehlt: je Woche. */
-  hoechstensJe?: 'woche' | 'datum'
+  hoechstensJe?: 'woche' | 'datum' | 'aktivitaet'
   /**
    * Die Woche ergibt sich aus dem Datum: Der Server setzt sie selbst, eine mitgeschickte
    * Woche muss dazu passen (`woche.aus-datum`). Zugleich gehört das Datum hier zur
@@ -159,11 +158,25 @@ export interface ArtBeschreibung {
   /** `datum` ist ein Zeitpunkt (`YYYY-MM-DDTHH:MM`); das Datum allein ist auch erlaubt. */
   datumMitUhrzeit?: boolean
   /**
-   * Wo ein Eintrag dieser Art in der Woche steht (`woche.ts`): `kopf` über den Tagen,
-   * `tag` als das Soll seines Datums, `unter-tag` unter dem Tag seines Datums. Fehlt: bei
-   * den übrigen Einträgen der Woche, gruppiert wie im Lieferformat.
+   * Datum und Woche setzt der Server aus der Aktivität im Archiv (`aktivitaet_id`), Claude
+   * schickt sie nicht mit. Liegt die Aktivität nicht im Archiv, wird abgelehnt
+   * (`aktivitaet.im-archiv`). Das Datum bleibt am Eintrag stehen, damit er auch dann
+   * unter seinem Tag erscheint, wenn es die Aktivität später nicht mehr gibt.
    */
-  inDerWoche?: 'kopf' | 'tag' | 'unter-tag'
+  datumAusAktivitaet?: boolean
+  /**
+   * Ein Eintrag dieser Art unter einer Aktivität heißt: Sie ist besprochen. Ein Tag mit
+   * Schlüsseleinheit, an dem keine Aktivität einen solchen Eintrag hat, ist in der Woche
+   * als „noch nicht besprochen“ markiert (Glossar *Schlüsseleinheit*).
+   */
+  bespricht?: boolean
+  /**
+   * Wo ein Eintrag dieser Art in der Woche steht (`woche.ts`): `kopf` über den Tagen,
+   * `tag` als das Soll seines Datums, `unter-aktivitaet` unter seiner Aktivität — ohne
+   * `aktivitaet_id` oder wenn es die Aktivität nicht mehr gibt, unter dem Tag seines
+   * Datums. Fehlt: bei den übrigen Einträgen der Woche, gruppiert wie im Lieferformat.
+   */
+  inDerWoche?: 'kopf' | 'tag' | 'unter-aktivitaet'
   /**
    * Ein aktiver Eintrag dieser Art aus einer früheren Woche erscheint in jeder späteren
    * Woche, mit seiner Herkunftswoche — statt in die nächste Woche abgeschrieben zu werden.
@@ -193,10 +206,10 @@ export type ZuKlaerenHinweis = 'block-vorbei' | 'rennen-gelaufen' | 'woche-offen
 const GRUNDFELDER = { titel: 'pflicht', text: 'erlaubt', status: 'pflicht', urheber: 'pflicht' } as const
 
 /**
- * Die beschriebenen Arten. Eine Art ohne Eintrag hier steht zwar im Enum, wird aber
- * noch abgelehnt (`art.noch-nicht-unterstuetzt`).
+ * Die Beschreibungen aller Arten. Eine neue Art im Enum ohne Beschreibung hier lässt die
+ * Typprüfung scheitern, statt ungeprüft angenommen zu werden.
  */
-export const ARTEN_BESCHRIEBEN: Partial<Record<Art, ArtBeschreibung>> = {
+export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
   /**
    * Konfiguration: wie dieser Athlet arbeitet (Coach ja/nein und woher der Plan kommt,
    * Zielrennen, Nebenrennen). Höchstens eine: Das Verfahren folgt ihr, zwei widersprüchliche
@@ -423,8 +436,8 @@ export const ARTEN_BESCHRIEBEN: Partial<Record<Art, ArtBeschreibung>> = {
    * Meldung: eine Aussage zu einem Zeitpunkt, meist vom Athleten, optional zu einer
    * Aktivität. Der Zeitpunkt ist Pflicht, die Woche ergibt sich daraus. Sie wird nicht
    * überarbeitet, denn gegen sie prüft Claude: Nach der ersten Fassung lässt sie sich nur
-   * noch verwerfen (`meldung.nur-verwerfen`). Bis #96 steht sie unter dem Tag ihres
-   * Datums, danach unter ihrer Aktivität.
+   * noch verwerfen (`meldung.nur-verwerfen`). Mit Aktivität steht sie unter ihr, sonst
+   * unter dem Tag ihres Datums.
    */
   meldung: {
     bezeichnung: 'Meldung',
@@ -436,7 +449,28 @@ export const ARTEN_BESCHRIEBEN: Partial<Record<Art, ArtBeschreibung>> = {
     wocheAusDatum: true,
     datumMitUhrzeit: true,
     nachErsterFassungNur: 'verworfen',
-    inDerWoche: 'unter-tag',
+    inDerWoche: 'unter-aktivitaet',
+  },
+  /**
+   * Bewertung: Claudes Urteil über eine Aktivität — Soll gegen Ist, welche Zahl gilt,
+   * Ampel-Ergebnis. Die Aktivität ist Pflicht, Datum und Woche setzt der Server aus ihr
+   * (`datumAusAktivitaet`). Höchstens eine je Aktivität, auch neben einer erledigten:
+   * Nach einem Einwand ändert sie sich als neue Fassung, und die frühere bleibt sichtbar
+   * (Glossar *Bewertung*). Steht in der Woche nach den Meldungen derselben Aktivität,
+   * weil sie gegen sie geprüft wird.
+   */
+  bewertung: {
+    bezeichnung: 'Bewertung',
+    gruppe: 'Bewertungen',
+    reihenfolge: 220,
+    felder: { ...GRUNDFELDER, aktivitaet_id: 'pflicht' },
+    sperrbar: false,
+    imVerfahren: false,
+    hoechstens: 1,
+    hoechstensJe: 'aktivitaet',
+    datumAusAktivitaet: true,
+    bespricht: true,
+    inDerWoche: 'unter-aktivitaet',
   },
   /**
    * Thema: alles außerhalb der Kern-Arten, mit einem Titel von Claude. Steht am Ende,
@@ -495,6 +529,7 @@ export const HOECHSTENS_SPERREN = 10
 /** Worüber die Obergrenze einer Art zählt, als Satzteil: „je Woche“, „je Datum“ oder nichts. */
 function jeText(b: ArtBeschreibung): string {
   if (b.hoechstensJe === 'datum') return ' je Datum'
+  if (b.hoechstensJe === 'aktivitaet') return ' je Aktivität'
   return b.felder.woche ? ' je Woche' : ''
 }
 
@@ -510,11 +545,10 @@ export function beschreibeArten(): string {
       .join(', ')
     const grenze = b!.hoechstens ? `, höchstens ${b!.hoechstens}${jeText(b!)} nicht verworfene` : ''
     const nur = b!.nachErsterFassungNur ? `, nach der ersten Fassung nur noch ${b!.nachErsterFassungNur}` : ''
-    return `\`${art}\` (${b!.bezeichnung}${grenze}${nur}): ${felder}`
+    const ausAktivitaet = b!.datumAusAktivitaet ? '; datum und woche setzt der Server aus der Aktivität' : ''
+    return `\`${art}\` (${b!.bezeichnung}${grenze}${nur}): ${felder}${ausAktivitaet}`
   })
-  const offen = ARTEN.filter(a => !ARTEN_BESCHRIEBEN[a]).map(a => `\`${a}\``)
-  return `Arten und ihre Felder: ${beschrieben.join('; ')}. `
-    + `Noch nicht angenommen (abgelehnt): ${offen.join(', ')}.`
+  return `Arten und ihre Felder: ${beschrieben.join('; ')}.`
 }
 
 // ---------------------------------------------------------------------------
@@ -540,9 +574,6 @@ export const PRUEFUNGEN = {
   // Ein Tippfehler in der Art soll abgelehnt werden, statt still als freier Eintrag zu
   // landen (Spec #94). Für alles außerhalb des Kerns gibt es `thema`.
   'art.unbekannt': 'Eine Art, die es nicht gibt.',
-  // Das Enum ist vollständig, die Prüfregeln kommen Art für Art (#90, #91). Bis dahin
-  // wäre ein Eintrag einer solchen Art ungeprüft.
-  'art.noch-nicht-unterstuetzt': 'Eine Art, die das Trainingsbuch noch nicht annimmt.',
   // Die Art ist fest (Glossar *Eintrag*): Wird aus einer Beobachtung eine Regel, entsteht
   // ein neuer Eintrag, und der alte wird erledigt. Sonst verlöre die Fassung ihre Bedeutung.
   'art.unveraenderlich': 'Die Art eines bestehenden Eintrags soll geändert werden.',
@@ -562,6 +593,10 @@ export const PRUEFUNGEN = {
   // abweichende Woche hieße, der Eintrag stünde in einer Woche, zu der sein Datum nicht
   // gehört, und fehlte in der richtigen.
   'woche.aus-datum': 'Eine Woche, die nicht zum Datum passt.',
+  // Datum und Woche einer Bewertung kommen aus ihrer Aktivität (ADR-0013: das Ist steht
+  // im Archiv, nicht im Trainingsbuch). Ohne Aktivität im Archiv gäbe es keine Woche, und
+  // die Bewertung hinge an nichts.
+  'aktivitaet.im-archiv': 'Eine Aktivität, die nicht im Archiv liegt, wo die Art sie dort braucht.',
   // Gegen eine Meldung prüft Claude später, was der Athlet gesagt hat (Glossar *Meldung*).
   // Überarbeitet wäre sie kein Beleg mehr; eine falsche wird verworfen, mit Warum.
   'meldung.nur-verwerfen': 'Eine Meldung soll nach der ersten Fassung anders als durch Verwerfen geändert werden.',
@@ -611,6 +646,11 @@ export interface Vorhaben {
   bisher?: Eintrag
   /** Der Stand nach diesem Aufruf: der bisherige, überlagert mit der Eingabe. */
   nachher: Partial<Record<Feld, unknown>>
+  /**
+   * Bei Arten mit `datumAusAktivitaet`: das Datum der Aktivität im Archiv, `null`, wenn
+   * sie dort nicht liegt. Fehlt, wenn nicht nachgesehen wurde.
+   */
+  aktivitaetDatum?: string | null
 }
 
 const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
@@ -637,6 +677,10 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
   datum: {
     gilt: istKalendertag,
     satz: 'Das Datum hat die Form YYYY-MM-DD und ist ein Tag im Kalender, z. B. 2027-04-04.',
+  },
+  aktivitaet_id: {
+    gilt: w => Number.isInteger(w) && (w as number) > 0,
+    satz: 'Die Aktivitäts-Id ist eine ganze Zahl, wie get_week und get_activities sie zeigen.',
   },
   von_kw: {
     gilt: w => typeof w === 'string' && KW_MUSTER.test(w),
@@ -747,10 +791,6 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
       continue
     }
     const b = ARTEN_BESCHRIEBEN[art]
-    if (!b) {
-      melde(v, 'art', 'art.noch-nicht-unterstuetzt', `Die Art ${art} nimmt das Trainingsbuch noch nicht an. Angenommen werden: ${Object.keys(ARTEN_BESCHRIEBEN).join(', ')}.`)
-      continue
-    }
 
     const felder = felderVon(b)
     for (const feld of FELDER) {
@@ -782,6 +822,11 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     if (abgeleitet && FORMATE.woche!.gilt(v.nachher.woche) && v.nachher.woche !== abgeleitet) {
       melde(v, 'woche', 'woche.aus-datum', `Das Datum ${String(v.nachher.datum)} liegt in der Woche ${abgeleitet}, nicht in ${String(v.nachher.woche)}. `
         + 'Bei dieser Art ergibt sich die Woche aus dem Datum: Lass `woche` weg oder korrigiere das Datum.')
+    }
+
+    if (b.datumAusAktivitaet && Number.isInteger(v.nachher.aktivitaet_id) && v.aktivitaetDatum === null) {
+      melde(v, 'aktivitaet_id', 'aktivitaet.im-archiv', `Die Aktivität ${String(v.nachher.aktivitaet_id)} liegt nicht im Archiv. `
+        + 'Lies die Woche mit get_week oder den Tag mit get_activities: Das holt neue Aktivitäten von Garmin und zeigt ihre Ids. Dann schreib die Bewertung noch einmal.')
     }
 
     if (v.bisher && b.nachErsterFassungNur) {
@@ -835,9 +880,9 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   const verstoesse: Verstoss[] = []
 
   // Der Endzustand: bestehende Einträge, überlagert mit diesem Aufruf, dazu die neuen.
-  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'datum' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: string, wer: string, v?: Vorhaben }
+  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'datum' | 'aktivitaet_id' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: string, wer: string, v?: Vorhaben }
   const endstand = (art: string, s: Partial<Record<Feld, unknown>>, wer: string, v?: Vorhaben): Endstand =>
-    ({ art, titel: s.titel, woche: s.woche, datum: s.datum, status: s.status, sperre: s.sperre, von_kw: s.von_kw, bis_kw: s.bis_kw, wer, v })
+    ({ art, titel: s.titel, woche: s.woche, datum: s.datum, aktivitaet_id: s.aktivitaet_id, status: s.status, sperre: s.sperre, von_kw: s.von_kw, bis_kw: s.bis_kw, wer, v })
   const geaendert = new Map(vorhaben.filter(v => v.bisher).map(v => [v.bisher!.id, v]))
   const ende: Endstand[] = bestand.map((e) => {
     const v = geaendert.get(e.id)
@@ -853,9 +898,11 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   // eintrag.duplikat: gleiche Art, gleicher Titel, gleiche Woche (beide leer zählt als
   // gleich), beide nicht verworfen. Gemeldet wird nur am neuen Eintrag. Bei Arten, deren
   // Woche aus dem Datum kommt, gehört das Datum dazu: Zwei Tage „Locker 8 km“ in einer
-  // Woche sind zwei Tage, keine Wiederholung.
+  // Woche sind zwei Tage, keine Wiederholung. Ebenso die Aktivität bei der Bewertung.
   const schluessel = (e: Endstand) => JSON.stringify([
-    e.art, String(e.titel).trim(), e.woche ?? null, ...(beschreibung(e.art)?.wocheAusDatum ? [e.datum ?? null] : []),
+    e.art, String(e.titel).trim(), e.woche ?? null,
+    ...(beschreibung(e.art)?.wocheAusDatum ? [e.datum ?? null] : []),
+    ...(beschreibung(e.art)?.datumAusAktivitaet ? [e.aktivitaet_id ?? null] : []),
   ])
   const erster = new Map<string, Endstand>()
   for (const e of ende) {
@@ -880,8 +927,10 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   // höchstens so viele nicht verworfene, wie die Registry sagt. Gemeldet an jedem Eintrag
   // dieses Aufrufs, der neu dazukommt: angelegt, aus *verworfen* zurückgeholt oder in die
   // Woche bzw. auf das Datum verschoben.
-  const zaehlGruppe = (art: string, s: Partial<Record<Feld, unknown>>) =>
-    JSON.stringify([art, beschreibung(art)?.hoechstensJe === 'datum' ? s.datum ?? null : s.woche ?? null])
+  const zaehlGruppe = (art: string, s: Partial<Record<Feld, unknown>>) => {
+    const je = beschreibung(art)?.hoechstensJe
+    return JSON.stringify([art, je === 'datum' ? s.datum ?? null : je === 'aktivitaet' ? s.aktivitaet_id ?? null : s.woche ?? null])
+  }
   const jeArtUndOrt = new Map<string, Endstand[]>()
   for (const e of gilt) {
     if (!beschreibung(e.art)?.hoechstens) continue
