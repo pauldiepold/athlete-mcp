@@ -15,6 +15,7 @@ _Avoid_: Steuerung / Steuerungsplan (in Nutzerflächen), Logbuch, Tagebuch (das 
 
 **Woche**:
 Die Einträge einer Kalenderwoche, adressiert über `kw` im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar). Ihr Status ist der Status ihres *Wochenkopfs*. `get_week` stellt je Tag Coach-Plan, Körperdaten (kompakt) und Aktivitäten daneben, dazu die Summe der Woche ([ADR-0013](../../docs/adr/0013-plan-und-ist-werden-beim-lesen-dazugeholt.md)). Die Zusammensetzung steht einmal in `woche.ts`; woher Ist und Coach-Plan kommen, verdrahtet `web/server/utils/wochenQuellen.ts` über die Read-Throughs von Garmin und die Stelle der Coach-Plan-Tools. Ist Final Surge nicht verbunden, hat der Athlet keinen Coach-Plan (Entscheidung vom 10.12.2026, #94).
+Die Weboberfläche zeigt die Woche aus demselben `leseWoche` an, sie stellt nur dar (#92). Bearbeiten im Browser gibt es nicht mehr: Geschrieben wird nur von Claude ([ADR-0011](../../docs/adr/0011-claude-ist-einziger-schreiber-des-trainingsbuchs.md)).
 _Avoid_: Wochenlog, Wochen-Key (in Nutzerflächen)
 
 **Schlüsseleinheit**:

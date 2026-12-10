@@ -22,9 +22,10 @@ umschaltbar über die Kopfzeile:
   der **Einrichtung** offen ist (Connector, Onboarding), steht sie **darüber** — das
   Dashboard läuft darunter nach seinen eigenen Regeln weiter; ist das Archiv leer, der
   Hinweis zum jeweiligen *Startseiten-Zustand*.
-- **Steuerung** (`/steuerung`) — Steuerungsplan + Wochen, lesen und editieren;
-  Markdown bleibt das kanonische Speicherformat, byte-genau das, was der Agent über
-  MCP liest/schreibt.
+- **Trainingsbuch** (`/steuerung`) — Grundlagen und Wochen, nur zum Lesen (#92).
+  Geschrieben wird das Trainingsbuch allein von Claude über den Connector (ADR-0011).
+  Die Woche setzt derselbe `leseWoche` zusammen wie das Lese-Tool `get_week`; alte
+  Grundlagen und Wochen im Markdown-Format bleiben lesbar.
 
 Siehe `../docs/adr/0004-eigenstaendiges-nuxt-frontend-monorepo-browser-editing.md`
 und `../docs/adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md`.

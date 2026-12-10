@@ -31,7 +31,7 @@ export interface DashboardLinks {
    * die Startseite in den Chat weisen soll und nicht in ein Chart.
    */
   dashboard: string;
-  /** Die Steuerungs-Fläche (Steuerungsplan + Wochen, lesbar und editierbar). */
+  /** Die Steuerungs-Fläche (Grundlagen + Wochen, seit #92 nur lesbar). */
   steuerung: string;
   /** Tages-Detail; `YYYY-MM-DD` ist als Platzhalter zu ersetzen. */
   tagVorlage: string;
