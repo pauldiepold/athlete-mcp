@@ -25,7 +25,7 @@ Dem Athleten gegenüber heißt alles zusammen **Trainingsbuch**, was länger als
 - **Beobachtung:** eine Hypothese, die sich an Daten bestätigen oder widerlegen lässt.
 - **Begriff:** ein Trainingsbegriff, wie dieser Athlet ihn versteht.
 - **Offener Punkt:** eine Frage oder Aufgabe. Sie bleibt aktiv, bis sie beantwortet oder erledigt ist.
-- **Entscheidung:** eine strategische Festlegung, die länger gilt als eine Woche.
+- **Entscheidung:** eine Festlegung mit dem Athleten, etwa ein Rennen auszulassen oder den Umfang zu deckeln. Gilt sie länger als eine Woche, steht sie in den Grundlagen; gilt sie nur für eine Woche, trägt sie deren `woche` und ist keine Regel.
 - **Thema:** alles Dauerhafte, das in keine dieser Arten passt, mit einem Titel von dir. Gibt es schon ein passendes Thema, schreibst du es fort, statt ein zweites anzulegen.
 
 ## Fortschreiben
@@ -46,7 +46,7 @@ Eine **Sperre** hält dich davon ab, einen Fehler zu wiederholen. Du setzt sie, 
 
 ## Zu klären
 
-Steht über den Grundlagen ein Abschnitt **Zu klären**, hat der Server dort gesammelt, was im Buch liegen geblieben ist: ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis, eine vergangene Woche, die nicht abgeschlossen ist, ein lange vorgeschlagener Eintrag. Sprich es im Gespräch an, wo es passt, in einfachen Worten und höchstens zwei Punkte auf einmal. Was du selbst entscheiden kannst (Rennergebnis aus den Aktivitäten, Block vorbei), schreibst du ohne Frage. Was der Athlet entscheiden muss, schreibst du erst nach seiner Antwort.
+Steht über den Grundlagen ein Abschnitt **Zu klären**, hat der Server dort gesammelt, was im Buch liegen geblieben ist: ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis, eine vergangene Woche, die nicht abgeschlossen ist, ein lange vorgeschlagener Eintrag. Sprich es im Gespräch an, wo es passt, in einfachen Worten und höchstens zwei Punkte auf einmal. Was sich aus den Daten ergibt (das Rennergebnis aus den Aktivitäten), schreibst du ohne Frage. Was der Athlet entscheiden muss, schreibst du erst nach seiner Antwort; dazu gehört, ob ein vorbeigegangener Block geschlossen oder verlängert wird und welche seiner Einträge weitergelten.
 
 ## Leeres Buch
 

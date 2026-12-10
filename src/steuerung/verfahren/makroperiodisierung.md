@@ -40,7 +40,7 @@ Endet ein Block oder beginnt ein neuer:
 3. **Einträge des alten Blocks durchgehen:** Regeln, Begriffe, offene Punkte und Beobachtungen, die den alten Block tragen. Was weiter gelten soll, bekommt den neuen Block oder keinen; was nur für den alten galt, wird erledigt. *Zu klären* listet, was noch fehlt.
 4. **Neuen Block anlegen** mit von–bis, Zweck und Phase im Text, Zielrennen, falls es eines gibt.
 5. **Form nachziehen,** wenn der alte Block mit einem Test oder Rennen endete.
-6. Dem Athleten den neuen Block in wenigen Sätzen zeigen und fragen, ob er so passt. Erst nach seiner Antwort schreiben.
+6. Dem Athleten den Abschluss des alten und den neuen Block in wenigen Sätzen zeigen und fragen, ob es so passt. Schritte 2 bis 5 erst nach seiner Antwort schreiben.
 
 ## Die zentrale strategische Frage (bei Coach-Divergenz)
 

@@ -125,7 +125,7 @@ Basis jeder Bewertung ist die **Form** in den Grundlagen (Stand-Datum, Fitness-K
 
 ## Körperdaten-Erholungs-Overlay
 
-Körperdaten als **Belastungs-/Regenerations-Schicht** über die Lauf-Daten legen — sie erklären, warum eine Einheit gut oder schlecht lief und ob Erholung der Limiter ist. `get_body_metrics_range` über die betrachtete Woche ziehen. **Relative Bewegungen gegen die Baseline in den Grundlagen lesen, nicht absolute Scores.**
+Körperdaten als **Belastungs-/Regenerations-Schicht** über die Lauf-Daten legen — sie erklären, warum eine Einheit gut oder schlecht lief und ob Erholung der Limiter ist. Die Körperdaten je Tag stehen kompakt schon in `get_week` (Ruhepuls, HRV, Schlaf, Stress, Body Battery). `get_body_metrics_range` brauchst du nur für Details, die dort fehlen (Schlafphasen, Body-Battery-`events`, VO2max), oder für Zeiträume über die Woche hinaus. **Relative Bewegungen gegen die Baseline in den Grundlagen lesen, nicht absolute Scores.**
 
 - **Ruhepuls (RHR):** verlässlichstes Signal, Wochentrend gegen die Baseline.
 - **HRV:** **Wochenmittel** gegen die Baseline-Spanne — Einzelnächte sind zu volatil.
