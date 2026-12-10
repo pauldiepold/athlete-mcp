@@ -14,7 +14,7 @@ Die Umbenennung ist **ausdrücklich nur die Oberfläche**: Bounded Context, Rout
 _Avoid_: Steuerung / Steuerungsplan (in Nutzerflächen), Logbuch, Tagebuch (das Buch trägt auch die Vorausplanung, nicht nur den Rückblick)
 
 **Woche**:
-Die Einträge einer Kalenderwoche, adressiert über `kw` im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar). Ihr Status ist der Status ihres *Wochenkopfs*.
+Die Einträge einer Kalenderwoche, adressiert über `kw` im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar). Ihr Status ist der Status ihres *Wochenkopfs*. `get_week` stellt je Tag Coach-Plan, Körperdaten (kompakt) und Aktivitäten daneben, dazu die Summe der Woche ([ADR-0013](../../docs/adr/0013-plan-und-ist-werden-beim-lesen-dazugeholt.md)). Die Zusammensetzung steht einmal in `woche.ts`; woher Ist und Coach-Plan kommen, verdrahtet `web/server/utils/wochenQuellen.ts` über die Read-Throughs von Garmin und die Stelle der Coach-Plan-Tools. Ist Final Surge nicht verbunden, hat der Athlet keinen Coach-Plan (Entscheidung vom 10.12.2026, #94).
 _Avoid_: Wochenlog, Wochen-Key (in Nutzerflächen)
 
 **Schlüsseleinheit**:
@@ -88,7 +88,7 @@ Das mit dem Athleten vereinbarte Soll eines Tages, mit Kurztitel und Beschreibun
 _Avoid_: Tageszeile, Soll/Ist-Tabelle
 
 **Bewertung**:
-Claudes Urteil über eine Aktivität: Soll gegen Ist, welche Zahl gilt, Ampel-Ergebnis. Höchstens eine je Aktivität, sie darf sich über Fassungen ändern. Ihre Woche ergibt sich aus dem Datum der Aktivität.
+Claudes Urteil über eine Aktivität: Soll gegen Ist, welche Zahl gilt, Ampel-Ergebnis. Höchstens eine je Aktivität, sie darf sich über Fassungen ändern. Datum und Woche setzt der Server aus der Aktivität im Archiv; steht die Aktivität nicht mehr in der Woche, erscheint die Bewertung mit Hinweis unter ihrem Tag. Eine Schlüsseleinheit gilt als besprochen, sobald eine Aktivität ihres Tages eine Bewertung hat.
 _Avoid_: Auswertung, Fazit, Einordnung
 
 **Meldung**:

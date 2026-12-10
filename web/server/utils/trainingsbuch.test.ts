@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 
+import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
+import type { Aktivitaet } from '@shared/garmin/formatAktivitaet'
+import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
+import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
+import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
 import { PRUEFUNGEN } from '@shared/steuerung/arten'
 
 import { d1Sqlite } from '../../test/d1Sqlite'
@@ -22,24 +27,72 @@ import type { McpKontext } from './mcpServer'
  */
 
 const ORIGIN = 'https://dev.training.example.dev'
-const GUELTIGER_KEY = JSON.stringify({ key: 'k', ablauf: '2099-01-01T00:00:00.000Z', token: null, token_ablauf: null })
+// Ein gültiger Key mit frischem Token: Garmin wird ohne Token-Tausch gefragt.
+const GUELTIGER_KEY = JSON.stringify({ key: 'k', ablauf: '2099-01-01T00:00:00.000Z', token: 't', token_ablauf: '2099-01-01T00:00:00.000Z' })
 
 /** Eine verstellbare Uhr: Fassungen an verschiedenen Tagen, ohne auf echte Zeit zu warten. */
 let jetzt = new Date('2026-12-09T10:00:00Z')
 const stelleUhr = (iso: string) => { jetzt = new Date(iso) }
 
 /**
- * Ein Athlet auf einer gemeinsamen Datenbank. Garmin ist gültig verbunden, damit die
- * Verfahren ohne Vorspann antworten; KV und Bucket bleiben sonst leer.
+ * Garmin und Final Surge aus der Sicht des Netzes (Spec #94: Live-Abrufe über gestubbte
+ * Netzwerkaufrufe). `garminSuche` sind die Treffer der Aktivitätssuche, `coachPlan` die
+ * Workouts von Final Surge oder `'haengt'` für eine Quelle, die nicht antwortet.
+ * `abrufe` hält fest, wohin gefragt wurde.
  */
-function kontext(db: D1Database, userId = 'paul'): McpKontext {
+let garminSuche: Record<string, unknown>[] = []
+let coachPlan: Record<string, unknown>[] | 'haengt' = []
+let abrufe: string[] = []
+
+function netz(eingabe: string | URL | Request): Promise<Response> {
+  const url = String(eingabe instanceof Request ? eingabe.url : eingabe)
+  abrufe.push(url)
+  const json = (wert: unknown) => Promise.resolve(new Response(JSON.stringify(wert), { status: 200 }))
+  if (url.includes('finalsurge.com')) {
+    if (coachPlan === 'haengt') return new Promise(() => {})
+    return json({ success: true, data: coachPlan })
+  }
+  if (url.includes('/activitylist-service/')) return json(garminSuche)
+  if (url.includes('/activity-service/activity/')) return json({})
+  if (url.includes('/download-service/files/activity/')) return Promise.resolve(new Response(synthetischesFitZip(), { status: 200 }))
+  // Körperdaten: Garmin hat für die gefragten Tage nichts (leerer Body, ADR-0003).
+  if (url.includes('connectapi.garmin.com')) return Promise.resolve(new Response('', { status: 200 }))
+  throw new Error(`Unerwarteter Abruf im Test: ${url}`)
+}
+
+/** Ein KV im Speicher: Garmin ist gültig verbunden, Final Surge auf Wunsch auch. */
+function speicherKv(userId: string, { finalSurge = false } = {}): KVNamespace {
+  const werte = new Map<string, string>([[`user:${userId}:garmin`, GUELTIGER_KEY]])
+  if (finalSurge) {
+    werte.set(`user:${userId}:finalsurge`, JSON.stringify({ email: 'a@b.c', password: 'p' }))
+    werte.set(`user:${userId}:finalsurge:session`, JSON.stringify({ userKey: 'u', token: 't' }))
+  }
+  return {
+    async get(key: string, typ?: string) {
+      const wert = werte.get(key) ?? null
+      return wert !== null && typ === 'json' ? JSON.parse(wert) : wert
+    },
+    async put(key: string, wert: string) { werte.set(key, wert) },
+    async delete(key: string) { werte.delete(key) },
+  } as unknown as KVNamespace
+}
+
+/** Ein Bucket, der nur annimmt: Der Import legt Original, Detail und Verläufe ab. */
+const BUCKET = { async put() {}, async get() { return null } } as unknown as R2Bucket
+
+/**
+ * Ein Athlet auf einer gemeinsamen Datenbank. Garmin ist gültig verbunden, damit die
+ * Verfahren ohne Vorspann antworten; Final Surge nur mit `finalSurge`.
+ */
+function kontext(db: D1Database, userId = 'paul', { finalSurge = false } = {}): McpKontext {
   return {
     userId,
     db,
-    kv: { get: async (key: string) => (key === `user:${userId}:garmin` ? GUELTIGER_KEY : null) } as unknown as KVNamespace,
-    bucket: {} as R2Bucket,
+    kv: speicherKv(userId, { finalSurge }),
+    bucket: BUCKET,
     origin: ORIGIN,
     jetzt: () => jetzt,
+    zeitlimits: { garminMs: 2_000, finalSurgeMs: 100 },
   }
 }
 
@@ -107,10 +160,53 @@ async function anhang(name = 'get_playbook_week'): Promise<string | undefined> {
   return content.length > 1 ? content.at(-1)!.text : undefined
 }
 
+/** Eine Aktivität, wie der Import des Garmin-Kontexts sie archiviert. */
+function aktivitaet(id: number, datum: string, felder: Partial<Aktivitaet> = {}): Aktivitaet {
+  return {
+    id, date: datum, name: 'Lauf', type: 'running', sport: 'running', start_local: `${datum}T08:00:00`,
+    distance_km: 10, duration_s: 3000, moving_duration_s: 3000, pace: '5:00', elevation_gain_m: 20,
+    avg_hr: 140, max_hr: 155, cadence_spm: 176, avg_power_w: null, calories: 600,
+    training_effect_aerobic: 3.1, training_effect_anaerobic: 0.4, rpe: null, feel: null,
+    normalized_power_w: null, running_dynamics: null, hr_time_in_zone_s: null, laps: [], has_streams: false,
+    ...felder,
+  }
+}
+
+/** Körperdaten eines Tages, wie das Archiv sie hält. */
+function koerper(datum: string): Koerperdaten {
+  return {
+    date: datum,
+    hrv: { status: 'BALANCED', last_night_avg: 52, weekly_avg: 50, baseline_low: 45, baseline_high: 60 },
+    sleep: { duration_seconds: 27_000, deep_seconds: null, light_seconds: null, rem_seconds: null, awake_seconds: null, score: 82, score_qualifier: null, avg_stress: null, resting_heart_rate: 47 },
+    stress: { avg: 25, max: 80 },
+    body_battery: { charged: 60, drained: 55 },
+  }
+}
+
+/**
+ * Belegt das Archiv des Garmin-Kontexts vor (Spec #94: Aktivitäten und Körperdaten als
+ * Archivzeilen) und markiert die Tage der Woche 2026-W50 als abgefragt, so dass nur heute
+ * und gestern live geholt werden.
+ */
+async function archiviere(aktivitaeten: Aktivitaet[], koerperdaten: Koerperdaten[] = []) {
+  const archiv = new AktivitaetArchive(db, BUCKET)
+  for (const a of aktivitaeten) await archiv.schreibe('paul', a, { original: null, detail: '{}', verlaeufe: null })
+  await archiv.markiereTage('paul', ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'])
+  for (const k of koerperdaten) await new KoerperdatenArchive(db).upsert('paul', k.date, k)
+}
+
 beforeEach(async () => {
   stelleUhr('2026-12-09T10:00:00Z')
+  garminSuche = []
+  coachPlan = []
+  abrufe = []
+  vi.stubGlobal('fetch', vi.fn(netz))
   db = d1Sqlite()
   claude = await verbinde(kontext(db))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('Prüfungen der Art-Registry', () => {
@@ -204,14 +300,6 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('art.unbekannt')
     // Claude erfährt, welche Arten es gibt.
     expect(antwort.text).toContain('beobachtung')
-  })
-
-  it('art.noch-nicht-unterstuetzt: eine Kern-Art, die das Buch noch nicht kennt, wird abgelehnt', async () => {
-    // Die Bewertung kommt mit #96: Ihre Woche ergibt sich aus der Aktivität im Archiv.
-    const antwort = await schreibe([{ ...REGEL, art: 'bewertung', aktivitaet_id: 1 }])
-
-    expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('art.noch-nicht-unterstuetzt')
   })
 
   it('art.unveraenderlich: aus einer Beobachtung wird durch Ändern der Art keine Regel', async () => {
@@ -344,6 +432,14 @@ describe('Prüfungen der Art-Registry', () => {
     // Einen Tag auf ein belegtes Datum zu verschieben, ist derselbe Fehler.
     const verschoben = await schreibe([{ id: tag, datum: '2026-12-09', warum: 'getauscht' }])
     expect(verschoben.text).toMatch(new RegExp(`Eintrag 1 \\(${tag}\\) · Feld \`art\` · art\\.obergrenze`))
+
+    // Je Aktivität eine Bewertung, auch neben einer erledigten; eine andere Aktivität hat Platz.
+    await archiviere([aktivitaet(4711, '2026-12-08'), aktivitaet(4712, '2026-12-08', { start_local: '2026-12-08T18:00:00' })])
+    const BEWERTUNG = { art: 'bewertung', titel: 'Schwelle getroffen', aktivitaet_id: 4711, status: 'erledigt', urheber: 'claude' }
+    const [bewertung] = await lege([BEWERTUNG])
+    const zweite = await schreibe([{ ...BEWERTUNG, titel: 'Doch zu schnell', status: 'aktiv' }])
+    expect(zweite.text).toMatch(new RegExp(`Eintrag 1 · Feld \`art\` · art\\.obergrenze: .*je Aktivität.*${bewertung}`))
+    await lege([{ ...BEWERTUNG, aktivitaet_id: 4712 }])
   })
 
   it('block.von-nicht-nach-bis: ein Block, der nach seinem Ende beginnt, wird abgelehnt', async () => {
@@ -421,6 +517,19 @@ describe('Prüfungen der Art-Registry', () => {
     // Verwerfen geht, und das Warum bleibt Pflicht.
     expect((await schreibe([{ id, status: 'verworfen' }])).text).toContain('warum.pflicht')
     await lege([{ id, status: 'verworfen', warum: 'dem falschen Tag zugeordnet' }])
+  })
+
+  it('aktivitaet.im-archiv: eine Bewertung zu einer Aktivität, die nicht im Archiv liegt, wird abgelehnt', async () => {
+    const BEWERTUNG = { art: 'bewertung', titel: 'Schwelle getroffen', status: 'aktiv', urheber: 'claude' }
+
+    const antwort = await schreibe([{ ...BEWERTUNG, aktivitaet_id: 4711 }])
+
+    expect(antwort.isError).toBe(true)
+    expect(antwort.text).toMatch(/Eintrag 1 · Feld `aktivitaet_id` · aktivitaet\.im-archiv: .*get_week/)
+    // Liegt sie im Archiv, setzt der Server Datum und Woche aus ihr.
+    await archiviere([aktivitaet(4711, '2026-12-08')])
+    expect((await schreibe([{ ...BEWERTUNG, aktivitaet_id: 4711 }])).text)
+      .toContain('art: bewertung · status: aktiv · urheber: claude · woche: 2026-W50 · datum: 2026-12-08 · aktivitaet_id: 4711')
   })
 
   it('hat für jede Prüfung der Registry genau einen Test, benannt nach ihr', () => {
@@ -979,6 +1088,143 @@ describe('Wochen', () => {
       { ...TAG, titel: 'Locker 8 km', datum: '2026-12-07', schluessel: false },
       { ...TAG, titel: 'Locker 8 km', datum: '2026-12-09', schluessel: false },
     ])
+  })
+})
+
+describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
+  const BEWERTUNG = { art: 'bewertung', titel: 'Schwelle getroffen', status: 'aktiv', urheber: 'claude' }
+  const WORKOUT = { workout_date: '2026-12-08T00:00:00', name: 'Schwelle 3×10', description: '3×10 min Schwelle', Activities: [{ activity_type_name: 'Laufen', activity_sub_type_name: 'Schwelle' }] }
+
+  /** Claude im Gespräch mit einem Athleten, der Final Surge verbunden hat. */
+  async function mitCoach() {
+    claude = await verbinde(kontext(db, 'paul', { finalSurge: true }))
+  }
+
+  it('eine Woche zeigt je Tag Aktivitäten, die Summe, kompakte Körperdaten und den Coach-Plan', async () => {
+    await archiviere(
+      [aktivitaet(1001, '2026-12-07', { name: 'Locker', distance_km: 8, duration_s: 2700 }), aktivitaet(1002, '2026-12-08', { name: 'Schwelle', distance_km: 12.5, duration_s: 3300 })],
+      [koerper('2026-12-07')],
+    )
+    coachPlan = [WORKOUT, { ...WORKOUT, workout_date: '2026-12-10T00:00:00', name: 'Locker 10 km', description: '' }]
+    await mitCoach()
+    const [tag] = await lege([TAG])
+
+    const { text, isError } = await woche('2026-W50')
+
+    expect(isError).toBe(false)
+    expect(text).toContain('Summe der Woche: 2 Aktivitäten · 20.50 km · 1:40:00')
+    expect(text).toContain('## Montag, 2026-12-07\n\nKörperdaten: Ruhepuls 47 · HRV 52 (Wochenschnitt 50 · BALANCED) · Schlaf 7:30 h, Score 82 · Stress Ø 25 · Body Battery +60/−55')
+    expect(text).toContain('### Aktivität 08:00 · Locker\naktivitaet_id: 1001 · running · 8.00 km · 45:00 · 5:00/km · Ø HF 140')
+    // Dienstag: Coach-Plan, das eigene Soll (der Tag) und die Aktivität, in dieser Reihenfolge.
+    const dienstag = text.slice(text.indexOf('## Dienstag, 2026-12-08'), text.indexOf('## Donnerstag'))
+    expect(dienstag).toContain('Coach-Plan: Schwelle 3×10 (Laufen · Schwelle): 3×10 min Schwelle')
+    expect(dienstag.indexOf(`id: ${tag}`)).toBeLessThan(dienstag.indexOf('aktivitaet_id: 1002'))
+    expect(dienstag).not.toContain('Soll: der Coach-Plan')
+    // Donnerstag hat keinen Tag: Dann ist der Coach-Plan das Soll.
+    expect(text).toContain('## Donnerstag, 2026-12-10\n\nCoach-Plan: Locker 10 km (Laufen · Schwelle)\nSoll: der Coach-Plan (kein eigener Tag).')
+    // Die Körperdaten kommen kompakt, nicht als JSON.
+    expect(text).not.toContain('resting_heart_rate')
+  })
+
+  it('der Lauf von heute erscheint, auch wenn er noch nicht im Archiv steht', async () => {
+    await archiviere([])
+    garminSuche = [{
+      activityId: 5001, activityName: 'Heute', startTimeLocal: '2026-12-09 07:00:00', startTimeGMT: '2026-12-09 06:00:00',
+      activityType: { typeKey: 'running' }, distance: 10_000, duration: 2900, manualActivity: false,
+    }]
+
+    const text = (await woche('2026-W50')).text
+
+    expect(text).toContain('## Mittwoch, 2026-12-09')
+    expect(text).toContain('aktivitaet_id: 5001 · running · 10.00 km')
+    expect(abrufe.some(url => url.includes('/activitylist-service/'))).toBe(true)
+  })
+
+  it('Runden erscheinen nur mit runden: true', async () => {
+    const runden = [
+      { nr: 1, distance_km: 2, duration_s: 600, pace: '5:00', avg_hr: 130, max_hr: 140, cadence_spm: 170, power_w: null, elevation_gain_m: 2, intensity: 'warmup' },
+      { nr: 2, distance_km: 1, duration_s: 225, pace: '3:45', avg_hr: 168, max_hr: 175, cadence_spm: 184, power_w: null, elevation_gain_m: 1, intensity: 'active' },
+    ]
+    await archiviere([aktivitaet(1001, '2026-12-07', { laps: runden })])
+
+    const ohne = (await woche('2026-W50')).text
+    const mit = (await woche('2026-W50', { runden: true })).text
+
+    expect(ohne).not.toContain('| Runde |')
+    expect(ohne).toContain('2 Runden (mit `runden: true`)')
+    expect(mit).toContain('| Runde | km | Zeit | Pace | Ø HF | Intensität |')
+    expect(mit).toContain('| 2 | 1 | 3:45 | 3:45 | 168 | active |')
+  })
+
+  it('Meldungen und Bewertung stehen unter ihrer Aktivität, eine Meldung ohne Aktivität unter ihrem Tag', async () => {
+    await archiviere([aktivitaet(1002, '2026-12-08', { name: 'Schwelle' })])
+    const [meldung, bewertung, ohne] = await lege([
+      { ...MELDUNG, aktivitaet_id: 1002 },
+      { ...BEWERTUNG, aktivitaet_id: 1002, text: 'Soll 3:50, Ist 3:48.' },
+      { ...MELDUNG, titel: 'Schlecht geschlafen', datum: '2026-12-08T06:30' },
+    ])
+
+    const text = (await woche('2026-W50')).text
+    const dienstag = text.slice(text.indexOf('## Dienstag'))
+
+    const reihenfolge = ['aktivitaet_id: 1002', `id: ${meldung}`, `id: ${bewertung}`, `id: ${ohne}`].map(t => dienstag.indexOf(t))
+    for (const p of reihenfolge) expect(p).toBeGreaterThan(-1)
+    expect([...reihenfolge].sort((a, b) => a - b)).toEqual(reihenfolge)
+  })
+
+  it('eine Bewertung, deren Aktivität nicht mehr in der Woche steht, erscheint unter ihrem Tag mit Hinweis', async () => {
+    await archiviere([aktivitaet(1002, '2026-12-08')])
+    const [bewertung] = await lege([{ ...BEWERTUNG, aktivitaet_id: 1002 }])
+    // Garmin legt die Aktivität auf einen anderen Tag (z. B. beim Zusammenlegen).
+    await new AktivitaetArchive(db, BUCKET).schreibe('paul', aktivitaet(1002, '2026-12-15'), { original: null, detail: '{}', verlaeufe: null })
+
+    const text = (await woche('2026-W50')).text
+    const dienstag = text.slice(text.indexOf('## Dienstag, 2026-12-08'))
+
+    expect(dienstag).toContain('Die Aktivität 1002 steht nicht in dieser Woche')
+    expect(dienstag).toContain(`id: ${bewertung} · art: bewertung`)
+  })
+
+  it('antwortet Final Surge nicht, liefert die Woche einen Hinweis statt eines Fehlers; ohne Verbindung wird Final Surge nicht gefragt', async () => {
+    await archiviere([aktivitaet(1001, '2026-12-07')])
+
+    const ohneCoach = await woche('2026-W50')
+    expect(ohneCoach.text).toContain('Kein Coach-Plan: Final Surge ist nicht verbunden')
+    expect(ohneCoach.text).toContain(`${ORIGIN}/einstellungen`)
+    expect(abrufe.some(url => url.includes('finalsurge.com'))).toBe(false)
+
+    coachPlan = 'haengt'
+    await mitCoach()
+    const ausfall = await woche('2026-W50')
+
+    expect(ausfall.isError).toBe(false)
+    expect(ausfall.text).toContain('Der Coach-Plan fehlt gerade: Final Surge hat nicht (rechtzeitig) geantwortet.')
+    // Die übrige Woche ist da.
+    expect(ausfall.text).toContain('aktivitaet_id: 1001')
+  })
+
+  it('ein Tag mit Schlüsseleinheit ohne Bewertung ist als noch nicht besprochen markiert, ein Tag ohne schluessel nicht', async () => {
+    await archiviere([aktivitaet(1001, '2026-12-07'), aktivitaet(1002, '2026-12-08')])
+    await lege([TAG, { ...TAG, titel: 'Locker 8 km', datum: '2026-12-07', schluessel: false }])
+    const markierung = 'Schlüsseleinheit noch nicht besprochen'
+
+    const vorher = (await woche('2026-W50')).text
+    expect(vorher.split(markierung).length - 1).toBe(1)
+    expect(vorher.indexOf(markierung)).toBeGreaterThan(vorher.indexOf('## Dienstag'))
+
+    await lege([{ ...BEWERTUNG, aktivitaet_id: 1002 }])
+    expect((await woche('2026-W50')).text).not.toContain(markierung)
+  })
+
+  it('eine Legacy-Woche bekommt das Ist unter ihr Markdown', async () => {
+    const markdown = '# KW 49\n\n## Plan\nMo Ruhe'
+    await claude.callTool({ name: 'set_week', arguments: { kw: '2026-W49', content: markdown } })
+    await new AktivitaetArchive(db, BUCKET).schreibe('paul', aktivitaet(900, '2026-12-01'), { original: null, detail: '{}', verlaeufe: null })
+
+    const text = (await woche('2026-W49')).text
+
+    expect(text.startsWith(`${markdown}\n\n---\n\n# Woche 2026-W49`)).toBe(true)
+    expect(text).toContain('aktivitaet_id: 900')
   })
 })
 

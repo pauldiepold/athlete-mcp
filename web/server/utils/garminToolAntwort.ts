@@ -21,8 +21,9 @@ import { ablaufHinweisFaellig, keyAbgelaufenAm, keyLaeuftAb } from '@shared/garm
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
 import { getKoerperdatenRange } from '@shared/garmin/koerperdatenReadThrough'
+import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 import { meldeErfolg, meldeFehler } from '@shared/verbindungen'
-import { heuteInBerlin } from '@shared/zeitzone'
+import { datumInBerlin } from '@shared/zeitzone'
 
 import type { McpKontext } from './mcpServer'
 
@@ -199,21 +200,35 @@ function garminLiveBeobachter(kv: KVNamespace, userId: string) {
   }
 }
 
+/** Heute in der Zeitzone des Athleten, nach der Uhr des Kontexts (Tests stellen sie). */
+export function heute({ jetzt }: Pick<McpKontext, 'jetzt'>): string {
+  return datumInBerlin(jetzt ? jetzt() : new Date())
+}
+
 /** Die Körperdaten für [start, end] als Antwort eines Garmin-Tools. */
-export async function garminKoerperdatenAntwort(
-  { userId, kv, db, origin }: McpKontext,
+export async function garminKoerperdatenAntwort(kontext: McpKontext, start: string, end: string) {
+  const { hinweise, koerperdaten, ohneKey } = await garminKoerperdatenZeitraum(kontext, start, end)
+  // Ohne Key und ohne Archiv: nur die Erklärung, kein leeres JSON.
+  return antwortMitHinweisen(hinweise, ohneKey && koerperdaten.length === 0 ? null : koerperdaten)
+}
+
+/**
+ * Die Körperdaten eines Zeitraums samt Hinweisen — der gemeinsame Lesepfad der
+ * Körperdaten-Tools und der Woche (#96). `ohneKey`: Es gibt keinen gültigen Key, die
+ * Daten kommen nur aus dem Archiv.
+ */
+export async function garminKoerperdatenZeitraum(
+  kontext: McpKontext,
   start: string,
   end: string,
-) {
+): Promise<{ hinweise: string[], koerperdaten: Koerperdaten[], ohneKey: boolean }> {
+  const { userId, kv, db, origin } = kontext
   const archiv = new KoerperdatenArchive(db)
   const lage = garminLage(await leseGarminEintrag(kv, userId))
 
   if (lage.art !== 'gueltig') {
     const archiviert = await archiv.readRange(userId, start, end)
-    return antwortMitHinweisen(
-      [ohneGueltigenKey(origin, lage, archiviert.length > 0)],
-      archiviert.length ? archiviert : null,
-    )
+    return { hinweise: [ohneGueltigenKey(origin, lage, archiviert.length > 0)], koerperdaten: archiviert, ohneKey: true }
   }
   const { zugang } = lage
 
@@ -227,12 +242,12 @@ export async function garminKoerperdatenAntwort(
     userId,
     start,
     end,
-    heute: heuteInBerlin(),
+    heute: heute(kontext),
   })
 
   await live.melde()
 
-  return antwortMitHinweisen([...ablaufHinweise(origin, zugang.ablauf), ...hinweise], koerperdaten)
+  return { hinweise: [...ablaufHinweise(origin, zugang.ablauf), ...hinweise], koerperdaten, ohneKey: false }
 }
 
 /**
@@ -242,10 +257,11 @@ export async function garminKoerperdatenAntwort(
  * reichte nicht für alle Aktivitäten des Zeitraums.
  */
 export async function garminAktivitaetenZeitraum(
-  { userId, kv, db, bucket, origin }: McpKontext,
+  kontext: McpKontext,
   start: string,
   end: string,
 ) {
+  const { userId, kv, db, bucket, origin } = kontext
   const archiv = new AktivitaetArchive(db, bucket)
   const lage = garminLage(await leseGarminEintrag(kv, userId))
 
@@ -277,7 +293,7 @@ export async function garminAktivitaetenZeitraum(
     userId,
     start,
     end,
-    heute: heuteInBerlin(),
+    heute: heute(kontext),
   })
 
   await live.melde()

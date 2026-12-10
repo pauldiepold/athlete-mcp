@@ -8,8 +8,9 @@
  * reichen nur Argumente durch und die Texte zurück.
  */
 
+import { isoWoche } from '../garmin/isoWoche'
 import { datumInBerlin } from '../zeitzone'
-import { FELDER, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
+import { beschreibung, FELDER, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
 import type { Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { gruppiert, kopf, standDatum } from './lieferformat'
 import { TrainingsbuchStore } from './trainingsbuchStore'
@@ -76,6 +77,12 @@ function fehlerText(verstoesse: Verstoss[]): string {
     + `Korrigiere die genannten Einträge und schicke die ganze Liste noch einmal.\n\n${zeilen.join('\n')}`
 }
 
+/**
+ * Das Datum (`YYYY-MM-DD`) einer Aktivität des Athleten im Archiv, `null`, wenn sie dort
+ * nicht liegt. Kommt von außen, weil das Archiv dem Garmin-Kontext gehört (ADR-0013).
+ */
+export type AktivitaetDatum = (id: number) => Promise<string | null>
+
 export class Trainingsbuch {
   private readonly store: TrainingsbuchStore
 
@@ -83,6 +90,8 @@ export class Trainingsbuch {
     db: D1Database,
     private readonly userId: string,
     private readonly jetzt: () => Date = () => new Date(),
+    // Ohne Archiv liegt keine Aktivität darin: Eine Bewertung wird dann abgelehnt.
+    private readonly aktivitaetDatum: AktivitaetDatum = async () => null,
   ) {
     this.store = new TrainingsbuchStore(db)
   }
@@ -107,6 +116,20 @@ export class Trainingsbuch {
       if (abgeleitet && (eingabe.woche === undefined || eingabe.woche === null || eingabe.woche === '')) nachher.woche = abgeleitet
       return { position: i + 1, eingabe, ...(bisher ? { bisher } : {}), nachher }
     })
+
+    // Bei der Bewertung setzt der Server Datum und Woche aus der Aktivität im Archiv, bei
+    // jeder Fassung neu: Wandert sie auf eine andere Aktivität, wandert sie mit.
+    await Promise.all(vorhaben.map(async (v) => {
+      if (!beschreibung(String(v.bisher?.art ?? v.eingabe.art))?.datumAusAktivitaet) return
+      const id = v.nachher.aktivitaet_id
+      if (!Number.isInteger(id) || (id as number) <= 0) return
+      const datum = await this.aktivitaetDatum(id as number)
+      v.aktivitaetDatum = datum
+      if (datum) {
+        v.nachher.datum = datum
+        v.nachher.woche = isoWoche(datum)
+      }
+    }))
 
     const verstoesse = pruefeAufruf(vorhaben, bestand)
     if (verstoesse.length > 0) return { text: fehlerText(verstoesse), fehler: true }
