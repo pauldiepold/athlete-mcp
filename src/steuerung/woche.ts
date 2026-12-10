@@ -27,8 +27,7 @@
 import type { PlannedWorkout } from '../finalsurge/formatWorkout'
 import type { Aktivitaet } from '../garmin/formatAktivitaet'
 import type { Koerperdaten } from '../garmin/formatKoerperdaten'
-import { addDays } from '../garmin/koerperdatenNachlauf'
-import { wochenZeitraum } from '../garmin/isoWoche'
+import { wochenTage, wochenZeitraum } from '../garmin/isoWoche'
 import { beschreibung, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
 import { block, gruppiert } from './lieferformat'
@@ -205,8 +204,8 @@ export async function leseWoche(
 
   const workouts = coachPlan.lage === 'da' ? coachPlan.workouts : []
   const koerperNachDatum = new Map(ist.koerperdaten.map(k => [k.date, k]))
-  const tage: TagDerWoche[] = WOCHENTAGE.map((wochentag, i) => {
-    const datum = addDays(von, i)
+  const tage: TagDerWoche[] = wochenTage(kw).map((datum, i) => {
+    const wochentag = WOCHENTAGE[i]!
     const koerper = koerperNachDatum.get(datum)
     // Ein Tag ohne einen einzigen Wert (Uhr nicht getragen) hat keine Körperdaten.
     const k = koerper ? kurz(koerper) : null
