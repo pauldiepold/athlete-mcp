@@ -165,7 +165,7 @@ describe('buildMcpServer', () => {
     // Eine Woche 54 lehnt die Registry ab (`feld.format`); das Schema soll sie Claude gar
     // nicht erst als gültig zeigen.
     const { tools } = await (await verbinde()).listTools()
-    const schema = tools.find(t => t.name === 'save_training_entries')!.inputSchema as {
+    const schema = tools.find(t => t.name === 'save_training_entries')!.inputSchema as unknown as {
       properties: { eintraege: { items: { properties: Record<string, { anyOf: { pattern?: string }[] }> } } }
     }
     const felder = schema.properties.eintraege.items.properties
