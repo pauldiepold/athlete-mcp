@@ -202,7 +202,7 @@ async function archiviere(aktivitaeten: Aktivitaet[], koerperdaten: Koerperdaten
 
 /**
  * Belegt den Altbestand vor: Grundlagen und Wochen im alten Format, wie sie vor dem
- * Umstieg mit den alten Schreib-Tools entstanden sind (seit #97 Hinweis-Stummel).
+ * Umstieg mit den alten Schreib-Tools entstanden sind (seit #97 entfallen).
  */
 const altbestand = {
   grundlagen: (content: string) => new SteuerungStore(db).setPlan('paul', content),
@@ -1360,35 +1360,4 @@ describe('Umzug der alten Grundlagen', () => {
     expect(legacy.isError).toBe(false)
     expect(legacy.text).toContain('keine Grundlagen im alten Format')
   })
-})
-
-describe('Alte Schreib-Tools als Hinweis-Stummel', () => {
-  // Spec #94, User Story 74: Ein Athlet, dessen Werkzeugliste noch gecacht ist, ruft die
-  // alten Tools mit den alten Argumenten auf. Sie schreiben nichts und bitten fachlich,
-  // ohne isError, den Connector neu zu verbinden.
-  const ALTE_AUFRUFE = [
-    { name: 'set_training_profile', arguments: { content: '# Grundlagen\nalt' } },
-    { name: 'set_week', arguments: { kw: '2026-W50', content: '# KW 50\nalt' } },
-  ]
-
-  for (const aufruf of ALTE_AUFRUFE) {
-    it(`${aufruf.name} schreibt nichts und bittet ohne isError, den Connector neu zu verbinden`, async () => {
-      const antwort = alsAntwort(await claude.callTool(aufruf))
-
-      expect(antwort.isError).toBe(false)
-      expect(antwort.text).toContain('nichts gespeichert')
-      expect(antwort.text).toContain('Connector')
-      expect(antwort.text).toContain('neu verbinden')
-      expect(antwort.text).toContain('https://claude.ai/settings/connectors')
-      expect(JSON.parse((await rufe('list_weeks')).text)).toEqual([])
-      expect((await rufe('get_training_profile')).text).toBe('')
-    })
-
-    it(`${aufruf.name} antwortet auch ohne Argumente mit dem Hinweis`, async () => {
-      const antwort = alsAntwort(await claude.callTool({ name: aufruf.name, arguments: {} }))
-
-      expect(antwort.isError).toBe(false)
-      expect(antwort.text).toContain('https://claude.ai/settings/connectors')
-    })
-  }
 })

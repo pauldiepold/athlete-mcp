@@ -54,12 +54,6 @@ import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
  */
 const LESEN_EXTERN: ToolAnnotations = { readOnlyHint: true, openWorldHint: true }
 const LESEN_INTERN: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
-/**
- * Die beiden alten Schreib-Tools als Hinweis-Stummel (Issue #97): Sie schreiben nichts,
- * also lesen sie im Sinne der Annotations nur — und claude.ai fragt nicht nach Freigabe,
- * bevor der Athlet den Hinweis zum Neuverbinden sieht.
- */
-const STUMMEL: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
 // Einträge schreiben (Issue #89): nicht idempotent — derselbe Aufruf zweimal legt eine
 // zweite Fassung an (oder scheitert am Duplikat-Schutz). Destruktiv ist es nicht: Jede
 // Änderung ist eine neue Fassung, nichts wird überschrieben oder gelöscht.
@@ -167,39 +161,6 @@ function nichtVerbunden(quelle: Datenquelle, origin: string) {
     + `${buildDashboardLinks(origin).einrichtung}`,
   )
 }
-
-/**
- * Wo der Athlet seinen Connector in Claude neu verbindet. Die Einstellungen von
- * claude.ai, nicht die eigenen unter `/einstellungen`: Dort lässt sich die Werkzeugliste
- * nicht auffrischen.
- */
-const CLAUDE_CONNECTOR_EINSTELLUNGEN = 'https://claude.ai/settings/connectors'
-
-/**
- * Die Antwort der alten Schreib-Tools `set_training_profile` und `set_week` (Issue #97,
- * Spec #94). Seit dem Trainingsbuch aus Einträgen (ADR-0010) schreibt nur noch
- * `save_training_entries`. Ein Athlet, dessen Claude die Werkzeugliste noch von vorher
- * kennt, sieht das neue Tool womöglich nicht (ohne `tools/list_changed`, siehe
- * CONTEXT-MAP.md) und landet hier.
- *
- * **Kein `isError`**, aus demselben Grund wie bei `nichtVerbunden`: Eine veraltete
- * Werkzeugliste ist ein Zustand, und Claude soll den einen Satz weiterreichen, der hilft.
- * Die Stummel bleiben etwa vier Wochen nach dem prod-Release stehen und fallen dann weg.
- */
-function connectorNeuVerbinden() {
-  return text(
-    'Hier wurde nichts gespeichert: Das Trainingsbuch speichert inzwischen anders, und '
-    + 'dieser Chat kennt noch die alte Werkzeugliste des Connectors. Der Athlet muss den '
-    + `Connector einmal neu verbinden (in Claude unter Einstellungen → Connectors: `
-    + `${CLAUDE_CONNECTOR_EINSTELLUNGEN}) und dann einen neuen Chat beginnen. Sag ihm das `
-    + 'in einem Satz und biete an, die Änderung danach einzutragen. Seine Daten bleiben '
-    + 'erhalten.',
-  )
-}
-
-const STUMMEL_BESCHREIBUNG =
-  `Entfallen, nicht aufrufen: Geschrieben wird mit ${TOOL_SCHREIBEN}. Speichert nichts und `
-  + 'antwortet nur mit der Bitte, den Connector neu zu verbinden.'
 
 const KW_SCHEMA = z
   .string()
@@ -431,19 +392,6 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
     },
   )
 
-  server.registerTool(
-    'set_training_profile',
-    {
-      title: 'Grundlagen schreiben (entfallen)',
-      annotations: STUMMEL,
-      description: STUMMEL_BESCHREIBUNG,
-      inputSchema: {
-        content: z.string().optional().describe('Wird nicht mehr gespeichert'),
-      },
-    },
-    () => connectorNeuVerbinden(),
-  )
-
   // Seit #91 kennen beide Tools alte und neue Wochen. Die Zusammensetzung steht in
   // `@shared/steuerung/woche` und ist dieselbe, die das Web zeigt (#92).
   server.registerTool(
@@ -489,20 +437,6 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
     },
     async ({ kw, runden, fassungen }) =>
       text(wocheAlsMarkdown(await leseWoche(db, userId, kw, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }), { runden })),
-  )
-
-  server.registerTool(
-    'set_week',
-    {
-      title: 'Woche schreiben (entfallen)',
-      annotations: STUMMEL,
-      description: STUMMEL_BESCHREIBUNG,
-      inputSchema: {
-        kw: z.string().optional().describe('Wird nicht mehr gespeichert'),
-        content: z.string().optional().describe('Wird nicht mehr gespeichert'),
-      },
-    },
-    () => connectorNeuVerbinden(),
   )
 
   registerTrainingsbuch(server, kontext)
