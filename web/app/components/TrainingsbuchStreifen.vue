@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { isoWoche } from '@shared/garmin/isoWoche'
 import { heuteInBerlin } from '@shared/zeitzone'
-import { wochenAuszug } from '#shared/wochenAuszug'
 import { wochenTitel } from '#shared/wochenTitel'
 
 // Der Weg von der Startseite in die **laufende Woche** des Trainingsbuchs — das
@@ -20,20 +19,15 @@ import { wochenTitel } from '#shared/wochenTitel'
 // Woche — sonst tauschte die Hydration die Kalenderwoche aus.
 const kw = isoWoche(heuteInBerlin())
 
-// **Nicht der Wochen-Aggregat-Endpunkt, sondern der Store-Read.** Der Streifen im
-// Trainingsbuch braucht Körperdaten, dieser hier nur den Eintrag; `/api/steuerung/woche`
-// ist ein D1-Read statt 34 Tagen Archiv plus Serienrechnung — auf der Fläche, die nach
-// dem Login als erstes lädt, ist das der Unterschied, den man sieht.
-//
-// Ein eigener Key, damit der Abruf nicht mit dem der Wochenseite kollidiert (dort
-// hängt an derselben URL das volle Dokument des Editors). Misslingt er, bleibt der
-// Streifen als reiner Link stehen — der Weg ins Trainingsbuch ist die Hauptsache, der
-// Auszug die Zugabe.
-const { data } = await useFetch(`/api/steuerung/woche/${kw}`, {
-  key: `steuerung-woche-aktuell-${kw}`,
-})
+// **Nicht die zusammengesetzte Woche, sondern nur ihre Zeile** (`/api/steuerung/auszug`):
+// Titel des Wochenkopfs, sonst die erste Zeile des alten Markdowns. Die volle Woche
+// fragte Garmin und Final Surge — auf der Fläche, die nach dem Login als erstes lädt,
+// ist das der Unterschied, den man sieht. Misslingt der Abruf, bleibt der Streifen als
+// reiner Link stehen — der Weg ins Trainingsbuch ist die Hauptsache, der Auszug die
+// Zugabe.
+const { data } = await useFetch(`/api/steuerung/auszug/${kw}`)
 
-const auszug = computed(() => wochenAuszug(data.value?.markdown ?? ''))
+const auszug = computed(() => data.value?.auszug ?? '')
 </script>
 
 <template>

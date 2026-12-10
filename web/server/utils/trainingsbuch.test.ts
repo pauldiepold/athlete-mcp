@@ -54,7 +54,7 @@ function netz(eingabe: string | URL | Request): Promise<Response> {
   }
   if (url.includes('/activitylist-service/')) return json(garminSuche)
   if (url.includes('/activity-service/activity/')) return json({})
-  if (url.includes('/download-service/files/activity/')) return Promise.resolve(new Response(synthetischesFitZip(), { status: 200 }))
+  if (url.includes('/download-service/files/activity/')) return Promise.resolve(new Response(synthetischesFitZip() as BodyInit, { status: 200 }))
   // Körperdaten: Garmin hat für die gefragten Tage nichts (leerer Body, ADR-0003).
   if (url.includes('connectapi.garmin.com')) return Promise.resolve(new Response('', { status: 200 }))
   throw new Error(`Unerwarteter Abruf im Test: ${url}`)

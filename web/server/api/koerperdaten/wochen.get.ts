@@ -1,11 +1,11 @@
-import { isValidKw, SteuerungStore } from '@shared/steuerung/steuerungStore'
+import { isValidKw } from '@shared/steuerung/steuerungStore'
+import { listeWochen } from '@shared/steuerung/woche'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { berechneSerien, letzteTage } from '@shared/garmin/koerperdatenSerien'
 import { berechneIndex } from '@shared/garmin/koerperdatenIndex'
 import { berechneWochenAggregate } from '@shared/garmin/koerperdatenWochen'
 import { wochenZeitraum } from '@shared/garmin/isoWoche'
 import { heuteInBerlin } from '@shared/zeitzone'
-import { wochenAuszug } from '#shared/wochenAuszug'
 
 // Wochen-Aggregat-Endpunkt der Steuerungs-Brücke (Issue #28): die gemeinsame
 // Datengrundlage beider Richtungen — die Dashboard-Wochenliste (Richtung 1) und der
@@ -24,8 +24,9 @@ import { wochenAuszug } from '#shared/wochenAuszug'
 // ohne die ganze Historie zu lesen. Das Ergebnis wird auf diese eine Woche gefiltert
 // (0 oder 1 Eintrag); ungültiges kw → 400, wie bei den Steuerungs-Wochen-Routen.
 //
-// Zu jeder Woche mit Steuerungseintrag kommt ihr Auszug (`wochenAuszug`) dazu — dafür
-// einmal `getWoche` je solcher Woche, weil der Store keinen Bulk-Read kennt.
+// Zu jeder Woche mit Trainingsbuch-Eintrag kommt ihre Zeile dazu (`wochenZeilen`: Titel
+// des Wochenkopfs, sonst der Auszug aus dem alten Markdown). Seit #92 zählen alte und
+// neue Wochen (`listeWochen`).
 
 /** `YYYY-Www` — dasselbe Format, das der Steuerungs-Store verlangt. */
 function alsKwOderUndefined(wert: unknown): string | undefined {
@@ -35,7 +36,6 @@ function alsKwOderUndefined(wert: unknown): string | undefined {
 export default defineEventHandler(async (event) => {
   const { userId, env } = await resolveAthlet(event)
   const archiv = new KoerperdatenArchive(env.ATHLETE_DB)
-  const steuerung = new SteuerungStore(env.ATHLETE_DB)
 
   const kw = alsKwOderUndefined(getQuery(event).kw)
   if (kw !== undefined && !isValidKw(kw)) {
@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
 
   const [tage, steuerungsWochen] = await Promise.all([
     archiv.readRange(userId, zeitraum.von, zeitraum.bis),
-    steuerung.listWochen(userId),
+    listeWochen(env.ATHLETE_DB, userId),
   ])
 
   const serien = berechneSerien(tage, zeitraum)
@@ -71,14 +71,11 @@ export default defineEventHandler(async (event) => {
 
   const gefiltert = kw !== undefined ? aggregate.filter((w) => w.kw === kw) : aggregate
 
-  const wochen = await Promise.all(
-    gefiltert.map(async (woche) => ({
-      ...woche,
-      auszug: woche.hatSteuerungseintrag
-        ? wochenAuszug(await steuerung.getWoche(userId, woche.kw))
-        : null,
-    })),
-  )
+  const zeilen = await wochenZeilen(env.ATHLETE_DB, userId, gefiltert.filter(w => w.hatSteuerungseintrag).map(w => w.kw))
+  const wochen = gefiltert.map((woche) => ({
+    ...woche,
+    auszug: woche.hatSteuerungseintrag ? (zeilen.get(woche.kw) ?? '') : null,
+  }))
 
   return { user: userId, wochen }
 })

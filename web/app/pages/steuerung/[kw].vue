@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { isValidKw } from '@shared/steuerung/steuerungStore'
+import { dauerText, kmText } from '~/utils/trainingsbuchAnzeige'
 
-// Eine Woche im Browser lesen + editieren (Issue #13): lädt das Markdown und delegiert
-// View/Edit-Toggle samt Gerüst an SteuerungDoc (#16, geteilt mit dem Steuerungsplan). Eine
-// noch nicht existierende kw wird durch Speichern angelegt (Last-Write-Wins, ADR-0004).
+// Eine Woche des Trainingsbuchs, nur zum Lesen (Issue #92). Zusammengesetzt wie im
+// Lese-Tool `get_week` (dieselbe `leseWoche` auf dem Server); hier liegt nur die
+// Darstellung. Eine alte Woche zeigt ihr Markdown, die Umstiegswoche beides.
 const route = useRoute()
 const kw = route.params.kw as string
 
@@ -17,24 +18,63 @@ const { data } = await useFetch(`/api/steuerung/woche/${kw}`)
 useHead({ title: kw })
 
 // Der Körperdaten-Streifen (Issue #28, Richtung 2 der Steuerungs-Brücke): eigener,
-// nicht blockierender Fetch — misslingt er, bleibt die Steuerung trotzdem lesbar und
-// editierbar, das ist hier die Hauptsache. Eine Woche ohne Körperdaten liefert
-// `wochen: []`; der Streifen zeigt dann seine Platzhalter, kein Fehler.
+// nicht blockierender Fetch — misslingt er, bleibt die Woche trotzdem lesbar.
 const { data: koerperdatenData } = await useFetch('/api/koerperdaten/wochen', {
   query: { kw },
 })
+
+const w = computed(() => data.value?.woche)
+const hinweise = computed(() => [
+  ...(w.value?.hinweise ?? []),
+  ...(w.value && w.value.coachPlan.lage === 'ausgefallen' ? [w.value.coachPlan.satz] : []),
+])
+const hatEigenes = computed(() => !!w.value && (
+  w.value.kopf.length > 0 || w.value.uebrige.length > 0 || w.value.ausFrueherenWochen.length > 0
+  || w.value.tage.some(t => t.tag || t.aktivitaeten.length > 0 || t.coachPlan.length > 0 || t.koerperdaten || t.darunter.length > 0)))
 </script>
 
 <template>
-  <SteuerungDoc
-    :wochen="data?.wochen ?? []"
-    :current-kw="kw"
-    :endpoint="`/api/steuerung/woche/${kw}`"
-    :placeholder="`# ${kw}…`"
-    :initial-markdown="data?.markdown ?? ''"
-  >
-    <template #vor-dokument>
+  <div class="flex min-h-0 flex-1 flex-col">
+    <AthletHeader bereich="steuerung" />
+
+    <UContainer class="flex w-full max-w-5xl flex-1 flex-col gap-4 py-6">
+      <WochenWahl :wochen="data?.wochen ?? []" :current-kw="kw" />
       <KoerperdatenStreifen :kw="kw" :woche="koerperdatenData?.wochen?.[0]" />
-    </template>
-  </SteuerungDoc>
+
+      <template v-if="w">
+        <UAlert v-for="(h, i) in hinweise" :key="i" color="warning" variant="subtle" :description="h" />
+
+        <details v-if="w.legacy" :open="!hatEigenes">
+          <summary class="cursor-pointer text-sm text-muted">Notizen im bisherigen Format</summary>
+          <MarkdownPreview :source="w.legacy" class="mt-2" />
+        </details>
+
+        <template v-if="hatEigenes">
+          <p class="text-sm text-muted">
+            {{ w.summe.aktivitaeten }} {{ w.summe.aktivitaeten === 1 ? 'Aktivität' : 'Aktivitäten' }}
+            · {{ kmText(w.summe.distanz_km) }} · {{ dauerText(w.summe.dauer_s) }}
+            <template v-if="w.coachPlan.lage === 'nicht-verbunden'"> · ohne Coach-Plan</template>
+          </p>
+
+          <BuchEintrag v-for="e in w.kopf" :key="e.eintrag.id" :eintrag="e" />
+
+          <WochenTag v-for="t in w.tage" :key="t.datum" :tag="t" />
+
+          <section v-if="w.uebrige.length > 0" class="flex flex-col gap-2 border-t border-default pt-3">
+            <h3 class="font-semibold">Außerdem diese Woche</h3>
+            <BuchEintrag v-for="e in w.uebrige" :key="e.eintrag.id" :eintrag="e" />
+          </section>
+
+          <section v-if="w.ausFrueherenWochen.length > 0" class="flex flex-col gap-2 border-t border-default pt-3">
+            <h3 class="font-semibold">Noch offen aus früheren Wochen</h3>
+            <BuchEintrag v-for="e in w.ausFrueherenWochen" :key="e.eintrag.id" :eintrag="e" />
+          </section>
+        </template>
+
+        <p v-if="!w.legacy && !hatEigenes" class="text-muted italic">
+          In dieser Woche steht noch nichts. Einträge entstehen im Chat mit Claude.
+        </p>
+      </template>
+    </UContainer>
+  </div>
 </template>

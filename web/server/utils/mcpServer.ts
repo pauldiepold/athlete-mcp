@@ -136,7 +136,7 @@ const STEUERUNG_HINT =
 const DASHBOARD_HINT =
   'Die Browser-Fläche des Athleten: die Startseite (aktueller Stand der Körperdaten), ' +
   'die Körperdaten-Verläufe (Charts, Körperdaten-Index, Wochen-Sicht, Tages-Detail), ' +
-  'das Trainingsbuch zum Lesen/Editieren und die Einstellungen, in denen der Athlet ' +
+  'das Trainingsbuch zum Lesen (geschrieben wird es nur hier im Chat) und die Einstellungen, in denen der Athlet ' +
   'seine Verbindungen zu Final Surge und Garmin selbst einrichtet. ' +
   'Die Links sind für alle gleich und enthalten kein Secret — wer welche Daten sieht, ' +
   'entscheidet die Anmeldung im Browser.'
