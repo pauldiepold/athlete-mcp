@@ -60,9 +60,11 @@ export interface SpiegelTabelle {
 }
 
 /**
- * Die Fachdaten eines Athleten in D1. Alle tragen `user_id`; `aktivitaet` und
- * `aktivitaet_tag` kamen mit Migration 0003 und werden nur gespiegelt, wenn prod sie
- * schon hat.
+ * Die Fachdaten eines Athleten in D1. Alle tragen `user_id`. `aktivitaet` und
+ * `aktivitaet_tag` kamen mit Migration 0003, die Tabellen des Trainingsbuchs mit 0004
+ * (Spec #94); sie werden nur kopiert, wenn prod sie schon hat. Die Reihenfolge ist die
+ * der Fremdschlüssel: Eine Fassung zeigt auf ihren Eintrag, also kommt der Eintrag
+ * zuerst und wird zuletzt gelöscht (`loeschDatei`).
  */
 export const SPIEGEL_TABELLEN: readonly SpiegelTabelle[] = [
   { name: "koerperdaten", spalten: ["user_id", "date", "data"], optional: false },
@@ -70,7 +72,31 @@ export const SPIEGEL_TABELLEN: readonly SpiegelTabelle[] = [
   { name: "steuerung_woche", spalten: ["user_id", "kw", "content"], optional: false },
   { name: "aktivitaet", spalten: ["user_id", "activity_id", "date", "data"], optional: true },
   { name: "aktivitaet_tag", spalten: ["user_id", "date", "abgefragt"], optional: true },
+  { name: "steuerung_eintrag", spalten: ["user_id", "id", "nr", "art"], optional: true },
+  {
+    name: "steuerung_fassung",
+    spalten: [
+      "user_id", "eintrag_id", "nr", "zeitpunkt", "warum", "titel", "text", "status", "urheber", "woche",
+      "datum", "aktivitaet_id", "block", "von_kw", "bis_kw", "zielrennen", "schluessel", "sperre",
+    ],
+    optional: true,
+  },
+  { name: "steuerung_umzug", spalten: ["user_id", "abgeschlossen"], optional: true },
 ];
+
+/**
+ * Das Löschen auf dev, vor allen Einfügungen: die Zeilen dieses Athleten in jeder
+ * gespiegelten Tabelle, die es auf dev gibt, in umgekehrter Reihenfolge. Auch Tabellen,
+ * die prod noch nicht hat, werden geleert: Sonst bliebe auf dev ein Trainingsbuch stehen,
+ * das zu den gespiegelten alten Grundlagen nicht passt.
+ */
+export function loeschDatei(userId: string, aufDev: ReadonlySet<string>): string {
+  return [...SPIEGEL_TABELLEN]
+    .reverse()
+    .filter((t) => aufDev.has(t.name))
+    .map((t) => `DELETE FROM ${t.name} WHERE user_id = ${sqlLiteral(userId)};\n`)
+    .join("");
+}
 
 /**
  * Die KV-Einträge, die `--mit-zugaengen` mitnimmt: die beiden Zugänge, sonst nichts.
@@ -121,9 +147,10 @@ export const DATEI_HOECHSTENS_BYTES = 512 * 1024;
 export const ANWEISUNG_HOECHSTENS_BYTES = 100 * 1000;
 
 /**
- * Das SQL für dev, in Dateien zu höchstens `hoechstens` Bytes: zuerst die Zeilen
- * dieses Athleten löschen — auch wenn prod keine hat, sonst bliebe dev bei einem
- * gelöschten Eintrag stehen —, dann eine `INSERT`-Anweisung je Zeile.
+ * Die Einfügungen für dev, in Dateien zu höchstens `hoechstens` Bytes: eine
+ * `INSERT`-Anweisung je Zeile. Gelöscht hat vorher `loeschDatei`, für alle Tabellen auf
+ * einmal, damit die Fremdschlüssel beim Löschen und Einfügen halten. Ohne Zeilen
+ * entsteht keine Datei.
  *
  * Eine Zeile eines anderen Athleten ist ein Fehler im Aufrufer und bricht ab, statt
  * fremde Daten nach dev zu tragen.
@@ -135,7 +162,7 @@ export function einfuegeDateien(
   hoechstens: number = DATEI_HOECHSTENS_BYTES,
 ): string[] {
   const spalten = tabelle.spalten.join(", ");
-  const anweisungen = [`DELETE FROM ${tabelle.name} WHERE user_id = ${sqlLiteral(userId)};\n`];
+  const anweisungen: string[] = [];
   for (const zeile of zeilen) {
     if (zeile.user_id !== userId) {
       throw new Error(`Zeile von ${String(zeile.user_id)} in ${tabelle.name} — erwartet ${userId}`);
@@ -161,7 +188,7 @@ export function einfuegeDateien(
     }
     aktuell += anweisung;
   }
-  dateien.push(aktuell);
+  if (aktuell) dateien.push(aktuell);
   return dateien;
 }
 

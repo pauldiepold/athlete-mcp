@@ -164,7 +164,7 @@ dieses Repo gespeichert. Neue Sessions für athlete-mcp mit ihr starten, nicht m
 | Branch pushen, PR öffnen (`gh api`) | auf `main` pushen |
 | dev-Deploy eines Branches per `workflow_dispatch` (siehe oben) | Produktion freigeben, das kann nur der Reviewer |
 | Läufe und Job-Logs lesen (`gh api …/actions/runs`, `…/jobs/<id>/logs`) | GitHub-Environments und -Secrets lesen oder ändern (vom Proxy gesperrt) |
-| | dev oder prod per HTTP ansehen, `spiegel:dev`, Backfill-CLI, Worker-Secrets |
+| | dev oder prod per HTTP ansehen, `spiegel:dev`, `zaehle:dev`, Backfill-CLI, Worker-Secrets |
 
 ### Ablauf für ein Feature
 
@@ -236,8 +236,12 @@ pnpm deploy:dev:frisch                 # in web/: spiegeln (paul, nur D1), dann 
 ```
 
 - **D1:** `koerperdaten`, `steuerungsplan`, `steuerung_woche` und, sobald prod sie hat,
-  `aktivitaet` und `aktivitaet_tag`. Auf dev werden zuerst alle Zeilen dieses Athleten
-  gelöscht, dann die von prod eingefügt (in Batches über `--file`).
+  `aktivitaet`, `aktivitaet_tag` und die Tabellen des Trainingsbuchs
+  (`steuerung_eintrag`, `steuerung_fassung`, `steuerung_umzug`). Auf dev werden zuerst
+  alle Zeilen dieses Athleten gelöscht, auch in Tabellen, die prod noch nicht hat, dann
+  die von prod eingefügt (in Batches über `--file`). Solange prod noch kein
+  Trainingsbuch aus Einträgen hat, steht der Athlet auf dev danach wieder vor dem
+  Umzug seiner alten Grundlagen.
 - **`--mit-zugaengen`:** zusätzlich die beiden Zugänge aus der Tabelle oben — sonst
   nichts. Fehlt einer auf prod, wird er auf dev gelöscht. Werte werden nie ausgegeben.
 - **R2** wird nicht gespiegelt. Neue Aktivitäten holt dev mit Zugang über den
@@ -253,6 +257,31 @@ gültigen Key (dev fragt dann weder Garmin noch Final Surge). **Mit Zugängen**,
 die Live-Pfade auf dev laufen sollen: Read-Through, Erstbefüllung, Coach-Plan. Liegt
 auf prod noch ein Garmin-Login von vor dem Umstieg, landet genau der auf dev — der
 Zustand der Bestandsathleten, nachstellbar.
+
+### Zählskript für die Abnahme
+
+Für die Abnahme des Trainingsbuchs (#95, #99) zählt ein Skript je Athlet, was im Buch
+steht, und misst die Antworten. Es gibt **nur Zahlen** aus, keine Titel oder Texte; die
+Ausgabe darf in ein Issue.
+
+```bash
+pnpm zaehle:dev                        # jeder Athlet mit Grundlagen auf dev
+pnpm zaehle:dev --user paul            # ein Athlet
+pnpm zaehle:dev --kw 2026-W50          # eine bestimmte Woche messen
+pnpm zaehle:prod                       # dasselbe auf prod, nur lesend
+```
+
+- **Ausgabe:** Stand des Umzugs, Einträge je Art und Status, Sperren, mögliche
+  Duplikate (gleiche Art und Titel, nicht verworfen) und die Zeichenzahl von
+  Verfahrensantwort (Woche, Saison, davon Anhang) und Wochenantwort: die laufende und
+  die vollste Woche, jeweils schlicht und mit Runden und Fassungen.
+- **Nur lesend:** Jeder wrangler-Aufruf ist ein `SELECT`. Die Zeilen landen in einer
+  SQLite im Speicher; gemessen wird mit denselben Funktionen wie im MCP-Server.
+- **Etwas unter der echten Antwort:** Das Ist kommt nur aus dem Archiv, ohne
+  Garmin-Abruf für heute und gestern, der Coach-Plan und der Vorspann zum Garmin-Key
+  fehlen.
+- Voraussetzung wie beim Spiegel: `npx wrangler login`, also nur auf dem Rechner des
+  Menschen, nicht in einer Cloud-Session.
 
 Das D1-Schema einer frischen Umgebung anlegen (in `web/`):
 

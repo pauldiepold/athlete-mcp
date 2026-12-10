@@ -8,6 +8,8 @@
     "test:watch": "vitest",
     "backfill:koerperdaten": "tsx scripts/backfill-koerperdaten.ts",
     "spiegel:dev": "tsx scripts/spiegel-prod-nach-dev.ts",
+    "zaehle:dev": "tsx scripts/zaehle-trainingsbuch.ts",
+    "zaehle:prod": "tsx scripts/zaehle-trainingsbuch.ts --prod",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
