@@ -161,6 +161,23 @@ describe('buildMcpServer', () => {
     }
   })
 
+  it('zeigt im Schema des Schreib-Tools dasselbe Wochenmuster, das die Prüfung verlangt', async () => {
+    // Eine Woche 54 lehnt die Registry ab (`feld.format`); das Schema soll sie Claude gar
+    // nicht erst als gültig zeigen.
+    const { tools } = await (await verbinde()).listTools()
+    const schema = tools.find(t => t.name === 'save_training_entries')!.inputSchema as {
+      properties: { eintraege: { items: { properties: Record<string, { anyOf: { pattern?: string }[] }> } } }
+    }
+    const felder = schema.properties.eintraege.items.properties
+
+    for (const feld of ['woche', 'von_kw', 'bis_kw']) {
+      // Nullable: das Muster steht an der Text-Variante.
+      const muster = new RegExp(felder[feld]!.anyOf.find(v => v.pattern)!.pattern!)
+      expect(muster.test('2026-W50'), feld).toBe(true)
+      expect(muster.test('2026-W54'), feld).toBe(false)
+    }
+  })
+
   it('kennzeichnet jedes Tool mit Annotations, damit claude.ai nicht ständig fragt', async () => {
     // Issue #75: Ohne `readOnlyHint` gilt ein Tool als schreibend und destruktiv. Der Test
     // fängt künftige Tools ab, die die Annotations vergessen.

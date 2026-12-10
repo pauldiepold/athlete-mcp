@@ -26,7 +26,7 @@ import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
-import { ARTEN, beschreibeArten, STATUS, URHEBER } from '@shared/steuerung/arten'
+import { ARTEN, artenMit, beschreibeArten, HOECHSTENS_SPERREN, KW_MUSTER, STATUS, URHEBER } from '@shared/steuerung/arten'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/trainingsbuch'
 import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woche'
@@ -464,15 +464,15 @@ const EINTRAG_SCHEMA = z.looseObject({
   text: eintragsFeld(z.string(), 'Der Inhalt als Markdown.'),
   status: eintragsFeld(z.string().meta({ enum: [...STATUS] }), 'Beim Anlegen Pflicht. vorgeschlagen = von dir angeregt, noch nicht angenommen.'),
   urheber: eintragsFeld(z.string().meta({ enum: [...URHEBER] }), 'Wessen Aussage oder Vorgabe. Beim Anlegen Pflicht.'),
-  woche: eintragsFeld(z.string().meta({ pattern: '^\\d{4}-W\\d{2}$' }), 'Kalenderwoche YYYY-Www. Ohne Woche gehört der Eintrag zu den Grundlagen. Bei Tag und Meldung setzt der Server sie aus dem Datum.'),
-  datum: eintragsFeld(z.string(), 'Datum YYYY-MM-DD; bei Meldungen der Zeitpunkt YYYY-MM-DDTHH:MM (Ortszeit).'),
+  woche: eintragsFeld(z.string().meta({ pattern: KW_MUSTER.source }), `Kalenderwoche YYYY-Www. Ohne Woche gehört der Eintrag zu den Grundlagen. Bei ${artenMit(b => b.wocheAusDatum === true)} setzt der Server sie aus dem Datum.`),
+  datum: eintragsFeld(z.string(), `Datum YYYY-MM-DD; bei ${artenMit(b => b.datumMitUhrzeit === true)} der Zeitpunkt YYYY-MM-DDTHH:MM (Ortszeit).`),
   aktivitaet_id: eintragsFeld(z.number().int(), 'Die Id einer Aktivität aus get_activities.'),
   block: eintragsFeld(z.string(), 'ID des Blocks, für den der Eintrag gilt. Ohne Block gilt er dauerhaft.'),
-  von_kw: eintragsFeld(z.string(), 'Erste Kalenderwoche eines Blocks, YYYY-Www.'),
-  bis_kw: eintragsFeld(z.string(), 'Letzte Kalenderwoche eines Blocks, YYYY-Www.'),
+  von_kw: eintragsFeld(z.string().meta({ pattern: KW_MUSTER.source }), 'Erste Kalenderwoche eines Blocks, YYYY-Www.'),
+  bis_kw: eintragsFeld(z.string().meta({ pattern: KW_MUSTER.source }), 'Letzte Kalenderwoche eines Blocks, YYYY-Www.'),
   zielrennen: eintragsFeld(z.string(), 'ID des Rennens, auf das ein Block zielt.'),
-  schluessel: eintragsFeld(z.boolean(), 'Der Tag trägt eine Schlüsseleinheit.'),
-  sperre: eintragsFeld(z.boolean(), 'Sperrt einen verworfenen Eintrag als Fehler, den du nicht wiederholst. Höchstens zehn.'),
+  schluessel: eintragsFeld(z.boolean(), `Markiert eine Schlüsseleinheit (bei ${artenMit(b => b.felder.schluessel !== undefined)}).`),
+  sperre: eintragsFeld(z.boolean(), `Sperrt einen verworfenen Eintrag als Fehler, den du nicht wiederholst. Höchstens ${HOECHSTENS_SPERREN}.`),
   warum: z.string().optional().meta({ description: 'Ab der zweiten Fassung Pflicht: was sich ändert und weshalb, kurz.' }),
 })
 

@@ -509,6 +509,15 @@ export function lieferGruppe(art: Art): { gruppe: string, reihenfolge: number } 
   return { gruppe, reihenfolge }
 }
 
+/**
+ * Die Bezeichnungen der Arten, auf die `trifft` zutrifft, als Aufzählung („Tag und
+ * Meldung“) — für Texte an Claude, die eine Art nennen, ohne sie fest zu verdrahten.
+ */
+export function artenMit(trifft: (b: ArtBeschreibung) => boolean): string {
+  const namen = Object.values(ARTEN_BESCHRIEBEN).filter(trifft).map(b => b.bezeichnung)
+  return namen.length > 1 ? `${namen.slice(0, -1).join(', ')} und ${namen.at(-1)}` : namen.join('')
+}
+
 /** Trägt ein Eintrag dieser Art den Status seiner Woche? */
 export function traegtWochenstatus(art: string): boolean {
   return beschreibung(art)?.traegtWochenstatus ?? false
@@ -672,7 +681,8 @@ export function artDes(v: Pick<Vorhaben, 'bisher' | 'eingabe'>): unknown {
   return v.bisher?.art ?? v.eingabe.art
 }
 
-const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
+/** Die Form einer Kalenderwoche, `YYYY-Www` mit W01 bis W53. Auch für das Eingabeschema. */
+export const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
 
 /** Die Form der Felder, die eine eigene haben. */
 const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: string }>> = {
