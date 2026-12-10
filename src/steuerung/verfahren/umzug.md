@@ -54,7 +54,7 @@ Ein Eintrag hat einen Titel in einer Zeile und einen Text. Teil die alten Abschn
 2. Rennen und Blöcke. Das sind zwei Schreibaufrufe: Erst die Rennen, dann die Blöcke, die über `zielrennen` auf ein Rennen zeigen. Die ID des Rennens steht in der Antwort des ersten Aufrufs.
 3. Regeln und Begriffe. Varianten derselben Regel führst du zu einer zusammen.
 4. Beschwerden, offene Punkte, Entscheidungen, Beobachtungen.
-5. Sperren: Fehler, die Claude bei diesem Athleten schon gemacht hat und nicht wiederholen soll, als verworfener Eintrag mit `sperre: true`. Höchstens zehn. Der Titel muss für sich verständlich sein, denn nur er geht künftig ins Verfahren, etwa „Keine Doppelschwelle am Tag nach dem Longrun vorschlagen“.
+5. Sperren: Fehler, die Claude bei diesem Athleten schon gemacht hat und nicht wiederholen soll, als verworfene Regel oder Beobachtung mit `sperre: true`. Andere Arten lassen sich nicht sperren. Höchstens zehn. Der Titel muss für sich verständlich sein, denn nur er geht künftig ins Verfahren, etwa „Keine Doppelschwelle am Tag nach dem Longrun vorschlagen“.
 6. Themen.
 7. Abschluss: Im letzten Schreibaufruf setzt du `umzug_abgeschlossen: true`. Ist nichts mehr zu schreiben, schickst du eine leere Liste mit `umzug_abgeschlossen: true`.
 

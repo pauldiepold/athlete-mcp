@@ -1,6 +1,6 @@
 # Verfahren: Onboarding
 
-Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische — Konto, Verbindungen zu Final Surge und Garmin — erledigt der Athlet in der Weboberfläche; **das Inhaltliche passiert hier im Chat**. Dieses Verfahren ist der Übergabepunkt zwischen beidem und läuft **einmal**. Danach übernehmen `get_playbook_week` (taktisch) und `get_playbook_season` (strategisch).
+Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische — Konto, Verbindungen zu Final Surge und Garmin — erledigt der Athlet in der Weboberfläche; **das Inhaltliche passiert hier im Chat**. Dieses Verfahren ist der Übergabepunkt zwischen beidem und läuft **einmal**. Danach übernimmt `get_playbook`.
 
 **Sprache am Athleten.** Das Produkt heißt **Trainermodus**, der Store heißt ihm gegenüber **Trainingsbuch**, der Steuerungsplan darin **Grundlagen**, die Wochen bleiben **Wochen**. „Steuerung", „Steuerungsplan", „Onboarding" und `athlete-mcp` sind Wörter aus dem Repo und bleiben in diesem Text. Ebenso die Begriffe des Modells: **Eintrag, Art, Status, Fassung, Sperre** verwendest du ihm gegenüber nie. Er spricht über sein Training, nicht über das Datenmodell. Dieses Gespräch ist die erste Stelle, an der er das Vokabular lernt; hier fällt die Entscheidung, welche Wörter er sich merkt.
 
@@ -9,7 +9,7 @@ Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische —
 **Nichts erfragen, was du nachschlagen kannst.** Zu Beginn, in dieser Reihenfolge:
 
 1. `get_training_profile()` — leer (`""`)? Dann ist der Athlet neu, und dieses Verfahren greift.
-   **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nichts neu anlegen, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ins Wochenverfahren übergeben.
+   **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nichts neu anlegen, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ans laufende Verfahren (`get_playbook`) übergeben.
 2. `get_upcoming_workouts()` — liefert entweder Coach-Einheiten oder den Satz, dass Final Surge noch nicht verbunden ist (mitsamt Link). Beides ist eine Antwort auf die Frage „hat er einen Coach-Plan?".
 3. `get_body_metrics_range(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage, weil die Erstbefüllung beim Verbinden genau diesen Zeitraum holt. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
 4. **Aktivitäts-Historie** (`get_training_load`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
@@ -59,7 +59,7 @@ Kurz und nummeriert. Was du oben gelesen oder abgeleitet hast, kommt nur noch al
 
 1. **Zielrennen:** Welches Rennen, welches Datum, welche Distanz? Gibt es **weitere Rennen** davor (B-/C-Rennen, Team-Wettkämpfe) und welche Priorität haben sie?
 2. **Zielzeit** oder Ziel-Pace — und wie hart ist die Zahl: Wunsch, realistisches Ziel oder Schmerzgrenze?
-3. **Coach-/Team-Plan:** vorhanden? (Ist Final Surge verbunden, ist die Antwort meist schon da — dann nur bestätigen lassen, ob er dem Plan folgt oder selbstgesteuert trainiert. Zielt der Coach-Plan auf ein *anderes* Rennen als sein A-Rennen, hier notieren: das ist die zentrale Frage des Makro-Verfahrens.)
+3. **Coach-/Team-Plan:** vorhanden? (Ist Final Surge verbunden, ist die Antwort meist schon da — dann nur bestätigen lassen, ob er dem Plan folgt oder selbstgesteuert trainiert. Zielt der Coach-Plan auf ein *anderes* Rennen als sein A-Rennen, hier notieren: das ist später die zentrale strategische Frage.)
 4. **Rahmen & Verfügbarkeit:** Wie viele Tage pro Woche sind realistisch, welcher Tag trägt den Longrun, wann sind die Zeitfenster (früh/abends, Doppeleinheiten möglich?), und wo liegen harte Grenzen (Arbeit, Schicht, Familie, maximaler Wochenumfang)?
 5. **Gesundheit:** aktuelle Beschwerden, Verletzungen der letzten 12 Monate, wiederkehrende Baustellen, alles was Umfangssprünge limitiert. (Passt zu den Lücken aus der Historie.)
 6. **Bekannte Abwesenheiten:** Urlaube, Dienstreisen, Umzüge, Termine im Block bis zum Rennen.
@@ -139,7 +139,7 @@ Zwei Gründe, die du ihm nennen darfst: Seine Grundlagen stehen jetzt im Trainin
 
 **Und sagen, was ihn dort erwartet:** Der Wochenchat ist kein Einbahn-Bericht. Dort darf er alles nachliefern, was hier keinen Platz hatte — wie sich Einheiten angefühlt haben, warum ein Tag ausgefallen ist, was diese Woche im Weg steht, wie es dem Knie geht. Je mehr davon ankommt, desto besser wird der Entwurf für die Folgewoche; Subjektives steht in **keiner** Datenquelle und kann nur von ihm kommen. Zwei Beispielsätze mitgeben, damit die Tonlage klar ist („Der Longrun war ab km 25 zäh" · „Nächste Woche bin ich Mi–Fr auf Dienstreise").
 
-Im neuen Chat greift dann `get_playbook_week`.
+Im neuen Chat greift dann `get_playbook`.
 
 **Ausnahme — Garmin liefert noch keine Daten:** Ist Garmin nicht verbunden oder die **Erstbefüllung** noch nicht durch (Schritt 3 oben lieferte nichts), entfällt diese Übergabe. Stattdessen sagen, was als Nächstes ansteht: Garmin unter `/einstellungen` verbinden bzw. die Erstbefüllung dort abwarten — sie holt 30 Tage Aktivitäten und Körperdaten nach —, und danach den neuen Chat aufmachen.
 

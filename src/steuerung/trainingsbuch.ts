@@ -10,8 +10,8 @@
 
 import { isoWoche } from '../garmin/isoWoche'
 import { datumInBerlin } from '../zeitzone'
-import { beschreibung, FELDER, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
-import type { Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
+import { artDes, beschreibung, FELDER, gesetzt, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
+import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TrainingsbuchStore } from './trainingsbuchStore'
@@ -34,7 +34,7 @@ export interface SchreibAntwort {
 
 /** Die Filter der Suche. Alle optional; ohne Filter kommt das ganze Buch. */
 export interface Suchfilter {
-  art?: string
+  art?: Art
   status?: Status
   woche?: string
   block?: string
@@ -120,18 +120,19 @@ export class Trainingsbuch {
       const bisher = typeof eingabe.id === 'string' ? nachId.get(eingabe.id) : undefined
       const { nachher, sperreAufgehoben } = ueberlagere(bisher?.stand, eingabe)
       if (sperreAufgehoben && bisher) aufgehoben.push(bisher)
+      const v: Vorhaben = { position: i + 1, eingabe, ...(bisher ? { bisher } : {}), nachher }
       // Bei Tag und Meldung setzt der Server die Woche aus dem Datum, auch wenn ein Tag auf
       // ein anderes Datum wandert. Eine mitgeschickte Woche bleibt stehen, damit die
       // Prüfung `woche.aus-datum` sie mit dem Datum vergleichen kann.
-      const abgeleitet = wocheAusDatum(String(bisher?.art ?? eingabe.art), nachher.datum)
-      if (abgeleitet && (eingabe.woche === undefined || eingabe.woche === null || eingabe.woche === '')) nachher.woche = abgeleitet
-      return { position: i + 1, eingabe, ...(bisher ? { bisher } : {}), nachher }
+      const abgeleitet = wocheAusDatum(String(artDes(v)), nachher.datum)
+      if (abgeleitet && !gesetzt(eingabe.woche)) nachher.woche = abgeleitet
+      return v
     })
 
     // Bei der Bewertung setzt der Server Datum und Woche aus der Aktivität im Archiv, bei
     // jeder Fassung neu: Wandert sie auf eine andere Aktivität, wandert sie mit.
     await Promise.all(vorhaben.map(async (v) => {
-      if (!beschreibung(String(v.bisher?.art ?? v.eingabe.art))?.datumAusAktivitaet) return
+      if (!beschreibung(String(artDes(v)))?.datumAusAktivitaet) return
       const id = v.nachher.aktivitaet_id
       if (!Number.isInteger(id) || (id as number) <= 0) return
       const datum = await this.aktivitaetDatum(id as number)
@@ -146,10 +147,10 @@ export class Trainingsbuch {
     if (verstoesse.length > 0) return { text: fehlerText(verstoesse), fehler: true }
 
     const zeitpunkt = this.jetzt().toISOString()
-    const warum = (v: Vorhaben) => (typeof v.eingabe.warum === 'string' && v.eingabe.warum.trim() ? v.eingabe.warum.trim() : null)
+    const warum = (v: Vorhaben) => (gesetzt(v.eingabe.warum) ? String(v.eingabe.warum).trim() : null)
     const neu = vorhaben.filter(v => !v.bisher)
     const neueIds = await this.store.speichere(this.userId, {
-      neu: neu.map(v => ({ art: String(v.eingabe.art), stand: v.nachher as unknown as Stand, warum: warum(v) })),
+      neu: neu.map(v => ({ art: artDes(v) as Art, stand: v.nachher as unknown as Stand, warum: warum(v) })),
       fassungen: vorhaben.filter(v => v.bisher).map(v => ({ id: v.bisher!.id, stand: v.nachher as unknown as Stand, warum: warum(v)! })),
     }, zeitpunkt, { umzugAbschliessen })
 
@@ -158,7 +159,8 @@ export class Trainingsbuch {
     const gespeichert: Eintrag[] = vorhaben.map(v => ({
       id: v.bisher?.id ?? ids.get(v)!,
       nr: v.bisher?.nr ?? 0,
-      art: v.bisher?.art ?? String(v.eingabe.art),
+      // Geprüft: Jede Art dieses Aufrufs steht im Enum.
+      art: artDes(v) as Art,
       stand: v.nachher as unknown as Stand,
       zeitpunkt,
     }))

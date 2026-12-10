@@ -7,12 +7,11 @@
  * ADR-0015); hier steht nur, wie jeder Hinweis gerechnet wird. Der Hinweis auf lange
  * Vorgeschlagenes gilt für jede Art.
  *
- * Rein: kein D1, keine Uhr. „Heute“ kommt als Berliner Kalendertag herein, die
- * Kalenderwoche dazu aus `isoWoche`, dem einen Ort dieser Rechnung (CONTEXT-MAP).
+ * Rein: kein D1, keine Uhr. „Heute“ kommt als Berliner Kalendertag herein, Kalenderwoche
+ * und Frist dazu aus `isoWoche`, dem einen Ort dieser Rechnung (CONTEXT-MAP).
  */
 
-import { addDays } from '../garmin/koerperdatenNachlauf'
-import { isoWoche } from '../garmin/isoWoche'
+import { isoWoche, tageVor } from '../garmin/isoWoche'
 import { ARTEN_BESCHRIEBEN } from './arten'
 import type { Eintrag, Fassung, ZuKlaerenHinweis } from './arten'
 import { standDatum } from './lieferformat'
@@ -98,7 +97,7 @@ export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]
     }
   }
 
-  const frist = addDays(heute, -VORGESCHLAGEN_HOECHSTENS_TAGE)
+  const frist = tageVor(heute, VORGESCHLAGEN_HOECHSTENS_TAGE)
   for (const e of eintraege.filter(e => e.stand.status === 'vorgeschlagen')) {
     const seit = vorgeschlagenSeit(fassungen.get(e.id) ?? [])
     if (seit && seit < frist) {
