@@ -7,7 +7,7 @@
  * Die Wochen setzt `woche.ts` zusammen, für Claude und für das Web dasselbe Modul.
  */
 
-import { lieferGruppe } from './arten'
+import { lieferGruppe, traegtWochenstatus } from './arten'
 import type { Eintrag, Fassung } from './arten'
 import { SteuerungStore } from './steuerungStore'
 import { Trainingsbuch } from './trainingsbuch'
@@ -68,6 +68,6 @@ export async function leseGrundlagen(db: D1Database, userId: string): Promise<Gr
 export async function wochenkoepfe(db: D1Database, userId: string): Promise<Map<string, string>> {
   const eintraege = await new TrainingsbuchStore(db).eintraege(userId)
   return new Map(eintraege
-    .filter(e => e.art === 'wochenkopf' && e.stand.woche !== null && e.stand.status !== 'verworfen')
+    .filter(e => traegtWochenstatus(e.art) && e.stand.woche !== null && e.stand.status !== 'verworfen')
     .map(e => [e.stand.woche!, e.stand.titel]))
 }

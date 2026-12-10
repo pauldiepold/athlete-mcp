@@ -107,7 +107,7 @@ export interface Eintrag {
   id: string
   /** Fortlaufende Nummer je Athlet: die Reihenfolge des Anlegens. */
   nr: number
-  art: string
+  art: Art
   stand: Stand
   /** Zeitpunkt der neuesten Fassung (ISO, UTC). */
   zeitpunkt: string
@@ -182,6 +182,11 @@ export interface ArtBeschreibung {
    * Woche, mit seiner Herkunftswoche — statt in die nächste Woche abgeschrieben zu werden.
    */
   inSpaeterenWochen?: boolean
+  /**
+   * Der Status eines Eintrags dieser Art ist der Status seiner Woche (Glossar *Wochenkopf*):
+   * Sein Titel steht über der Woche auf Startseite und Körperdaten (`grundlagen.ts`).
+   */
+  traegtWochenstatus?: boolean
   /**
    * Was *Zu klären* an Einträgen dieser Art prüft (ADR-0015). Die Hinweise selbst rechnet
    * `zuKlaeren.ts`; hier steht nur, welche an welcher Art hängen. Der Hinweis auf lange
@@ -396,6 +401,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
     hoechstens: 1,
     zuKlaeren: 'woche-offen',
     inDerWoche: 'kopf',
+    traegtWochenstatus: true,
   },
   /**
    * Rückblick: was die Woche gebracht hat, geschrieben zum Wochenabschluss. Woche
@@ -497,10 +503,15 @@ export function beschreibung(art: string): ArtBeschreibung | undefined {
   return istArt(art) ? ARTEN_BESCHRIEBEN[art] : undefined
 }
 
-/** Gruppe und Position eines Eintrags im Lieferformat. Unbekanntes landet am Ende. */
-export function lieferGruppe(art: string): { gruppe: string, reihenfolge: number } {
-  const b = beschreibung(art)
-  return b ? { gruppe: b.gruppe, reihenfolge: b.reihenfolge } : { gruppe: 'Sonstiges', reihenfolge: 1000 }
+/** Gruppe und Position eines Eintrags im Lieferformat. */
+export function lieferGruppe(art: Art): { gruppe: string, reihenfolge: number } {
+  const { gruppe, reihenfolge } = ARTEN_BESCHRIEBEN[art]
+  return { gruppe, reihenfolge }
+}
+
+/** Trägt ein Eintrag dieser Art den Status seiner Woche? */
+export function traegtWochenstatus(art: string): boolean {
+  return beschreibung(art)?.traegtWochenstatus ?? false
 }
 
 /** Darf ein Eintrag dieser Art im Anhang der Verfahren stehen? */
@@ -653,6 +664,14 @@ export interface Vorhaben {
   aktivitaetDatum?: string | null
 }
 
+/**
+ * Die Art eines Vorhabens: bei einem bestehenden Eintrag seine feste Art, bei einem neuen
+ * die aus der Eingabe — ungeprüft, bis `pruefeAufruf` sie angenommen hat.
+ */
+export function artDes(v: Pick<Vorhaben, 'bisher' | 'eingabe'>): unknown {
+  return v.bisher?.art ?? v.eingabe.art
+}
+
 const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
 
 /** Die Form der Felder, die eine eigene haben. */
@@ -726,7 +745,7 @@ function istKalendertag(wert: unknown): boolean {
 }
 
 /** Ist ein Wert gesetzt (weder fehlend noch `null` noch leerer Text)? */
-function gesetzt(wert: unknown): boolean {
+export function gesetzt(wert: unknown): boolean {
   if (wert === undefined || wert === null) return false
   return typeof wert !== 'string' || wert.trim() !== ''
 }
@@ -781,7 +800,7 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
       melde(v, 'art', 'art.unveraenderlich', `Die Art von ${v.bisher.id} ist ${v.bisher.art} und bleibt es. Lege einen neuen Eintrag der neuen Art an und setze diesen auf erledigt, mit Verweis im Warum.`)
       continue
     }
-    const art = v.bisher?.art ?? eingabe.art
+    const art = artDes(v)
     if (!gesetzt(art)) {
       melde(v, 'art', 'feld.pflicht', 'Ein neuer Eintrag braucht `art`.')
       continue
