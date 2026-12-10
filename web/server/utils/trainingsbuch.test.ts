@@ -160,10 +160,10 @@ async function woche(kw: string, argumente: Record<string, unknown> = {}, client
 }
 
 /** Der Anhang eines Verfahrens: der letzte Text-Block hinter dem Verfahrenstext. */
-async function anhang(name = 'get_playbook_week'): Promise<string | undefined> {
+async function anhang(name = 'get_playbook'): Promise<string | undefined> {
   const { content } = await claude.callTool({ name, arguments: {} }) as { content: { text: string }[] }
-  // Verfahren und Buchregeln stehen immer da (#95); alles danach ist der Anhang.
-  return content.length > 2 ? content.at(-1)!.text : undefined
+  // Das Verfahren steht immer da (ADR-0016: mit den Buchregeln in einem Text); alles danach ist der Anhang.
+  return content.length > 1 ? content.at(-1)!.text : undefined
 }
 
 /** Eine Aktivität, wie der Import des Garmin-Kontexts sie archiviert. */
@@ -656,7 +656,7 @@ describe('Schreiben', () => {
     expect(antwort.isError).toBe(false)
     expect(antwort.text).toContain(`Sperre an ${id} aufgehoben`)
     expect(antwort.text).not.toContain('sperre: true')
-    const verfahren = alsAntwort(await claude.callTool({ name: 'get_playbook_week', arguments: {} })).text
+    const verfahren = alsAntwort(await claude.callTool({ name: 'get_playbook', arguments: {} })).text
     expect(verfahren).not.toContain('## Sperren')
   })
 })
@@ -729,7 +729,7 @@ describe('Verfahren tragen die Grundlagen', () => {
   const verfahren = async (name: string) =>
     alsAntwort(await claude.callTool({ name, arguments: {} }))
 
-  for (const name of ['get_playbook_week', 'get_playbook_season']) {
+  for (const name of ['get_playbook']) {
     it(`${name} zeigt eine geänderte Regel in ihrer neuen Fassung`, async () => {
       const [id] = await lege([{ ...REGEL, text: 'RHR ≤ 55.' }])
       stelleUhr('2026-12-10T10:00:00Z')
@@ -768,9 +768,9 @@ describe('Verfahren tragen die Grundlagen', () => {
   }
 
   it('hängt bei leerem Buch nichts an', async () => {
-    const ergebnis = await claude.callTool({ name: 'get_playbook_week', arguments: {} })
+    const ergebnis = await claude.callTool({ name: 'get_playbook', arguments: {} })
 
-    expect((ergebnis.content as unknown[]).length).toBe(2)
+    expect((ergebnis.content as unknown[]).length).toBe(1)
     expect(await anhang()).toBeUndefined()
   })
 
@@ -842,7 +842,7 @@ describe('Grundlagen', () => {
       { art: 'entscheidung', titel: 'Geltende Entscheidung', status: 'aktiv', urheber: 'athlet' },
     ])
 
-    for (const name of ['get_playbook_week', 'get_playbook_season']) {
+    for (const name of ['get_playbook']) {
       const text = (await anhang(name))!
       expect(text).toContain('### Geltende Entscheidung')
       for (const titel of ['Form vom Sommer', 'Abgesagter Lauf', 'Alter Block', 'Veralteter Begriff', 'Erledigte Frage',
@@ -886,7 +886,7 @@ describe('Zu klären', () => {
       { ...BLOCK, titel: 'Winterblock', von_kw: '2026-W49', bis_kw: '2027-W04' },
     ])
 
-    for (const name of ['get_playbook_week', 'get_playbook_season']) {
+    for (const name of ['get_playbook']) {
       const text = (await anhang(name))!
       const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN), text.indexOf('\n## ', text.indexOf(ZU_KLAEREN) + 1))
 
@@ -1255,8 +1255,7 @@ describe('get_training_profile', () => {
     expect(profil.text).toContain('## Zu klären')
     expect(profil.text).toContain('### Form')
     expect(profil.text).toContain('## Sperren')
-    expect(profil.text).toBe(await anhang('get_playbook_week'))
-    expect(profil.text).toBe(await anhang('get_playbook_season'))
+    expect(profil.text).toBe(await anhang('get_playbook'))
   })
 
   it('ist leer, solange das Buch leer ist', async () => {
@@ -1293,7 +1292,7 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).toContain('Herbstmarathon unter 3:00.')
     expect(text).not.toContain('# Trainingsbuch: Grundlagen dieses Athleten')
     expect((await rufe('get_training_profile')).text).toBe(text)
-    expect(await anhang('get_playbook_season')).toBe(text)
+    expect(await anhang('get_playbook')).toBe(text)
   })
 
   it('liefert neue Grundlagen ohne Umzugsanleitung', async () => {

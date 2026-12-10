@@ -32,11 +32,9 @@ import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/tr
 import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woche'
 // Die Verfahrenstexte als Rohtext ins Bundle (ADR-0008). Nitro löst `.md`-Importe von
 // sich aus zu einem String auf; für Vitest tut das der Plugin in web/vitest.config.ts.
-import verfahrenMakro from '@shared/steuerung/verfahren/makroperiodisierung.md'
 import verfahrenOnboarding from '@shared/steuerung/verfahren/onboarding.md'
-import verfahrenTrainingsbuch from '@shared/steuerung/verfahren/trainingsbuch.md'
 import umzugsanleitung from '@shared/steuerung/verfahren/umzug.md'
-import verfahrenWoche from '@shared/steuerung/verfahren/wochensteuerung.md'
+import verfahrenTraining from '@shared/steuerung/verfahren/training.md'
 import { DATENQUELLE_NAMEN } from '@shared/verbindungen'
 import type { Datenquelle } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
@@ -365,8 +363,8 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       title: 'Grundlagen lesen',
       annotations: LESEN_INTERN,
       description:
-        'Liefert die Grundlagen des Athleten neu: dasselbe, was get_playbook_week und '
-        + 'get_playbook_season schon anhängen (Zu klären, die geltenden Einträge ohne Woche, '
+        'Liefert die Grundlagen des Athleten neu: dasselbe, was get_playbook '
+        + 'schon anhängt (Zu klären, die geltenden Einträge ohne Woche, '
         + 'die Titel der Sperren; solange die Grundlagen noch im alten Format stehen, die '
         + 'Anleitung zum Umzug). Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
         + 'hat; zu Gesprächsbeginn reicht das Verfahren. Mit `legacy: true` kommen die alten '
@@ -530,7 +528,7 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + 'Änderungen seit einem Tag. Mit `fassungen: true` kommen alle früheren Fassungen je '
         + 'Eintrag samt Warum mit (z. B. „Wie lautete die Ampel im Oktober?"). Die Antwort '
         + `steht im selben Format, das ${TOOL_SCHREIBEN} annimmt. Die geltenden Grundlagen `
-        + 'liefern get_playbook_week und get_playbook_season schon mit; suche für Erledigtes, '
+        + 'liefert get_playbook schon mit; suche für Erledigtes, '
         + `Verworfenes, Einträge einer Woche und frühere Fassungen. ${BUCH_BEGRIFFE}`,
       inputSchema: {
         art: z.enum(ARTEN).optional().describe('Nur Einträge dieser Art'),
@@ -590,48 +588,36 @@ function registerDashboard(server: McpServer, { origin }: McpKontext): void {
  * die Server-`instructions` des MCP-Protokolls dem Modell **nicht** vorlegt — es gibt
  * also keine Always-on-Ebene, und die Beschreibung ist das Einzige, woran das Modell
  * erkennt, wann es zugreift. Sie übernimmt deshalb die Auslöser, die vorher in der
- * Frontmatter der beiden Skills standen, inklusive der Trennung „Was steht heute an?"
- * gegen „Bin ich auf Kurs für mein Ziel?".
+ * Frontmatter der beiden Skills standen. Seit ADR-0016 trägt **ein** Tool beide: Die
+ * Trennung „Was steht heute an?" gegen „Bin ich auf Kurs für mein Ziel?" kostete mehr
+ * (doppelte Grundlagen, doppelte Regeln, falsche Wahl), als sie sparte.
  *
  * Der Text selbst liegt als Markdown unter `src/steuerung/verfahren/` — diffbar und
  * reviewbar statt als String im Code — und wird beim Build hereingezogen.
  */
-const VERFAHREN_WOCHE_BESCHREIBUNG =
-  'Taktische Wochen- und Tagessteuerung fürs Lauftraining dieses Athleten Richtung '
-  + 'Zielrennen. Rufe dieses Tool auf und folge dem zurückgegebenen Verfahren, wann '
-  + 'immer der Athlet nach seinem aktuellen Training fragt – z. B. "Was steht '
-  + 'heute/diese Woche an?", "Wie war mein letzter Lauf?", "Soll ich das geplante '
-  + 'Workout so machen?", "Passt die Einheit für mich?", nach einer Auswertung der '
-  + 'letzten Tage, nach einem Soll/Ist-Vergleich (geplant vs. gelaufen), oder nach '
-  + 'Vorschlägen fürs Kraft-/Stabitraining. Auch für das wöchentliche '
-  + 'Sonntagabend-Ritual (Rückblick + Entwurf der kommenden Woche). Auch aufrufen, '
-  + 'wenn der Athlet nur beiläufig über seine Woche, eine konkrete Einheit oder seine '
-  + 'aktuelle Belastung spricht. Für die langfristige Periodisierung Richtung '
-  + 'Zielrennen stattdessen get_playbook_season aufrufen.'
-
-const VERFAHREN_MAKRO_BESCHREIBUNG =
-  'Strategische Langzeit-Periodisierung fürs Lauftraining dieses Athleten Richtung '
-  + 'Zielrennen. Rufe dieses Tool auf und folge dem zurückgegebenen Verfahren, wenn '
-  + 'der Athlet aufs große Bild schaut – z. B. "Bin ich auf Kurs für mein Ziel?", '
-  + '"Wie sollte mein Block bis zum Rennen aussehen?", "Was muss nach dem '
-  + 'Zwischenrennen passieren?", Fragen zur Periodisierung, zu Trainingsphasen, zum '
-  + 'Formtrend über Wochen/Monate, oder zur Frage, wie sich ein Coach-/Team-Plan zum '
-  + 'eigenen Renn-Ziel verhält. Auch aufrufen bei einem monatlichen/periodischen '
-  + 'Strategie-Check oder beim Nachdenken über den Gesamtbogen der Saison. Für die '
-  + 'konkrete laufende Woche und Tagessteuerung stattdessen get_playbook_week '
-  + 'aufrufen.'
+const VERFAHREN_BESCHREIBUNG =
+  'Die Arbeitsweise fürs Lauftraining dieses Athleten Richtung Zielrennen, mit seinen '
+  + 'Grundlagen im Anhang. Rufe dieses Tool zu Beginn auf und folge dem zurückgegebenen '
+  + 'Verfahren, wann immer der Athlet über sein Training spricht – z. B. "Was steht '
+  + 'heute/diese Woche an?", "Wie war mein letzter Lauf?", "Soll ich das geplante Workout '
+  + 'so machen?", nach einem Soll/Ist-Vergleich, nach Kraft-/Stabitraining, beim '
+  + 'Sonntagabend-Ritual (Rückblick + Entwurf der kommenden Woche), aber auch beim großen '
+  + 'Bild: "Bin ich auf Kurs für mein Ziel?", "Wie sollte mein Block bis zum Rennen '
+  + 'aussehen?", Periodisierung, Formtrend über Monate, Verhältnis von Coach-Plan und '
+  + 'eigenem Renn-Ziel. Auch aufrufen, wenn der Athlet nur beiläufig über seine Woche, '
+  + 'eine Einheit oder seine Belastung spricht.'
 
 /**
  * Das Onboarding (Issue #50) ist der einzige Verfahrenstext mit einem *engen* Auslöser:
- * Woche und Makro zielen auf ganze Themenfelder, dieses hier auf **einen Satz** — den
+ * `get_playbook` zielt auf ein ganzes Themenfeld, dieses hier auf **einen Satz** — den
  * `STARTSATZ`, dessen Docblock die Begründung trägt. Deshalb steht hier
  * ausdrücklich auch, wann **nicht**.
  *
  * Der Planzustand taucht in der Beschreibung bewusst *nicht* als Auslöser auf: Beim
  * Auswählen eines Tools kennt das Modell ihn noch gar nicht, ein „wenn der Plan leer
  * ist" wäre also unprüfbar und übrig bliebe „bei Trainingsfragen" — genau die
- * Konkurrenz zum Wochenverfahren, die wir nicht wollen. Der zustandsabhängige Weg
- * läuft andersherum: Woche und Makro lesen den Plan und verweisen hierher.
+ * Konkurrenz zum laufenden Verfahren, die wir nicht wollen. Der zustandsabhängige Weg
+ * läuft andersherum: `get_playbook` liest die Grundlagen und verweist hierher.
  */
 const VERFAHREN_ONBOARDING_BESCHREIBUNG =
   'Die einmalige Ersteinrichtung des Trainingsbuchs dieses Athleten: Interview zu '
@@ -641,11 +627,11 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
   + '– oder gleichbedeutend darum bittet, ihn einzurichten bzw. sein Trainingsbuch '
   + 'anzulegen. Nicht aufrufen bei einer bloßen Begrüßung, bei allgemeinen '
   + 'Fragen zu diesem Connector und nicht bei gewöhnlichen Trainingsfragen – dafür sind '
-  + 'get_playbook_week und get_playbook_season da; hat der Athlet noch kein '
-  + 'Trainingsbuch, schicken die beiden von sich aus hierher.'
+  + 'get_playbook da; hat der Athlet noch kein Trainingsbuch, schickt es von sich '
+  + 'aus hierher.'
 
 /**
- * Der Anhang von Woche und Saison (ADR-0012): *Zu klären*, die geltenden Grundlagen des
+ * Der Anhang von `get_playbook` (ADR-0012): *Zu klären*, die geltenden Grundlagen des
  * Athleten und die Titel seiner Sperren, als eigener Text-Block hinter dem Verfahren.
  * Leer, solange das Buch nichts davon enthält. Ist D1 gerade nicht lesbar, bleibt das
  * Verfahren nutzbar und sagt das in einem Satz.
@@ -662,31 +648,23 @@ async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<stri
 }
 
 /**
- * Woche und Saison variieren nach dem Zustand der Garmin-Verbindung (Issue #82): Ohne
+ * `get_playbook` variiert nach dem Zustand der Garmin-Verbindung (Issue #82): Ohne
  * gültigen Key steht ein eigener Text-Block vor dem Verfahren (`verfahrenVorspann`).
  * Der KV wird dafür erst im Tool-Aufruf gelesen — das Bauen des Servers bleibt
- * synchron. Hinter dem Verfahren stehen die Buchregeln (`trainingsbuch.md`, #95), die
- * für beide Verfahren gleich sind, und seit ADR-0012 die Grundlagen des Athleten
- * (`grundlagenAnhang`; im Umzug die Anleitung samt alten Grundlagen). Der Einstieg bleibt
- * außen vor: Er liest den Verbindungszustand ohnehin selbst und schickt in die
- * Einstellungen, und Grundlagen gibt es dort noch keine.
+ * synchron. Hinter dem Verfahren stehen seit ADR-0012 die Grundlagen des Athleten
+ * (`grundlagenAnhang`; im Umzug die Anleitung samt alten Grundlagen). Woche, Saison und
+ * Buchregeln sind seit ADR-0016 ein Text. Der Einstieg bleibt außen vor: Er liest den
+ * Verbindungszustand ohnehin selbst und schickt in die Einstellungen, und Grundlagen
+ * gibt es dort noch keine.
  */
 function registerVerfahren(server: McpServer, kontext: McpKontext): void {
-  const mitVorspannUndAnhang = (verfahren: string) => async () => {
-    const [vorspann, anhang] = await Promise.all([verfahrenVorspann(kontext), grundlagenAnhang(kontext)])
-    return { content: [...vorspann, verfahren, verfahrenTrainingsbuch, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
-  }
-
   server.registerTool(
-    'get_playbook_week',
-    { title: 'Arbeitsweise: Woche', annotations: LESEN_INTERN, description: VERFAHREN_WOCHE_BESCHREIBUNG, inputSchema: {} },
-    mitVorspannUndAnhang(verfahrenWoche),
-  )
-
-  server.registerTool(
-    'get_playbook_season',
-    { title: 'Arbeitsweise: Saison', annotations: LESEN_INTERN, description: VERFAHREN_MAKRO_BESCHREIBUNG, inputSchema: {} },
-    mitVorspannUndAnhang(verfahrenMakro),
+    'get_playbook',
+    { title: 'Arbeitsweise', annotations: LESEN_INTERN, description: VERFAHREN_BESCHREIBUNG, inputSchema: {} },
+    async () => {
+      const [vorspann, anhang] = await Promise.all([verfahrenVorspann(kontext), grundlagenAnhang(kontext)])
+      return { content: [...vorspann, verfahrenTraining, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
+    },
   )
 
   server.registerTool(

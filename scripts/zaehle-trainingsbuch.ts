@@ -128,10 +128,8 @@ export async function miss(db: D1Database, userId: string, kwArg: string | null)
     : (await new SteuerungStore(db).getPlan(userId)).trim() ? "abgeschlossen" : "nicht nötig";
 
   const anhang = (await buch.verfahrensAnhang(verfahren("umzug.md"))) ?? "";
-  const buchregeln = verfahren("trainingsbuch.md");
   const messungen: Messung[] = [
-    { was: "Verfahrensantwort Woche", zeichen: verfahren("wochensteuerung.md").length + buchregeln.length + anhang.length },
-    { was: "Verfahrensantwort Saison", zeichen: verfahren("makroperiodisierung.md").length + buchregeln.length + anhang.length },
+    { was: "Verfahrensantwort", zeichen: verfahren("training.md").length + anhang.length },
     { was: "davon Anhang", zeichen: anhang.length },
   ];
 

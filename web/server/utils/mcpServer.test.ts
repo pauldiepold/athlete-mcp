@@ -40,8 +40,7 @@ const ERWARTETE_TOOLS = [
   { name: 'save_training_entries', title: 'Trainingsbuch schreiben', required: ['eintraege'] },
   { name: 'search_training_entries', title: 'Trainingsbuch durchsuchen', required: [] },
   { name: 'get_web_links', title: 'Links zur Weboberfläche', required: [] },
-  { name: 'get_playbook_week', title: 'Arbeitsweise: Woche', required: [] },
-  { name: 'get_playbook_season', title: 'Arbeitsweise: Saison', required: [] },
+  { name: 'get_playbook', title: 'Arbeitsweise', required: [] },
   { name: 'get_playbook_onboarding', title: 'Arbeitsweise: Einstieg', required: [] },
 ]
 
@@ -227,14 +226,13 @@ describe('buildMcpServer', () => {
  */
 describe('Verfahrens-Tools', () => {
   const VERFAHREN = [
-    { name: 'get_playbook_week', ueberschrift: '# Verfahren: Wochensteuerung' },
-    { name: 'get_playbook_season', ueberschrift: '# Verfahren: Makroperiodisierung' },
+    { name: 'get_playbook', ueberschrift: '# Verfahren: Training' },
     { name: 'get_playbook_onboarding', ueberschrift: '# Verfahren: Onboarding' },
   ]
 
   /**
    * Ein Athlet mit gültigem Garmin-Key und leerem Trainingsbuch: KV liefert nur den
-   * Zugang, D1 ist eine leere Datenbank mit allen Migrationen. Woche und Saison lesen seit
+   * Zugang, D1 ist eine leere Datenbank mit allen Migrationen. Das laufende Verfahren liest seit
    * Issue #82 den Garmin-Zustand (für den Vorspann) und seit ADR-0012 die Grundlagen.
    */
   function kontextMitGueltigemKey(): McpKontext {
@@ -268,14 +266,14 @@ describe('Verfahrens-Tools', () => {
     }
     else {
       it(`${name} liest die Grundlagen aus D1 und hängt bei leerem Buch nichts an`, async () => {
-        // ADR-0012 hebt „D1 bleibt unberührt" für Woche und Saison auf: Sie tragen die
+        // ADR-0012 hebt „D1 bleibt unberührt" für das laufende Verfahren auf: Es trägt die
         // aktiven Grundlagen des Athleten mit. Ein leeres Buch ergibt keinen Anhang.
         const ergebnis = await (await verbindeGueltig()).callTool({ name, arguments: {} })
 
-        // Hinter dem Verfahren stehen immer die Buchregeln (#95), ein Anhang kommt nicht dazu.
+        // Die Buchregeln stehen seit ADR-0016 im Verfahren selbst, ein Anhang kommt nicht dazu.
         expect(ergebnis.isError).toBeFalsy()
-        expect(ergebnis.content).toHaveLength(2)
-        expect((ergebnis.content as { text: string }[])[1]!.text).toMatch(/^# Das Trainingsbuch/)
+        expect(ergebnis.content).toHaveLength(1)
+        expect((ergebnis.content as { text: string }[])[0]!.text).toContain('## Das Trainingsbuch')
       })
 
       it(`${name} liest D1 tatsächlich — mit explodierendem D1 bleibt das Verfahren lesbar und sagt es`, async () => {
@@ -303,15 +301,15 @@ describe('Verfahrens-Tools', () => {
     })
   }
 
-  it('trennt in den Beschreibungen Woche von Makro', async () => {
-    // Die einzige Stelle, an der das Modell die beiden auseinanderhält.
+  it('trägt in einer Beschreibung die Auslöser von Woche und Saison (ADR-0016)', async () => {
+    // Die einzige Stelle, an der das Modell erkennt, wann es zugreift.
     const { tools } = await (await verbindeGueltig()).listTools()
-    const beschreibung = (name: string) => tools.find((t) => t.name === name)!.description!
+    const beschreibung = tools.find((t) => t.name === 'get_playbook')!.description!
 
-    expect(beschreibung('get_playbook_week')).toContain('Was steht heute')
-    expect(beschreibung('get_playbook_week')).toContain('get_playbook_season')
-    expect(beschreibung('get_playbook_season')).toContain('auf Kurs für mein Ziel')
-    expect(beschreibung('get_playbook_season')).toContain('get_playbook_week')
+    expect(beschreibung).toContain('Was steht heute')
+    expect(beschreibung).toContain('auf Kurs für mein Ziel')
+    expect(tools.map(t => t.name)).not.toContain('get_playbook_week')
+    expect(tools.map(t => t.name)).not.toContain('get_playbook_season')
   })
 
   it('trennt den Einstieg von beiden — er zielt auf den Startsatz', async () => {
@@ -326,11 +324,10 @@ describe('Verfahrens-Tools', () => {
     expect(beschreibung).toContain('Nicht aufrufen')
     // Und es verweist die gewöhnlichen Trainingsfragen weiter, statt mit den beiden
     // laufenden Verfahren um sie zu konkurrieren.
-    expect(beschreibung).toContain('get_playbook_week')
-    expect(beschreibung).toContain('get_playbook_season')
+    expect(beschreibung).toContain('get_playbook ')
   })
 
-  it('interviewt im Wochenverfahren nicht selbst, sondern verweist auf den Einstieg', async () => {
+  it('interviewt im laufenden Verfahren nicht selbst, sondern verweist auf den Einstieg', async () => {
     // Ein leerer Steuerungsplan ist das Signal „noch kein Trainingsbuch" — dafür gibt es
     // ein eigenes Verfahren (Issue #50), nicht eine zweite Fassung desselben Interviews.
     //
@@ -338,19 +335,19 @@ describe('Verfahrens-Tools', () => {
     // Issue #59 Repo-Sprache und darf aus dem Verfahrenstext verschwinden — der
     // Verweis selbst darf es nicht.
     const text = textVon(
-      await (await verbindeGueltig()).callTool({ name: 'get_playbook_week', arguments: {} }),
+      await (await verbindeGueltig()).callTool({ name: 'get_playbook', arguments: {} }),
     )
 
     expect(text).toContain('get_playbook_onboarding')
     expect(text).not.toContain('Kurzes Interview')
   })
 
-  it('arbeitet im Wochenverfahren mit Einträgen statt mit ganzen Wochen (Issue #97)', async () => {
+  it('arbeitet im laufenden Verfahren mit Einträgen statt mit ganzen Wochen (Issue #97)', async () => {
     // Die alten Schreib-Tools gibt es nicht mehr, Anker und Übergabe gibt es im Buch aus
     // Einträgen nicht mehr (offene Punkte bleiben aktiv), und geschrieben wird nur im
     // Chat (ADR-0011).
     const text = textVon(
-      await (await verbindeGueltig()).callTool({ name: 'get_playbook_week', arguments: {} }),
+      await (await verbindeGueltig()).callTool({ name: 'get_playbook', arguments: {} }),
     )
 
     for (const veraltet of ['set_week', 'set_training_profile', 'Anker', 'Übergabe', 'bearbeiten', 'Subjektiv']) {
@@ -426,7 +423,7 @@ describe('Verfahren: Onboarding', () => {
     const text = await onboarding()
 
     expect(text).toContain('neuen Chat')
-    expect(text).toContain('get_playbook_week')
+    expect(text).toContain('get_playbook')
     expect(text).toContain('Erstbefüllung')
   })
 })
@@ -622,14 +619,14 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
 
   /** Die Text-Blöcke einer Tool-Antwort, einzeln. */
   async function bloecke(name: string, kv: Record<string, string>): Promise<string[]> {
-    // Leeres Trainingsbuch: Woche und Saison lesen seit ADR-0012 die Grundlagen aus D1.
+    // Leeres Trainingsbuch: Das laufende Verfahren liest seit ADR-0012 die Grundlagen aus D1.
     const kontext = { ...kontextMit(kv, []), db: d1Sqlite() }
     const ergebnis = await (await verbinde(kontext)).callTool({ name, arguments: {} })
     expect(ergebnis.isError).toBeFalsy()
     return (ergebnis.content as { text: string }[]).map((b) => b.text)
   }
 
-  for (const name of ['get_playbook_week', 'get_playbook_season']) {
+  for (const name of ['get_playbook']) {
     describe(name, () => {
       it('stellt ohne jeden Eintrag einen eigenen Absatz mit dem Einrichtungs-Link voran', async () => {
         const [vorspann, verfahren] = await bloecke(name, {})
@@ -664,12 +661,11 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
         expect(vorspann).toContain(`${ORIGIN}/einstellungen`)
       })
 
-      it('bleibt mit gültigem Key unverändert — nur Verfahren und Buchregeln', async () => {
+      it('bleibt mit gültigem Key unverändert — nur das Verfahren', async () => {
         const antwort = await bloecke(name, { 'user:paul:garmin': zugang(inTagen(200)) })
 
-        expect(antwort).toHaveLength(2)
+        expect(antwort).toHaveLength(1)
         expect(antwort[0]).toMatch(/^# Verfahren: /)
-        expect(antwort[1]).toMatch(/^# Das Trainingsbuch/)
       })
 
       it('stellt bei fälligem Ablauf-Hinweis dessen Zeile voran', async () => {
@@ -684,7 +680,7 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
 
   it('spricht in den Garmin-Tools denselben Kern wie im Vorspann', async () => {
     // Zwei Formulierungen derselben Lage drifteten auseinander (Issue #82, Punkt 2).
-    const [vorspann] = await bloecke('get_playbook_week', { 'user:paul:garmin': ALTES_BUENDEL })
+    const [vorspann] = await bloecke('get_playbook', { 'user:paul:garmin': ALTES_BUENDEL })
     const tool = textVon(
       await (await verbinde(kontextMit({ 'user:paul:garmin': ALTES_BUENDEL }, []))).callTool({
         name: 'get_body_metrics',
