@@ -99,6 +99,7 @@ _Avoid_: Subjektiv, Feedback, Notiz
 **Legacy**:
 Grundlagen oder Wochen im alten Markdown-Format. Legacy-Grundlagen zieht Claude einmalig in Einträge um (der **Umzug**, [ADR-0014](../../docs/adr/0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)). Alte Wochen bleiben Legacy. Die Woche, in der umgestellt wird, ist beides: Ihr altes Markdown bleibt stehen, neue Einträge kommen daneben.
 Der Umzug ist erst **abgeschlossen**, wenn Claude es im letzten Schreibaufruf ausdrücklich meldet (`umzug_abgeschlossen: true`, die Liste darf dann leer sein). Bis dahin liefern Verfahrensantwort und `get_training_profile` die Legacy-Grundlagen, die Umzugsanleitung (`verfahren/umzug.md`), die Liste der Legacy-Wochen und die schon angelegten Einträge, damit ein neuer Chat fortsetzen kann (#95). Danach sind die Legacy-Grundlagen nur noch auf Wunsch abrufbar: `get_training_profile` mit `legacy: true`.
+Neuer Legacy-Bestand entsteht nicht mehr: Die alten Schreib-Tools `set_training_profile` und `set_week` sind seit #97 **Hinweis-Stummel**. Sie schreiben nichts und bitten, ohne `isError`, den Connector neu zu verbinden, für Athleten, deren Claude noch die alte Werkzeugliste kennt. Sie fallen etwa vier Wochen nach dem prod-Release weg.
 _Avoid_: Altdaten, Migration (es gibt kein Skript)
 
 ### Arbeitsweise

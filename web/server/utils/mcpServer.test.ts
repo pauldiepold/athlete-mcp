@@ -334,6 +334,22 @@ describe('Verfahrens-Tools', () => {
     expect(text).toContain('get_playbook_onboarding')
     expect(text).not.toContain('Kurzes Interview')
   })
+
+  it('arbeitet im Wochenverfahren mit Einträgen statt mit ganzen Wochen (Issue #97)', async () => {
+    // Die alten Schreib-Tools sind Stummel, Anker und Übergabe gibt es im Buch aus
+    // Einträgen nicht mehr (offene Punkte bleiben aktiv), und geschrieben wird nur im
+    // Chat (ADR-0011).
+    const text = textVon(
+      await (await verbindeGueltig()).callTool({ name: 'get_playbook_week', arguments: {} }),
+    )
+
+    for (const veraltet of ['set_week', 'set_training_profile', 'Anker', 'Übergabe', 'bearbeiten', 'Subjektiv']) {
+      expect(text, veraltet).not.toContain(veraltet)
+    }
+    for (const neu of ['save_training_entries', 'get_week', 'vorgeschlagen', 'schluessel', 'Meldung', 'Rückblick', 'Bewertung', 'Summe der Woche']) {
+      expect(text, neu).toContain(neu)
+    }
+  })
 })
 
 /**
