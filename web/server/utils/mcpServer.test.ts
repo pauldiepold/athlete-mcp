@@ -35,10 +35,13 @@ const ERWARTETE_TOOLS = [
   { name: 'get_activity', title: 'Aktivität', required: ['id'] },
   { name: 'get_training_load', title: 'Umfang und Intensität', required: ['start_date', 'end_date'] },
   { name: 'get_training_profile', title: 'Grundlagen lesen', required: [] },
-  { name: 'set_training_profile', title: 'Grundlagen schreiben', required: ['content'] },
+  // Hinweis-Stummel (Issue #97): bleiben etwa vier Wochen nach dem prod-Release stehen,
+  // damit eine gecachte Werkzeugliste nicht ins Leere greift. Ohne Pflichtargumente, damit
+  // jeder Aufruf den Hinweis bekommt.
+  { name: 'set_training_profile', title: 'Grundlagen schreiben (entfallen)', required: [] },
   { name: 'list_weeks', title: 'Wochen auflisten', required: [] },
   { name: 'get_week', title: 'Woche lesen', required: ['kw'] },
-  { name: 'set_week', title: 'Woche schreiben', required: ['kw', 'content'] },
+  { name: 'set_week', title: 'Woche schreiben (entfallen)', required: [] },
   { name: 'save_training_entries', title: 'Trainingsbuch schreiben', required: ['eintraege'] },
   { name: 'search_training_entries', title: 'Trainingsbuch durchsuchen', required: [] },
   { name: 'get_web_links', title: 'Links zur Weboberfläche', required: [] },
@@ -166,7 +169,8 @@ describe('buildMcpServer', () => {
   it('kennzeichnet jedes Tool mit Annotations, damit claude.ai nicht ständig fragt', async () => {
     // Issue #75: Ohne `readOnlyHint` gilt ein Tool als schreibend und destruktiv. Der Test
     // fängt künftige Tools ab, die die Annotations vergessen.
-    const SCHREIB_TOOLS = ['set_training_profile', 'set_week']
+    // Die alten Schreib-Tools sind Stummel und schreiben nichts (Issue #97): Sie zählen
+    // als lesend, damit claude.ai vor dem Hinweis nicht um Freigabe fragt.
     // Einträge schreiben ist nicht idempotent: derselbe Aufruf zweimal legt eine zweite
     // Fassung an (Issue #89). Destruktiv ist es nicht, nichts wird überschrieben.
     const EINTRAEGE_SCHREIBEN = 'save_training_entries'
@@ -175,14 +179,7 @@ describe('buildMcpServer', () => {
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint, tool.name).toBeTypeOf('boolean')
       expect(tool.annotations?.openWorldHint, tool.name).toBeTypeOf('boolean')
-      if (SCHREIB_TOOLS.includes(tool.name)) {
-        expect(tool.annotations, tool.name).toMatchObject({
-          readOnlyHint: false,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        })
-      } else if (tool.name === EINTRAEGE_SCHREIBEN) {
+      if (tool.name === EINTRAEGE_SCHREIBEN) {
         expect(tool.annotations, tool.name).toMatchObject({
           readOnlyHint: false,
           destructiveHint: false,

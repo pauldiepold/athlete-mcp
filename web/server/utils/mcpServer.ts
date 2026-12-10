@@ -28,7 +28,6 @@ import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
 import { ARTEN, beschreibeArten, STATUS, URHEBER } from '@shared/steuerung/arten'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
-import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/trainingsbuch'
 import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woche'
 // Die Verfahrenstexte als Rohtext ins Bundle (ADR-0008). Nitro löst `.md`-Importe von
@@ -55,13 +54,12 @@ import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
  */
 const LESEN_EXTERN: ToolAnnotations = { readOnlyHint: true, openWorldHint: true }
 const LESEN_INTERN: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
-// Überschreiben ist idempotent und löscht nichts, was nicht der Aufrufer selbst ersetzt.
-const SCHREIBEN: ToolAnnotations = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-}
+/**
+ * Die beiden alten Schreib-Tools als Hinweis-Stummel (Issue #97): Sie schreiben nichts,
+ * also lesen sie im Sinne der Annotations nur — und claude.ai fragt nicht nach Freigabe,
+ * bevor der Athlet den Hinweis zum Neuverbinden sieht.
+ */
+const STUMMEL: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
 // Einträge schreiben (Issue #89): nicht idempotent — derselbe Aufruf zweimal legt eine
 // zweite Fassung an (oder scheitert am Duplikat-Schutz). Destruktiv ist es nicht: Jede
 // Änderung ist eine neue Fassung, nichts wird überschrieben oder gelöscht.
@@ -125,13 +123,11 @@ const AKTIVITAET_HINT =
   'enthalten.'
 
 const STEUERUNG_HINT =
-  'Das vom Athleten SELBST geschriebene Trainingsbuch (rohes Markdown, UTF-8, ' +
-  'rein wie raus). Das ist NICHT der Coach-Plan aus Final Surge (get_planned_workouts) ' +
-  'und NICHT die Körperdaten aus Garmin, sondern das eigene fortgeschriebene ' +
-  'Trainingstagebuch: die Grundlagen (Ziel, Form, Paces, Phase — was länger gilt) ' +
-  'plus die Wochen. Sprich gegenüber dem Athleten von „Trainingsbuch" und ' +
-  '„Grundlagen"; „Steuerung" ist ein Wort aus dem Repo. ' +
-  'set-Tools überschreiben das jeweilige Objekt komplett.'
+  'Das Trainingsbuch des Athleten, das du im Gespräch mit ihm führst. Das ist NICHT der '
+  + 'Coach-Plan aus Final Surge (get_planned_workouts) und NICHT die Körperdaten aus '
+  + 'Garmin, sondern das eigene fortgeschriebene Trainingstagebuch: die Grundlagen (was '
+  + 'länger gilt) plus die Wochen. Sprich gegenüber dem Athleten von „Trainingsbuch" und '
+  + '„Grundlagen"; „Steuerung" ist ein Wort aus dem Repo.'
 
 const DASHBOARD_HINT =
   'Die Browser-Fläche des Athleten: die Startseite (aktueller Stand der Körperdaten), ' +
@@ -171,6 +167,39 @@ function nichtVerbunden(quelle: Datenquelle, origin: string) {
     + `${buildDashboardLinks(origin).einrichtung}`,
   )
 }
+
+/**
+ * Wo der Athlet seinen Connector in Claude neu verbindet. Die Einstellungen von
+ * claude.ai, nicht die eigenen unter `/einstellungen`: Dort lässt sich die Werkzeugliste
+ * nicht auffrischen.
+ */
+const CLAUDE_CONNECTOR_EINSTELLUNGEN = 'https://claude.ai/settings/connectors'
+
+/**
+ * Die Antwort der alten Schreib-Tools `set_training_profile` und `set_week` (Issue #97,
+ * Spec #94). Seit dem Trainingsbuch aus Einträgen (ADR-0010) schreibt nur noch
+ * `save_training_entries`. Ein Athlet, dessen Claude die Werkzeugliste noch von vorher
+ * kennt, sieht das neue Tool womöglich nicht (ohne `tools/list_changed`, siehe
+ * CONTEXT-MAP.md) und landet hier.
+ *
+ * **Kein `isError`**, aus demselben Grund wie bei `nichtVerbunden`: Eine veraltete
+ * Werkzeugliste ist ein Zustand, und Claude soll den einen Satz weiterreichen, der hilft.
+ * Die Stummel bleiben etwa vier Wochen nach dem prod-Release stehen und fallen dann weg.
+ */
+function connectorNeuVerbinden() {
+  return text(
+    'Hier wurde nichts gespeichert: Das Trainingsbuch speichert inzwischen anders, und '
+    + 'dieser Chat kennt noch die alte Werkzeugliste des Connectors. Der Athlet muss den '
+    + `Connector einmal neu verbinden (in Claude unter Einstellungen → Connectors: `
+    + `${CLAUDE_CONNECTOR_EINSTELLUNGEN}) und dann einen neuen Chat beginnen. Sag ihm das `
+    + 'in einem Satz und biete an, die Änderung danach einzutragen. Seine Daten bleiben '
+    + 'erhalten.',
+  )
+}
+
+const STUMMEL_BESCHREIBUNG =
+  `Entfallen, nicht aufrufen: Geschrieben wird mit ${TOOL_SCHREIBEN}. Speichert nichts und `
+  + 'antwortet nur mit der Bitte, den Connector neu zu verbinden.'
 
 const KW_SCHEMA = z
   .string()
@@ -367,8 +396,6 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
 /** Steuerungs-Kontext: eigenes Write-Modell in D1 (Steuerungsplan + Wochen). */
 function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   const { userId, db } = kontext
-  const store = new SteuerungStore(db)
-  const ok = text('ok')
 
   // Liefert denselben Anhang wie die Verfahren (Spec #94): im Umzug die Anleitung samt
   // alten Grundlagen, danach die geltenden Einträge. Leer, wenn das Buch leer ist — das
@@ -407,17 +434,14 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   server.registerTool(
     'set_training_profile',
     {
-      title: 'Grundlagen schreiben',
-      annotations: SCHREIBEN,
-      description: `Überschreibt die GESAMTEN Grundlagen mit dem übergebenen Markdown. ${STEUERUNG_HINT}`,
+      title: 'Grundlagen schreiben (entfallen)',
+      annotations: STUMMEL,
+      description: STUMMEL_BESCHREIBUNG,
       inputSchema: {
-        content: z.string().describe('Die vollständigen Grundlagen als Markdown'),
+        content: z.string().optional().describe('Wird nicht mehr gespeichert'),
       },
     },
-    async ({ content }) => {
-      await store.setPlan(userId, content)
-      return ok
-    },
+    () => connectorNeuVerbinden(),
   )
 
   // Seit #91 kennen beide Tools alte und neue Wochen. Die Zusammensetzung steht in
@@ -470,18 +494,15 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   server.registerTool(
     'set_week',
     {
-      title: 'Woche schreiben',
-      annotations: SCHREIBEN,
-      description: `Überschreibt eine spezifische Woche komplett mit dem übergebenen Markdown (legt sie an, falls neu). ${STEUERUNG_HINT}`,
+      title: 'Woche schreiben (entfallen)',
+      annotations: STUMMEL,
+      description: STUMMEL_BESCHREIBUNG,
       inputSchema: {
-        kw: KW_SCHEMA,
-        content: z.string().describe('Der vollständige Wocheneintrag als Markdown'),
+        kw: z.string().optional().describe('Wird nicht mehr gespeichert'),
+        content: z.string().optional().describe('Wird nicht mehr gespeichert'),
       },
     },
-    async ({ kw, content }) => {
-      await store.setWoche(userId, kw, content)
-      return ok
-    },
+    () => connectorNeuVerbinden(),
   )
 
   registerTrainingsbuch(server, kontext)

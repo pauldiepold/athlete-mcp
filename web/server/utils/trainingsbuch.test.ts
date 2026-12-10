@@ -11,6 +11,7 @@ import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
 import { PRUEFUNGEN } from '@shared/steuerung/arten'
+import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 
 import { d1Sqlite } from '../../test/d1Sqlite'
 import { buildMcpServer, TOOL_TRAININGSBUCH_SCHREIBEN as SCHREIBEN, TOOL_TRAININGSBUCH_SUCHEN as SUCHEN } from './mcpServer'
@@ -20,7 +21,10 @@ import type { McpKontext } from './mcpServer'
  * Das Trainingsbuch aus Einträgen mit Fassungen (Issue #89, Spec #94), getestet an
  * **einer** Naht: dem MCP-Server. Rein gehen Tool-Aufrufe, raus kommt das Markdown, das
  * Claude liest. Kein Test greift auf Store, Schema oder SQL zu, auch nicht zum
- * Vorbelegen — Einträge entstehen über das Schreib-Tool, wie im Chat.
+ * Vorbelegen — Einträge entstehen über das Schreib-Tool, wie im Chat. Ausnahme ist,
+ * wie beim Archiv der Aktivitäten, was kein Tool mehr schreibt: Der Altbestand (alte
+ * Grundlagen und Wochen) entsteht seit #97 nirgends mehr neu und wird über den Store
+ * vorbelegt, dem die alten Tabellen gehören (`altbestand`).
  *
  * Je Prüfung der Art-Registry gibt es genau einen Test, benannt nach ihr (ADR-0015);
  * der letzte Test hier hält das fest.
@@ -194,6 +198,15 @@ async function archiviere(aktivitaeten: Aktivitaet[], koerperdaten: Koerperdaten
   for (const a of aktivitaeten) await archiv.schreibe('paul', a, { original: null, detail: '{}', verlaeufe: null })
   await archiv.markiereTage('paul', ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'])
   for (const k of koerperdaten) await new KoerperdatenArchive(db).upsert('paul', k.date, k)
+}
+
+/**
+ * Belegt den Altbestand vor: Grundlagen und Wochen im alten Format, wie sie vor dem
+ * Umstieg mit den alten Schreib-Tools entstanden sind (seit #97 Hinweis-Stummel).
+ */
+const altbestand = {
+  grundlagen: (content: string) => new SteuerungStore(db).setPlan('paul', content),
+  woche: (kw: string, content: string) => new SteuerungStore(db).setWoche('paul', kw, content),
 }
 
 beforeEach(async () => {
@@ -958,9 +971,6 @@ describe('Zu klären', () => {
 describe('Wochen', () => {
   const OFFENER_PUNKT = { art: 'offener_punkt', titel: 'Laktattest buchen', woche: '2026-W49', status: 'aktiv', urheber: 'claude' }
 
-  /** Claude legt eine Woche im alten Format an, wie vor dem Umstieg. */
-  const legacyWoche = (kw: string, content: string) => claude.callTool({ name: 'set_week', arguments: { kw, content } })
-
   it('Tag und Meldung bekommen ihre Woche aus dem Datum', async () => {
     const antwort = await schreibe([TAG, { ...MELDUNG, datum: '2027-01-01T08:00' }])
 
@@ -1052,7 +1062,7 @@ describe('Wochen', () => {
 
   it('eine Legacy-Woche wird unverändert geliefert', async () => {
     const markdown = '# KW 48\n\n## Plan\n| Tag | Soll |\n|---|---|\n| Mo | Ruhe |\n'
-    await legacyWoche('2026-W48', markdown)
+    await altbestand.woche('2026-W48', markdown)
 
     expect((await woche('2026-W48')).text).toBe(markdown)
     expect((await woche('2026-W47')).text).toBe('')
@@ -1060,7 +1070,7 @@ describe('Wochen', () => {
 
   it('eine Umstiegswoche liefert zuerst das Markdown, darunter die Einträge', async () => {
     const markdown = '# KW 50\n\n## Entwurf\nMo Ruhe, Di Schwelle'
-    await legacyWoche('2026-W50', markdown)
+    await altbestand.woche('2026-W50', markdown)
     const [tag] = await lege([TAG])
 
     const text = (await woche('2026-W50')).text
@@ -1071,8 +1081,8 @@ describe('Wochen', () => {
   })
 
   it('die Wochenliste enthält alte und neue Wochen, jede einmal, aufsteigend', async () => {
-    await legacyWoche('2026-W50', '# KW 50')
-    await legacyWoche('2026-W48', '# KW 48')
+    await altbestand.woche('2026-W50', '# KW 50')
+    await altbestand.woche('2026-W48', '# KW 48')
     await lege([
       TAG,
       { ...WOCHENKOPF, woche: '2026-W51' },
@@ -1220,7 +1230,7 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
 
   it('eine Legacy-Woche bekommt das Ist unter ihr Markdown', async () => {
     const markdown = '# KW 49\n\n## Plan\nMo Ruhe'
-    await claude.callTool({ name: 'set_week', arguments: { kw: '2026-W49', content: markdown } })
+    await altbestand.woche('2026-W49', markdown)
     await new AktivitaetArchive(db, BUCKET).schreibe('paul', aktivitaet(900, '2026-12-01'), { original: null, detail: '{}', verlaeufe: null })
 
     const text = (await woche('2026-W49')).text
@@ -1257,10 +1267,8 @@ describe('Umzug der alten Grundlagen', () => {
   const ALT = '# Grundlagen\n## Ziel\nHerbstmarathon unter 3:00.'
 
   async function legeLegacy(wochen: string[] = []): Promise<void> {
-    await claude.callTool({ name: 'set_training_profile', arguments: { content: ALT } })
-    for (const kw of wochen) {
-      await claude.callTool({ name: 'set_week', arguments: { kw, content: `# ${kw}\nalt` } })
-    }
+    await altbestand.grundlagen(ALT)
+    for (const kw of wochen) await altbestand.woche(kw, `# ${kw}\nalt`)
   }
 
   async function schliesseAb(eintraege: Record<string, unknown>[] = []): Promise<Antwort> {
@@ -1352,4 +1360,35 @@ describe('Umzug der alten Grundlagen', () => {
     expect(legacy.isError).toBe(false)
     expect(legacy.text).toContain('keine Grundlagen im alten Format')
   })
+})
+
+describe('Alte Schreib-Tools als Hinweis-Stummel', () => {
+  // Spec #94, User Story 74: Ein Athlet, dessen Werkzeugliste noch gecacht ist, ruft die
+  // alten Tools mit den alten Argumenten auf. Sie schreiben nichts und bitten fachlich,
+  // ohne isError, den Connector neu zu verbinden.
+  const ALTE_AUFRUFE = [
+    { name: 'set_training_profile', arguments: { content: '# Grundlagen\nalt' } },
+    { name: 'set_week', arguments: { kw: '2026-W50', content: '# KW 50\nalt' } },
+  ]
+
+  for (const aufruf of ALTE_AUFRUFE) {
+    it(`${aufruf.name} schreibt nichts und bittet ohne isError, den Connector neu zu verbinden`, async () => {
+      const antwort = alsAntwort(await claude.callTool(aufruf))
+
+      expect(antwort.isError).toBe(false)
+      expect(antwort.text).toContain('nichts gespeichert')
+      expect(antwort.text).toContain('Connector')
+      expect(antwort.text).toContain('neu verbinden')
+      expect(antwort.text).toContain('https://claude.ai/settings/connectors')
+      expect(JSON.parse((await rufe('list_weeks')).text)).toEqual([])
+      expect((await rufe('get_training_profile')).text).toBe('')
+    })
+
+    it(`${aufruf.name} antwortet auch ohne Argumente mit dem Hinweis`, async () => {
+      const antwort = alsAntwort(await claude.callTool({ name: aufruf.name, arguments: {} }))
+
+      expect(antwort.isError).toBe(false)
+      expect(antwort.text).toContain('https://claude.ai/settings/connectors')
+    })
+  }
 })
