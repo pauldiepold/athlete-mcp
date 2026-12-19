@@ -1,9 +1,8 @@
-import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import {
   leseErstbefuellung,
   offeneErstbefuellungsTage,
   verschleppteTage,
-} from '@shared/garmin/koerperdatenErstbefuellung'
+} from '@shared/garmin/erstbefuellung'
 import { istVerbunden } from '@shared/verbindungen'
 import { heuteInBerlin } from '@shared/zeitzone'
 
@@ -49,12 +48,17 @@ import { heuteInBerlin } from '@shared/zeitzone'
  * einer Stelle (`verschleppteTage`, ADR-0003) — die Oberfläche bekäme sie sonst als
  * eigene Zahl noch einmal.
  *
+ * Seit Issue #78 umfasst das Fenster **ein Jahr** und **beide** Datentypen: Offen ist
+ * ein Tag, dem Körperdaten fehlen oder dessen Aktivitäten nie abgefragt wurden — so
+ * sieht ein Bestandsathlet mit vollen Körperdaten, aber ohne Aktivitäten, dass ein
+ * Klick etwas zu tun hätte. Der Lauf trägt dazu seinen Fortschritt in Monaten.
+ *
  * Bewusst nur Fakten: Welcher Hinweis daraus folgt, entscheiden `startseitenZustand`
  * und `erstbefuellungsFall`.
  */
 export default defineEventHandler(async (event) => {
   const { userId, env } = await resolveAthlet(event)
-  const archiv = new KoerperdatenArchive(env.ATHLETE_DB)
+  const archive = erstbefuellungsArchive(env)
 
   const garminVerbunden = await istVerbunden(env.SESSION_KV, userId, 'garmin')
 
@@ -65,7 +69,7 @@ export default defineEventHandler(async (event) => {
   if (garminVerbunden) {
     try {
       const heute = heuteInBerlin()
-      const offeneTage = await offeneErstbefuellungsTage(archiv, userId, heute)
+      const offeneTage = await offeneErstbefuellungsTage(archive, userId, heute)
       offen = offeneTage.length
       verschleppt = verschleppteTage(offeneTage, heute).length
     } catch (err) {
@@ -75,7 +79,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     garminVerbunden,
-    hatKoerperdaten: (await archiv.firstDate(userId)) !== null,
+    hatKoerperdaten: (await archive.koerperdaten.firstDate(userId)) !== null,
     lauf: await leseErstbefuellung(env.SESSION_KV, userId),
     offen,
     verschleppt,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ErstbefuellungLauf } from '@shared/garmin/koerperdatenErstbefuellung'
-import { erstbefuellungsFall, knopfAktiv, taktIntervall } from './erstbefuellung'
+import type { ErstbefuellungLauf } from '@shared/garmin/erstbefuellung'
+import { erstbefuellungsFall, knopfAktiv, monatsFortschritt, taktIntervall } from './erstbefuellung'
 import {
   ABFRAGE_INTERVALL_LAEUFT_MS as LAEUFT,
   ABFRAGE_INTERVALL_WARTEND_MS as WARTEND,
@@ -10,10 +10,12 @@ function lauf(felder: Partial<ErstbefuellungLauf> = {}): ErstbefuellungLauf {
   return {
     status: 'fertig',
     begonnen: '2026-08-06T05:00:00.000Z',
-    beendet: '2026-08-06T05:01:00.000Z',
-    offen: 30,
-    geschrieben: 30,
-    gescheitert: 0,
+    aktualisiert: '2026-08-06T05:20:00.000Z',
+    monate: 12,
+    monateFertig: 12,
+    monateGescheitert: 0,
+    geschrieben: 300,
+    importiert: 120,
     ...felder,
   }
 }
@@ -31,7 +33,7 @@ describe('erstbefuellungsFall', () => {
     expect(erstbefuellungsFall({ lauf: lauf(), offen: 0 })).toBe('vollstaendig')
     expect(erstbefuellungsFall({ lauf: lauf({ status: 'gescheitert' }), offen: 0 }))
       .toBe('vollstaendig')
-    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0 }), offen: 0 }))
+    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0, importiert: 0 }), offen: 0 }))
       .toBe('vollstaendig')
   })
 
@@ -51,7 +53,7 @@ describe('erstbefuellungsFall', () => {
   it('nennt den Fehlschlag beim Namen', () => {
     expect(
       erstbefuellungsFall({
-        lauf: lauf({ status: 'gescheitert', geschrieben: 0, gescheitert: 30 }),
+        lauf: lauf({ status: 'gescheitert', geschrieben: 0, importiert: 0, monateFertig: 0, monateGescheitert: 12 }),
         offen: 30,
       }),
     ).toBe('gescheitert')
@@ -60,15 +62,28 @@ describe('erstbefuellungsFall', () => {
   it('unterscheidet den leer gebliebenen Lauf vom gescheiterten', () => {
     // Durchgelaufen und nichts geschrieben ist ein Ergebnis, kein Fehler: Garmin hatte
     // für diese Tage nichts.
-    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0 }), offen: 30 }))
+    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0, importiert: 0 }), offen: 30 }))
       .toBe('leer-geliefert')
   })
 
   it('nennt den teilweise geglückten Lauf unvollständig', () => {
     // Sonst sähe „20 Tage geholt" aus wie ein vollständiger Lauf, und niemand drückte
     // ein zweites Mal.
-    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 20, gescheitert: 10 }), offen: 10 }))
+    expect(erstbefuellungsFall({ lauf: lauf({ monateFertig: 10, monateGescheitert: 2 }), offen: 60 }))
       .toBe('unvollstaendig')
+  })
+
+  it('zählt einen Lauf, der nur Aktivitäten geholt hat, nicht als leer', () => {
+    // Bestandsathleten (Issue #78): Körperdaten hatte der Cron längst, geholt wurden
+    // nur Aktivitäten.
+    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0, importiert: 80 }), offen: 3 }))
+      .toBe('unvollstaendig')
+  })
+
+  it('nennt einen stehengebliebenen Lauf abgebrochen — fortsetzbar', () => {
+    expect(erstbefuellungsFall({ lauf: lauf({ status: 'abgebrochen', monateFertig: 4 }), offen: 200 }))
+      .toBe('abgebrochen')
+    expect(knopfAktiv('abgebrochen')).toBe(true)
   })
 
   it('entscheidet bei unlesbarem Archiv allein am Lauf', () => {
@@ -77,7 +92,7 @@ describe('erstbefuellungsFall', () => {
     expect(erstbefuellungsFall({ lauf: null, offen: null })).toBe('nie-gelaufen')
     expect(erstbefuellungsFall({ lauf: lauf({ status: 'gescheitert' }), offen: null }))
       .toBe('gescheitert')
-    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0 }), offen: null }))
+    expect(erstbefuellungsFall({ lauf: lauf({ geschrieben: 0, importiert: 0 }), offen: null }))
       .toBe('leer-geliefert')
     expect(erstbefuellungsFall({ lauf: lauf(), offen: null })).toBe('unvollstaendig')
   })
@@ -143,5 +158,12 @@ describe('taktIntervall', () => {
     // weiter gefragt werden, sonst hinge der Athlet vor einem stehenden Ladehinweis.
     expect(taktIntervall([LAEUFT])).toBe(LAEUFT)
     expect(taktIntervall([WARTEND])).toBe(WARTEND)
+  })
+})
+
+describe('monatsFortschritt', () => {
+  it('zählt fertige und aufgegebene Monate als abgeschlossen', () => {
+    expect(monatsFortschritt(lauf({ monate: 12, monateFertig: 3, monateGescheitert: 1 }))).toBe('4 von 12 Monaten')
+    expect(monatsFortschritt(lauf({ monate: 1, monateFertig: 0, monateGescheitert: 0 }))).toBe('0 von 1 Monat')
   })
 })

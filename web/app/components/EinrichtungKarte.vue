@@ -137,8 +137,8 @@ const fortschritt = computed(() =>
       >
         <p>
           Deine Aktivitäten samt Runden und deine täglichen Körperdaten — Schlaf,
-          HRV, Ruhepuls. Direkt nach dem Verbinden holen wir die letzten 30 Tage; das
-          läuft im Hintergrund weiter, während du die übrigen Schritte machst. Ohne
+          HRV, Ruhepuls. Direkt nach dem Verbinden holen wir dein letztes Jahr, die
+          neuesten Monate zuerst; das läuft im Hintergrund weiter, während du die übrigen Schritte machst. Ohne
           Garmin fehlen Claude deine Läufe und Körperdaten, alles andere funktioniert.
         </p>
         <EinrichtungVerbindungsWeg
@@ -146,13 +146,13 @@ const fortschritt = computed(() =>
           :in-einstellungen="inEinstellungen"
           :erledigt="schritt('garmin').erledigt"
           :aktualisieren="() => verbindungFertig('garmin')"
-          erfolg="Garmin ist verbunden. Deine Aktivitäten und Körperdaten der letzten 30 Tage holen wir
+          erfolg="Garmin ist verbunden. Deine Aktivitäten und Körperdaten des letzten Jahres holen wir
             jetzt im Hintergrund — du kannst mit den übrigen Schritten weitermachen."
         >
           <template #default="{ fertig }">
             <VerbindungGarmin @fertig="fertig" />
           </template>
-          <!-- Der laufende Abruf im Schritt selbst: Er dauert etwa eine Minute, und wer
+          <!-- Der laufende Abruf im Schritt selbst: Er zeigt seinen Fortschritt, und wer
                gerade verbunden hat, schaut genau hierhin. Derselbe Streifen wie unter
                der Garmin-Karte in den Einstellungen — es ist derselbe Lauf. -->
           <template #nachlauf>

@@ -4,7 +4,7 @@
  * gemeinsam haben (Issue #55).
  *
  * Beide Läufe unterscheiden sich darin, **welche** Tage sie holen (`nachzuholendeTage`
- * gegen `erstzubefuellendeTage`), und dieser Unterschied ist der fachliche Kern beider
+ * gegen `offeneTage` der Erstbefüllung), und dieser Unterschied ist der fachliche Kern beider
  * — er bleibt deshalb bei ihnen. Gemeinsam ist alles danach: sequentiell durchgehen,
  * gescheiterte Tage sammeln statt abbrechen, den Fehler-Marker asymmetrisch setzen,
  * eine Bilanzzeile loggen.

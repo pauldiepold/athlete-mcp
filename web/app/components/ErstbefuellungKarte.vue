@@ -24,17 +24,20 @@ const { fall, laeuftAn, fehler, anstossen } = useErstbefuellung({ takt: ref(null
  * Einstellungen.
  *
  * Bewusst **ohne** die Zahl der fehlenden Tage: Die Karte erscheint nur über einem
- * leeren Archiv, dort ist das ganze Fenster offen — „30 Tage fehlen noch" trüge nichts
+ * leeren Archiv, dort ist das ganze Fenster offen — „365 Tage fehlen noch" trüge nichts
  * bei, was der Text nicht schon sagt.
  */
 const text = computed(() => {
   switch (fall.value) {
     case 'nie-gelaufen':
-      return 'Garmin ist verbunden, aber deine Körperdaten sind noch nicht geholt worden. '
-        + 'Wir holen die letzten 30 Tage — danach steht hier dein Verlauf.'
+      return 'Garmin ist verbunden, aber deine Daten sind noch nicht geholt worden. '
+        + 'Wir holen dein letztes Jahr, die neuesten Monate zuerst — danach steht hier dein Verlauf.'
     case 'gescheitert':
-      return 'Der Abruf deiner Körperdaten ist gescheitert. Ein zweiter Versuch holt sie '
+      return 'Das Holen deiner Garmin-Daten ist gescheitert. Ein zweiter Versuch holt sie '
         + 'nach; hält es an, stimmt vermutlich die Garmin-Verbindung nicht mehr.'
+    case 'abgebrochen':
+      return 'Das Holen deiner Garmin-Daten ist stehengeblieben. Du kannst es fortsetzen — '
+        + 'was schon da ist, wird nicht noch einmal geholt.'
     // Durchgelaufen und trotzdem nichts im Archiv: Garmin hatte für diese Tage nichts.
     // Das als Fehler zu melden wäre falsch — es ist ein Ergebnis.
     //
@@ -42,12 +45,16 @@ const text = computed(() => {
     // im Zustand `keine-daten`, und `unvollstaendig` über einem leeren Archiv hieße
     // dasselbe wie `leer-geliefert`: Geschrieben wurde nichts.
     default:
-      return 'Für die letzten 30 Tage hat Garmin nichts geliefert. Wenn deine Uhr seitdem '
-        + 'synchronisiert hat, lohnt ein neuer Versuch.'
+      return 'Für das letzte Jahr hat Garmin keine Körperdaten geliefert. Wenn deine Uhr '
+        + 'seitdem synchronisiert hat, lohnt ein neuer Versuch.'
   }
 })
 
-const knopf = computed(() => (fall.value === 'nie-gelaufen' ? 'Körperdaten holen' : 'Noch einmal holen'))
+const knopf = computed(() => {
+  if (fall.value === 'nie-gelaufen') return 'Letztes Jahr holen'
+  if (fall.value === 'abgebrochen') return 'Fortsetzen'
+  return 'Noch einmal holen'
+})
 </script>
 
 <template>

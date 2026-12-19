@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// Das löchrige 30-Tage-Fenster über vorhandenen Körperdaten (Issue #67).
+// Das löchrige Fenster über vorhandenen Körperdaten (Issue #67) — seit Issue #78 ein
+// Jahr, Körperdaten und Aktivitäten zusammen. Bestandsathleten mit vollen Körperdaten,
+// aber ohne Aktivitäten, finden hier den Knopf, der ihr Jahr nachholt.
 //
 // Der Fall, den die Startseite bis dahin verschwieg: ein Archiv mit alten Daten, aber
 // ein Fenster voller Lücken — Backfill von letztem Jahr, eine Uhr, die wochenlang nicht
@@ -35,8 +37,8 @@ const { offen, laeuftAn, fehler, anstossen } = useErstbefuellung({ takt: ref(nul
 const titel = computed(() => {
   const n = offen.value ?? 0
   return n === 1
-    ? 'In den letzten 30 Tagen fehlt ein Tag'
-    : `In den letzten 30 Tagen fehlen ${n} Tage`
+    ? 'Im letzten Jahr fehlen dir Garmin-Daten von einem Tag'
+    : `Im letzten Jahr fehlen dir Garmin-Daten von ${n} Tagen`
 })
 </script>
 

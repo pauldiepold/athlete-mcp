@@ -41,7 +41,14 @@
  * Startseite und Knopf zeigen (`erstbefuellungsStand`).
  */
 
-import type { AktivitaetStore } from "./aktivitaetImport.js";
+import { meldeFehler } from "../verbindungen.js";
+import { importiereAktivitaeten } from "./aktivitaetImport.js";
+import type { AktivitaetStore, ImportBilanz } from "./aktivitaetImport.js";
+import type { Koerperdaten } from "./formatKoerperdaten.js";
+import type { GarminClient } from "./garminClient.js";
+import { GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang.js";
+import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
+import { buildGarminClient, garminFehlerMeldung } from "./koerperdatenLive.js";
 import { addDays, fensterStart } from "./koerperdatenNachlauf.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 
@@ -103,6 +110,13 @@ export function erstbefuellungsMonate(heute: string): ErstbefuellungMonat[] {
  * der Knopf wäre tot.
  */
 export const ERSTBEFUELLUNG_STILLSTAND_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Wie lange Auftrag und Monats-Stände im KV bleiben. Danach ist der Lauf vergessen,
+ * und was fehlt, sagen allein die offenen Tage — ein Lauf von vor drei Monaten erklärt
+ * nichts mehr. Ohne Ablauf sammelten sich die Monats-Einträge Jahr um Jahr an.
+ */
+export const ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN = 90 * 24 * 60 * 60;
 
 /** Der KV-Eintrag des Auftrags. */
 export function erstbefuellungKey(userId: string): string {
@@ -380,8 +394,10 @@ export interface StartOptionen {
  * Mutex, sondern hält den Athleten ab, der eine halbe Minute später noch einmal
  * drückt. Was im Zweifel passiert, ist eine doppelte Nachricht je Monat, und die holt
  * nichts doppelt: Der Consumer läuft sequentiell und fragt vor jedem Abruf das stark
- * konsistente D1, was noch fehlt. Ein abgebrochener Lauf sperrt nicht; ein neuer
- * Anstoß reiht dann nur die Monate ein, in denen noch etwas fehlt.
+ * konsistente D1, was noch fehlt. Sobald der jüngere Auftrag im KV zu sehen ist,
+ * überspringt der Consumer die Nachrichten des älteren ganz. Ein abgebrochener Lauf
+ * sperrt nicht; ein neuer Anstoß reiht dann nur die Monate ein, in denen noch etwas
+ * fehlt.
  *
  * **Erst einreihen, dann den Auftrag schreiben.** Scheitert das Einreihen, steht kein
  * Auftrag im KV, der sechs Stunden lang „läuft" behauptete, ohne dass etwas liefe.
@@ -415,7 +431,322 @@ export async function starteErstbefuellung({
   await queue.sendBatch(
     monate.map((m) => ({ body: { userId, lauf: auftrag.begonnen, ...m } })),
   );
-  await kv.put(erstbefuellungKey(userId), JSON.stringify(auftrag));
+  await kv.put(erstbefuellungKey(userId), JSON.stringify(auftrag), {
+    expirationTtl: ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN,
+  });
 
   return erstbefuellungsStand(auftrag, new Map(), jetzt);
+}
+
+/**
+ * Wie oft ein Monat versucht wird, bevor er als gescheitert gilt — gezählt über die
+ * Zustellungen der Queue (`message.attempts`). Mit `wiederholungsPause` sind das gut
+ * anderthalb Stunden: genug, um ein Rate-Limit oder eine Störung bei Garmin
+ * auszusitzen, und kurz genug, dass der Athlet am selben Abend weiß, woran er ist.
+ * `max_retries` der Queue liegt darüber, damit diese Zahl entscheidet und nicht die
+ * Dead-Letter-Queue.
+ */
+export const ERSTBEFUELLUNG_VERSUCHE = 8;
+
+/**
+ * Wie viele neue Aktivitäten eine Nachricht höchstens herunterlädt. Jede kostet zwei
+ * Abrufe bei Garmin, drei R2-Puts, einen D1-Write und das FIT-Parsing; 25 davon
+ * bleiben samt Körperdaten (vier Abrufe, bis zu 31 Upserts) und Markierungen unter
+ * rund 250 Subrequests und wenigen Sekunden CPU. Ein Monat mit mehr Einheiten
+ * (Triathleten, Doppeltage) wird in einer neuen Nachricht fortgesetzt.
+ */
+export const ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT = 25;
+
+/**
+ * Pause vor dem nächsten Versuch eines Monats, in Sekunden: eine Minute, dann
+ * verdoppelt, höchstens eine halbe Stunde. Garmin nennt keine Rate-Limits und
+ * schickt kein `Retry-After`; wachsende Pausen sind die defensive Antwort darauf.
+ */
+export function wiederholungsPause(versuch: number): number {
+  return Math.min(60 * 2 ** (Math.max(versuch, 1) - 1), 30 * 60);
+}
+
+/**
+ * Was der Consumer mit der Nachricht tun soll:
+ * `fertig` — bestätigen (auch: nichts zu tun, schon erledigt oder überholt);
+ * `weiter` — bestätigen und den Monat als neue Nachricht fortsetzen;
+ * `wiederholen` — nach der Pause noch einmal zustellen;
+ * `gescheitert` — bestätigen, der Monat ist aufgegeben.
+ */
+export type MonatsErgebnis =
+  | { art: "fertig" }
+  | { art: "weiter" }
+  | { art: "wiederholen"; pauseSekunden: number }
+  | { art: "gescheitert" };
+
+export interface MonatsOptionen {
+  kv: KVNamespace;
+  archive: ErstbefuellungArchive;
+  nachricht: ErstbefuellungNachricht;
+  /** Der wievielte Versuch dieser Zustellung, ab 1 (`message.attempts`). */
+  versuch: number;
+  /**
+   * Nur für Tests: der Weg zu Garmin, die Uhr und die Log-Senken. Defaults sind der
+   * echte Live-Pfad, `new Date()` und die Konsole.
+   */
+  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
+  jetzt?: () => Date;
+  log?: (nachricht: string) => void;
+  logFehler?: (nachricht: string) => void;
+}
+
+/**
+ * Holt **einen Monat** — das, was eine Nachricht der Queue zu tun hat. Rein im Sinne
+ * des Consumers: Er entscheidet nichts selbst, sondern setzt das Ergebnis in `ack`,
+ * `retry` oder eine Folgenachricht um.
+ *
+ * Der Ablauf:
+ * 1. **Überholt oder schon erledigt?** Steht im KV ein jüngerer Auftrag, gehört die
+ *    Nachricht zu einem abgelösten Lauf; der neue hat seine eigene, falls der Monat
+ *    noch etwas braucht. Hat der Monat in diesem Lauf schon einen Abschluss, war die
+ *    Nachricht doppelt zugestellt. Beides: bestätigen, nichts schreiben.
+ * 2. **Was fehlt** (`offeneTage`) — die Idempotenz. Fehlt nichts, wird Garmin gar
+ *    nicht gefragt.
+ * 3. **Körperdaten** über den Hol-Lauf (ein Stück, vier Abrufe), **dann die
+ *    Aktivitäten** des Monats, höchstens `ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT`,
+ *    die neuesten zuerst; ein 429 bricht ab, statt die übrigen in dasselbe Limit zu
+ *    schicken. Was bis dahin geschrieben ist, bleibt.
+ * 4. Den **Monats-Stand** schreiben — genau einmal je Nachricht, auf den eigenen
+ *    Schlüssel des Monats.
+ *
+ * Kein gültiger Key heißt sofort aufgeben (ohne Fehler-Marker: „fehlt"/„abgelaufen"
+ * zeigt die Oberfläche aus dem KV). Lehnt Garmin den Key ab, ebenso, mit Marker —
+ * jeder weitere Versuch liefe in dieselbe Ablehnung. Alles andere wird mit wachsender
+ * Pause wiederholt, bis `ERSTBEFUELLUNG_VERSUCHE` erreicht ist.
+ *
+ * **Wirft** nur, wenn KV oder D1 selbst versagen — dann wiederholt die Queue nach
+ * ihren eigenen Regeln und schiebt die Nachricht zuletzt in die Dead-Letter-Queue.
+ */
+export async function holeErstbefuellungsMonat({
+  kv,
+  archive,
+  nachricht,
+  versuch,
+  buildClient = buildGarminClient,
+  fetchLive,
+  jetzt = () => new Date(),
+  log = console.log,
+  logFehler = console.error,
+}: MonatsOptionen): Promise<MonatsErgebnis> {
+  const { userId, lauf, monat, start, end } = nachricht;
+  const etikett = `Erstbefüllung ${userId} ${monat}`;
+
+  const [auftragRoh, standRoh] = await Promise.all([
+    leseAuftrag(kv, userId),
+    kv.get(monatsKey(userId, monat)),
+  ]);
+  if (auftragRoh && auftragRoh.begonnen > lauf) {
+    log(`${etikett}: überholt von einem jüngeren Auftrag`);
+    return { art: "fertig" };
+  }
+  const bisher = parse<MonatsStand>(standRoh);
+  const eigenerStand = bisher?.lauf === lauf ? bisher : null;
+  if (eigenerStand && eigenerStand.status !== "wartet") return { art: "fertig" };
+
+  let geschrieben = eigenerStand?.geschrieben ?? 0;
+  let importiert = eigenerStand?.importiert ?? 0;
+
+  const schreibe = async (status: MonatsStatus): Promise<void> => {
+    const stand: MonatsStand = {
+      lauf,
+      status,
+      versuche: versuch,
+      aktualisiert: jetzt().toISOString(),
+      geschrieben,
+      importiert,
+    };
+    await kv.put(monatsKey(userId, monat), JSON.stringify(stand), {
+      expirationTtl: ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN,
+    });
+  };
+
+  const nochmal = async (grund: string): Promise<MonatsErgebnis> => {
+    if (versuch >= ERSTBEFUELLUNG_VERSUCHE) {
+      logFehler(`${etikett}: aufgegeben nach ${versuch} Versuchen (${grund})`);
+      await schreibe("gescheitert");
+      return { art: "gescheitert" };
+    }
+    logFehler(`${etikett}: Versuch ${versuch} — ${grund}`);
+    await schreibe("wartet");
+    return { art: "wiederholen", pauseSekunden: wiederholungsPause(versuch) };
+  };
+
+  const offen = await offeneTage(archive, userId, start, end);
+  if (offen.koerperdaten.length === 0 && offen.aktivitaeten.length === 0) {
+    await schreibe("fertig");
+    return { art: "fertig" };
+  }
+
+  let client: GarminClient;
+  try {
+    client = await buildClient(kv, userId);
+  } catch (err) {
+    if (!(err instanceof GarminKeyFehlt)) throw err;
+    logFehler(`${etikett}: ${err.message}`);
+    await schreibe("gescheitert");
+    return { art: "gescheitert" };
+  }
+
+  if (offen.koerperdaten.length > 0) {
+    const bilanz = await holeKoerperdatenTage({
+      kv,
+      archiv: archive.koerperdaten,
+      userId,
+      tage: offen.koerperdaten,
+      etikett,
+      buildClient: async () => client,
+      ...(fetchLive ? { fetchLive } : {}),
+      log,
+      logFehler,
+    });
+    geschrieben += bilanz.geschrieben;
+    if (bilanz.keyAbgelehnt) {
+      await schreibe("gescheitert");
+      return { art: "gescheitert" };
+    }
+    // Ein Stück, das scheitert, scheitert ganz — und ein Rate-Limit dahinter träfe
+    // die Aktivitäten genauso. Also gleich der nächste Versuch für den ganzen Monat.
+    if (bilanz.gescheitert.length > 0) {
+      return nochmal(`${bilanz.gescheitert.length} Körperdaten-Tage gescheitert`);
+    }
+  }
+
+  if (offen.aktivitaeten.length > 0) {
+    let bilanz: ImportBilanz;
+    try {
+      bilanz = await importiereAktivitaeten({
+        quelle: client,
+        store: archive.aktivitaeten,
+        userId,
+        start,
+        end,
+        tage: offen.aktivitaeten,
+        hoechstens: ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT,
+        abbruchBeiRateLimit: true,
+        logFehler,
+        // Zählt mit, damit ein 429 mittendrin die schon geschriebenen nicht verliert.
+        beiImport: () => {
+          importiert++;
+        },
+      });
+    } catch (err) {
+      if (err instanceof GarminKeyUngueltig) {
+        logFehler(`${etikett}: ${err.message}`);
+        await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(err));
+        await schreibe("gescheitert");
+        return { art: "gescheitert" };
+      }
+      return nochmal(`Aktivitäten: ${(err as Error).message}`);
+    }
+    log(
+      `${etikett} Aktivitäten: ${bilanz.gefunden} gefunden, ${bilanz.importiert} importiert, ` +
+        `${bilanz.gescheitert.length} gescheitert` +
+        (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : ""),
+    );
+    if (bilanz.gescheitert.length > 0) {
+      return nochmal(`${bilanz.gescheitert.length} Aktivitäten gescheitert`);
+    }
+    if (bilanz.aufgeschoben) {
+      await schreibe("wartet");
+      return { art: "weiter" };
+    }
+  }
+
+  await schreibe("fertig");
+  return { art: "fertig" };
+}
+
+/** Ob eine Nachricht der Queue einen Monat beschreibt — was nicht passt, wird verworfen. */
+function istNachricht(body: unknown): body is ErstbefuellungNachricht {
+  const n = body as Partial<ErstbefuellungNachricht> | null;
+  return (
+    typeof n === "object" &&
+    n !== null &&
+    typeof n.userId === "string" &&
+    typeof n.lauf === "string" &&
+    typeof n.monat === "string" &&
+    typeof n.start === "string" &&
+    typeof n.end === "string"
+  );
+}
+
+export interface ConsumerOptionen {
+  kv: KVNamespace;
+  /** Dieselbe Queue — für die Fortsetzung eines Monats als neue Nachricht. */
+  queue: Queue<ErstbefuellungNachricht>;
+  archive: ErstbefuellungArchive;
+  /** Nur für Tests: der Monat selbst. */
+  holeMonat?: (optionen: MonatsOptionen) => Promise<MonatsErgebnis>;
+  log?: (nachricht: string) => void;
+  logFehler?: (nachricht: string) => void;
+}
+
+/**
+ * Der **Consumer** der Erstbefüllungs-Queue: jede Nachricht ein Monat, nacheinander,
+ * und das Ergebnis in die Sprache der Queue übersetzt.
+ *
+ * - `fertig`, `gescheitert` → `ack`.
+ * - `wiederholen` → `retry` mit der Pause aus `wiederholungsPause`; `message.attempts`
+ *   zählt dabei hoch und ist der `versuch` der nächsten Zustellung.
+ * - `weiter` → der Monat geht als **neue** Nachricht hinten in die Queue, die alte wird
+ *   bestätigt. Nicht `retry`: Eine Fortsetzung ist Fortschritt, kein Fehlversuch, und
+ *   zählte sonst gegen `ERSTBEFUELLUNG_VERSUCHE`.
+ * - Wirft der Monat (KV oder D1 versagen), wird ebenfalls mit Pause wiederholt; nach
+ *   `max_retries` landet die Nachricht in der Dead-Letter-Queue, und der Lauf gilt
+ *   nach `ERSTBEFUELLUNG_STILLSTAND_MS` als abgebrochen — fortsetzbar per Knopf.
+ *
+ * **Wirft nie**: Jede Nachricht wird einzeln quittiert, ein Fehler in der einen
+ * wiederholt nicht die anderen.
+ */
+export async function verarbeiteErstbefuellung(
+  batch: MessageBatch<unknown>,
+  {
+    kv,
+    queue,
+    archive,
+    holeMonat = holeErstbefuellungsMonat,
+    log = console.log,
+    logFehler = console.error,
+  }: ConsumerOptionen,
+): Promise<void> {
+  for (const message of batch.messages) {
+    if (!istNachricht(message.body)) {
+      logFehler(`Erstbefüllung: Nachricht ${message.id} verworfen, kein Monat`);
+      message.ack();
+      continue;
+    }
+    const nachricht = message.body;
+    try {
+      const ergebnis = await holeMonat({
+        kv,
+        archive,
+        nachricht,
+        versuch: message.attempts,
+        log,
+        logFehler,
+      });
+      switch (ergebnis.art) {
+        case "wiederholen":
+          message.retry({ delaySeconds: ergebnis.pauseSekunden });
+          break;
+        case "weiter":
+          await queue.send(nachricht);
+          message.ack();
+          break;
+        default:
+          message.ack();
+      }
+    } catch (err) {
+      logFehler(
+        `Erstbefüllung ${nachricht.userId} ${nachricht.monat}: ${(err as Error).message}`,
+      );
+      message.retry({ delaySeconds: wiederholungsPause(message.attempts) });
+    }
+  }
 }

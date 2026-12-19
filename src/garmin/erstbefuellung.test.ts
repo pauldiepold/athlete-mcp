@@ -13,6 +13,7 @@ import { addDays } from "./koerperdatenNachlauf.js";
 
 import {
   ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT,
+  ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN,
   ERSTBEFUELLUNG_STILLSTAND_MS,
   ERSTBEFUELLUNG_VERSUCHE,
   holeErstbefuellungsMonat,
@@ -25,11 +26,14 @@ import {
   monatsKey,
   offeneErstbefuellungsTage,
   starteErstbefuellung,
+  verarbeiteErstbefuellung,
+  verschleppteTage,
 } from "./erstbefuellung.js";
 import type {
   ErstbefuellungArchive,
   ErstbefuellungAuftrag,
   ErstbefuellungNachricht,
+  MonatsOptionen,
   MonatsStand,
 } from "./erstbefuellung.js";
 
@@ -37,20 +41,22 @@ import type {
 export function fakeKv(inhalt: Record<string, string> = {}) {
   const daten = new Map(Object.entries(inhalt));
   const schreibvorgaenge: string[] = [];
+  const ttls = new Map<string, number | undefined>();
   const kv = {
     async get(key: string | string[]) {
       if (Array.isArray(key)) return new Map(key.map((k) => [k, daten.get(k) ?? null]));
       return daten.get(key) ?? null;
     },
-    async put(key: string, wert: string) {
+    async put(key: string, wert: string, optionen?: { expirationTtl?: number }) {
       daten.set(key, wert);
+      ttls.set(key, optionen?.expirationTtl);
       schreibvorgaenge.push(key);
     },
     async delete(key: string) {
       daten.delete(key);
     },
   };
-  return Object.assign(kv as unknown as KVNamespace, { daten, schreibvorgaenge });
+  return Object.assign(kv as unknown as KVNamespace, { daten, schreibvorgaenge, ttls });
 }
 
 /** Alle Tage von start bis end. */
@@ -238,6 +244,20 @@ describe("offeneErstbefuellungsTage", () => {
   });
 });
 
+describe("verschleppteTage", () => {
+  it("lässt liegen, was der Cron selbst nachholt", () => {
+    expect(verschleppteTage(["2026-08-05", "2026-07-26", "2026-07-23"], "2026-08-06")).toEqual([]);
+  });
+
+  it("nennt die Tage jenseits des Nachlauffensters, über das ganze Jahr", () => {
+    // `fensterStart` ist hier 2026-07-23 und gehört dem Cron noch.
+    expect(verschleppteTage(["2025-09-01", "2026-07-23", "2026-07-22"], "2026-08-06")).toEqual([
+      "2025-09-01",
+      "2026-07-22",
+    ]);
+  });
+});
+
 describe("starteErstbefuellung", () => {
   const HEUTE = "2026-11-30";
   const JETZT = new Date(BEGONNEN);
@@ -267,6 +287,8 @@ describe("starteErstbefuellung", () => {
       monate: queue.gesendet.map((n) => n.monat),
     });
     expect(lauf).toMatchObject({ status: "laeuft", monate: 10, monateFertig: 0 });
+    // Läuft ab, damit die Monats-Einträge sich nicht über Jahre ansammeln.
+    expect(kv.ttls.get(erstbefuellungKey("paul"))).toBe(ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN);
   });
 
   it("stößt nichts an und schreibt nichts, wenn das Jahr vollständig ist", async () => {
@@ -462,6 +484,38 @@ describe("holeErstbefuellungsMonat", () => {
     expect(standVon(kv).importiert).toBe(viele.length);
   });
 
+  it("überspringt die Nachricht eines abgelösten Auftrags, ohne Garmin zu fragen oder zu schreiben", async () => {
+    const kv = fakeKv({
+      [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-12-01T00:00:00.000Z", monate: ["2026-10"] }),
+    });
+    const { optionen } = monat({ kv });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "fertig" });
+    expect(optionen.buildClient).not.toHaveBeenCalled();
+    expect(kv.schreibvorgaenge).toEqual([]);
+  });
+
+  it("bearbeitet eine Nachricht, deren Auftrag im KV noch nicht zu sehen ist", async () => {
+    // Eingereiht wird vor dem Schreiben des Auftrags, und KV ist eventually consistent.
+    const kv = fakeKv({ [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-01-01T00:00:00.000Z", monate: [] }) });
+    const { optionen } = monat({ kv });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "fertig" });
+    expect(standVon(kv).status).toBe("fertig");
+  });
+
+  it("zählt Aktivitäten, die vor einem 429 geschrieben wurden", async () => {
+    const zweiter = { ...AKTIVITAET_LAUF, activityId: 7002, startTimeLocal: "2026-10-20 08:00:00" };
+    const quelle = garminAttrappe([zweiter, LAUF_OKT]);
+    quelle.getAktivitaetFit
+      .mockImplementationOnce(quelle.getAktivitaetFit.getMockImplementation()!)
+      .mockRejectedValueOnce(new GarminAbrufFehler(429, "/download-service"));
+    const { optionen, kv } = monat({ buildClient: vi.fn(async () => quelle as unknown as GarminClient) });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toMatchObject({ art: "wiederholen" });
+    expect(standVon(kv)).toMatchObject({ status: "wartet", importiert: 1, geschrieben: 31 });
+  });
+
   it("gibt ohne gültigen Key sofort auf, ohne Fehler-Marker", async () => {
     const { optionen, kv } = monat({
       buildClient: vi.fn(async () => {
@@ -481,5 +535,70 @@ describe("holeErstbefuellungsMonat", () => {
 
     expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "gescheitert" });
     expect(kv.daten.has(fehlerKey("paul", "garmin"))).toBe(true);
+  });
+});
+
+describe("verarbeiteErstbefuellung", () => {
+  const OKTOBER: ErstbefuellungNachricht = {
+    userId: "paul",
+    lauf: BEGONNEN,
+    monat: "2026-10",
+    start: "2026-10-01",
+    end: "2026-10-31",
+  };
+
+  function nachricht(body: unknown, attempts = 1) {
+    return { body, attempts, id: "m1", timestamp: new Date(), ack: vi.fn(), retry: vi.fn() };
+  }
+
+  function batch(...messages: ReturnType<typeof nachricht>[]) {
+    return { messages, queue: "athlete-dev-erstbefuellung", ackAll: vi.fn(), retryAll: vi.fn() } as unknown as
+      MessageBatch<ErstbefuellungNachricht> & { messages: ReturnType<typeof nachricht>[] };
+  }
+
+  const stille = { log: () => {}, logFehler: () => {} };
+
+  it("setzt jedes Ergebnis in ack, retry oder eine Folgenachricht um", async () => {
+    const queue = fakeQueue();
+    const ergebnisse = [
+      { art: "fertig" },
+      { art: "gescheitert" },
+      { art: "wiederholen", pauseSekunden: 240 },
+      { art: "weiter" },
+    ] as const;
+    let i = 0;
+    const hole = vi.fn(async (_o: MonatsOptionen) => ergebnisse[i++]!);
+    const b = batch(nachricht(OKTOBER), nachricht(OKTOBER), nachricht(OKTOBER, 3), nachricht(OKTOBER));
+
+    await verarbeiteErstbefuellung(b, { kv: fakeKv(), queue, archive: archive(), holeMonat: hole, ...stille });
+
+    const [fertig, gescheitert, wiederholen, weiter] = b.messages;
+    expect(fertig!.ack).toHaveBeenCalled();
+    expect(gescheitert!.ack).toHaveBeenCalled();
+    expect(wiederholen!.retry).toHaveBeenCalledWith({ delaySeconds: 240 });
+    expect(weiter!.ack).toHaveBeenCalled();
+    expect(queue.gesendet).toEqual([OKTOBER]);
+    expect(hole.mock.calls[2]![0]).toMatchObject({ nachricht: OKTOBER, versuch: 3 });
+  });
+
+  it("wiederholt mit Pause, wenn KV oder D1 versagen", async () => {
+    const hole = vi.fn(async () => {
+      throw new Error("D1 nicht erreichbar");
+    });
+    const b = batch(nachricht(OKTOBER, 2));
+
+    await verarbeiteErstbefuellung(b, { kv: fakeKv(), queue: fakeQueue(), archive: archive(), holeMonat: hole, ...stille });
+
+    expect(b.messages[0]!.retry).toHaveBeenCalledWith({ delaySeconds: 120 });
+  });
+
+  it("verwirft eine Nachricht, die keinen Monat beschreibt", async () => {
+    const hole = vi.fn();
+    const b = batch(nachricht({ userId: "paul" }));
+
+    await verarbeiteErstbefuellung(b, { kv: fakeKv(), queue: fakeQueue(), archive: archive(), holeMonat: hole, ...stille });
+
+    expect(hole).not.toHaveBeenCalled();
+    expect(b.messages[0]!.ack).toHaveBeenCalled();
   });
 });

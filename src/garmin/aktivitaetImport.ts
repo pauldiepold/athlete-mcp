@@ -103,6 +103,11 @@ export interface ImportOptionen {
    * Default aus — Read-Through und Cron sammeln den Fehler wie jeden anderen.
    */
   abbruchBeiRateLimit?: boolean;
+  /**
+   * Nach jeder geschriebenen Aktivität aufgerufen. Für die Erstbefüllung, die auch dann
+   * zählen will, was geschrieben ist, wenn der Import danach an einem 429 abbricht.
+   */
+  beiImport?: () => void;
   logFehler?: (nachricht: string) => void;
 }
 
@@ -157,6 +162,7 @@ export async function importiereAktivitaeten({
   tage = alleTage(start, end),
   hoechstens = Number.POSITIVE_INFINITY,
   abbruchBeiRateLimit = false,
+  beiImport,
   logFehler = console.error,
 }: ImportOptionen): Promise<ImportBilanz> {
   const treffer = (await quelle.sucheAktivitaeten(start, end)).filter((t) => {
@@ -204,6 +210,7 @@ export async function importiereAktivitaeten({
       const { aktivitaet, blobs } = await holeEine(quelle, t, logFehler);
       await store.schreibe(userId, aktivitaet, blobs);
       importiert++;
+      beiImport?.();
     } catch (err) {
       if (err instanceof GarminKeyUngueltig) throw err;
       if (abbruchBeiRateLimit && istRateLimit(err)) throw err;
