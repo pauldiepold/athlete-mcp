@@ -56,6 +56,7 @@ const hatEigenes = computed(() => !!w.value && (
               <template v-if="i > 0"> · </template>
               {{ s.sport }}: {{ s.aktivitaeten }} · {{ kmText(s.distanz_km) }} · {{ dauerText(s.dauer_s) }}
             </template>
+            <template v-if="w.summe.offeneTage"> · unvollständig ({{ w.summe.offeneTage }} {{ w.summe.offeneTage === 1 ? 'Tag' : 'Tage' }} noch nicht geholt)</template>
             <template v-if="w.coachPlan.lage === 'nicht-verbunden'"> · ohne Coach-Plan</template>
             <template v-else-if="w.coachPlan.lage === 'leer'"> · im Coach-Plan nichts eingetragen</template>
           </p>
