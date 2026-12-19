@@ -13,6 +13,7 @@
 
 import { isoWoche, tageVor } from '../garmin/isoWoche'
 import { ARTEN_BESCHRIEBEN } from './arten'
+import { blockLage } from './blockLage'
 import type { Eintrag, Fassung, ZuKlaerenHinweis } from './arten'
 import { standDatum } from './lieferformat'
 
@@ -35,7 +36,7 @@ const HINWEISE: Record<ZuKlaerenHinweis, (e: Eintrag, lage: Lage) => string | nu
    * werden, damit nichts still weitergilt (User Story 5).
    */
   'block-vorbei': (block, { eintraege, heute }) => {
-    if (!block.stand.bis_kw || block.stand.bis_kw >= isoWoche(heute)) return null
+    if (blockLage(block.stand, isoWoche(heute)) !== 'vorbei') return null
     const aktive = eintraege.filter(e => e.stand.block === block.id && e.stand.status === 'aktiv').length
     if (block.stand.status !== 'aktiv' && aktive === 0) return null
     const zustand = block.stand.status === 'aktiv' ? 'ist vorbei und noch aktiv' : 'ist vorbei'
@@ -44,15 +45,16 @@ const HINWEISE: Record<ZuKlaerenHinweis, (e: Eintrag, lage: Lage) => string | nu
       + 'Schließen, verlängern oder die Einträge in den nächsten Block übernehmen.'
   },
   /**
-   * Ein gelaufenes Rennen, dessen neueste Fassung nicht nach dem Renntag entstanden ist:
-   * Das Ergebnis fehlt noch, und gelaufene Rennen bilden die Rennhistorie (User Story 8).
-   * Ein verworfenes Rennen ist nie gelaufen.
+   * Ein gelaufenes Rennen ohne `ergebnis`: Das Ergebnis fehlt noch, und gelaufene Rennen
+   * bilden die Rennhistorie (User Story 8). Seit #112 zählt nur das Feld, nicht mehr eine
+   * Fassung nach dem Renntag: Ein Ergebnis im Text sieht die kompakte Zeile der
+   * Verfahrensantwort nicht. Ein verworfenes Rennen ist nie gelaufen.
    */
   'rennen-gelaufen': (rennen, { heute }) => {
     const renntag = rennen.stand.datum?.slice(0, 10)
-    if (!renntag || renntag >= heute || rennen.stand.status === 'verworfen') return null
-    if (standDatum(rennen.zeitpunkt) > renntag) return null
-    return `Rennen „${rennen.stand.titel}“ (${rennen.id}, ${renntag}) ist gelaufen, seither ohne neue Fassung. Ergebnis eintragen.`
+    if (!renntag || renntag >= heute || rennen.stand.status === 'verworfen' || rennen.stand.ergebnis) return null
+    return `Rennen „${rennen.stand.titel}“ (${rennen.id}, ${renntag}) ist gelaufen, ohne Ergebnis. `
+      + 'Die gelaufene Zeit als `ergebnis` eintragen, dazu `distanz_km`, falls sie fehlt.'
   },
   /**
    * Eine vergangene Woche — vor der aktuellen —, deren Wochenkopf nicht erledigt ist: Der

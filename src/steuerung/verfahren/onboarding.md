@@ -91,7 +91,7 @@ Aus Abgeleitetem und Antworten legst du die Grundlagen mit `save_training_entrie
    - `profil`: wer er ist, Erfahrung und Historie, Rahmen und Verfügbarkeit (Trainingstage, Longrun-Tag, Zeitfenster), frühere Verletzungen.
    - `form`: das Formbild mit Datum, Fitness-Kennzahl, Trainings-Paces, Umfang-Median und Struktur aus der Historie.
    - `baseline`: die Erholungs-Baseline aus den Körperdaten, nur wenn welche vorliegen.
-   - je ein `rennen` mit `datum`: Zielrennen und Nebenrennen, Priorität und Zielzeit im Text.
+   - je ein `rennen` mit `datum`, `distanz_km` und, wenn bekannt, `zielzeit`: Zielrennen und Nebenrennen, die Priorität im Text.
 2. **Die Blöcke** bis zum Zielrennen: je ein `block` mit `von_kw`, `bis_kw` und `zielrennen` (die ID des Rennens aus Aufruf 1). Zweck und Phase stehen im Text. Blöcke überschneiden sich nicht.
 3. **Der Rest:**
    - `beschwerde`: je aktuelle Beschwerde eine.

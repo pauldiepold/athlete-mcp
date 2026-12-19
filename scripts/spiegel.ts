@@ -57,6 +57,38 @@ export interface SpiegelTabelle {
   spalten: readonly string[];
   /** Optional heißt: nur, wenn es die Tabelle auf prod gibt (Migration 0003). */
   optional: boolean;
+  /**
+   * Spalten aus einer späteren Migration: gelesen nur, wenn die Quelle sie schon hat
+   * (`mitSpalten`). Fehlen sie dort, bleiben sie auf dev `NULL`.
+   */
+  spaeter?: readonly string[];
+}
+
+/** Die Abfrage nach den Spalten einer Tabelle, für `mitSpalten`. Nur lesend. */
+export function spaltenAbfrage(tabelle: SpiegelTabelle): string {
+  return `SELECT name FROM pragma_table_info('${tabelle.name}')`;
+}
+
+/**
+ * Die Tabelle mit den Spalten, die die Quelle hat: die festen und die späteren, die es
+ * dort schon gibt (#112: Die Rennfelder kamen mit Migration 0005, prod bekommt sie erst
+ * mit dem Release).
+ */
+export function mitSpalten(tabelle: SpiegelTabelle, vorhanden: ReadonlySet<string>): SpiegelTabelle {
+  const { spaeter = [], ...fest } = tabelle;
+  return { ...fest, spalten: [...fest.spalten, ...spaeter.filter((s) => vorhanden.has(s))] };
+}
+
+/**
+ * Die Tabelle so, wie die Quelle sie lesen kann: Mit späteren Spalten fragt `lies` nach
+ * den Spalten der Quelle (`spaltenAbfrage`), sonst bleibt sie, wie sie ist.
+ */
+export function wieInDerQuelle(
+  tabelle: SpiegelTabelle,
+  lies: (sql: string) => readonly Record<string, unknown>[],
+): SpiegelTabelle {
+  if (!tabelle.spaeter?.length) return tabelle;
+  return mitSpalten(tabelle, new Set(lies(spaltenAbfrage(tabelle)).map((z) => String(z.name))));
 }
 
 /**
@@ -80,6 +112,7 @@ export const SPIEGEL_TABELLEN: readonly SpiegelTabelle[] = [
       "datum", "aktivitaet_id", "block", "von_kw", "bis_kw", "zielrennen", "schluessel", "sperre",
     ],
     optional: true,
+    spaeter: ["distanz_km", "zielzeit", "ergebnis"],
   },
   { name: "steuerung_umzug", spalten: ["user_id", "abgeschlossen"], optional: true },
 ];

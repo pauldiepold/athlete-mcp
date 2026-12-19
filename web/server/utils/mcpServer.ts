@@ -371,7 +371,8 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   const { userId, db } = kontext
 
   // Liefert denselben Anhang wie die Verfahren (Spec #94): im Umzug die Anleitung samt
-  // alten Grundlagen, danach die geltenden Einträge. Leer, wenn das Buch leer ist — das
+  // alten Grundlagen, danach die geltenden Einträge, anders als `get_playbook` alle ganz
+  // (Nachtrag #112 zu ADR-0012). Leer, wenn das Buch leer ist — das
   // „leer heißt Einstieg“ der Verfahrenstexte. Mit `legacy: true` die alten Grundlagen,
   // auch nach dem Umzug (#95); ein eigenes Tool dafür gibt es nicht.
   server.registerTool(
@@ -380,11 +381,11 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       title: 'Grundlagen lesen',
       annotations: LESEN_INTERN,
       description:
-        'Liefert die Grundlagen des Athleten neu: dasselbe, was get_playbook '
-        + 'schon anhängt (Zu klären, die geltenden Einträge ohne Woche, '
+        'Liefert die Grundlagen des Athleten neu wie im Anhang von get_playbook, aber alle '
+        + 'ganz statt teils als Zeile (Zu klären, die geltenden Einträge ohne Woche, '
         + 'die Titel der Sperren; solange die Grundlagen noch im alten Format stehen, die '
         + 'Anleitung zum Umzug). Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
-        + 'hat; zu Gesprächsbeginn reicht das Verfahren. Mit `legacy: true` kommen die alten '
+        + 'hat oder du das Ganze brauchst; zu Gesprächsbeginn reicht das Verfahren. Mit `legacy: true` kommen die alten '
         + 'Grundlagen als Markdown, auch nach dem Umzug. Leer, wenn das Trainingsbuch noch '
         + `keine Grundlagen hat. ${STEUERUNG_HINT}`,
       inputSchema: {
@@ -396,7 +397,7 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       if (legacy) {
         return text(await buch.legacyGrundlagen() || 'Dieser Athlet hat keine Grundlagen im alten Format.')
       }
-      const anhang = await buch.verfahrensAnhang(umzugsanleitung)
+      const anhang = await buch.verfahrensAnhang(umzugsanleitung, { kompakt: false })
       if (anhang) return text(anhang)
       return text((await buch.hatGrundlagen())
         ? `Das Trainingsbuch hat gerade keine geltenden Grundlagen. Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`
@@ -494,6 +495,9 @@ const EINTRAG_SCHEMA = z.looseObject({
   von_kw: eintragsFeld(z.string().meta({ pattern: KW_MUSTER.source }), 'Erste Kalenderwoche eines Blocks, YYYY-Www.'),
   bis_kw: eintragsFeld(z.string().meta({ pattern: KW_MUSTER.source }), 'Letzte Kalenderwoche eines Blocks, YYYY-Www.'),
   zielrennen: eintragsFeld(z.string(), 'ID des Rennens, auf das ein Block zielt.'),
+  distanz_km: eintragsFeld(z.number(), `Distanz in km als Zahl, z. B. 21.1 (bei ${artenMit(b => b.felder.distanz_km !== undefined)}).`),
+  zielzeit: eintragsFeld(z.string(), `Zielzeit als H:MM:SS oder M:SS (bei ${artenMit(b => b.felder.zielzeit !== undefined)}).`),
+  ergebnis: eintragsFeld(z.string(), `Gelaufene Zeit als H:MM:SS oder M:SS, nach dem Rennen als neue Fassung (bei ${artenMit(b => b.felder.ergebnis !== undefined)}).`),
   schluessel: eintragsFeld(z.boolean(), `Markiert eine Schlüsseleinheit (bei ${artenMit(b => b.felder.schluessel !== undefined)}).`),
   sperre: eintragsFeld(z.boolean(), `Sperrt einen verworfenen Eintrag als Fehler, den du nicht wiederholst. Höchstens ${HOECHSTENS_SPERREN}.`),
   warum: z.string().optional().meta({ description: 'Ab der zweiten Fassung Pflicht: was sich ändert und weshalb, kurz.' }),
@@ -556,7 +560,7 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + 'Änderungen seit einem Tag. Mit `fassungen: true` kommen alle früheren Fassungen je '
         + 'Eintrag samt Warum mit (z. B. „Wie lautete die Ampel im Oktober?"). Die Antwort '
         + `steht im selben Format, das ${TOOL_SCHREIBEN} annimmt. Die geltenden Grundlagen `
-        + 'liefert get_playbook schon mit; suche für Erledigtes, '
+        + 'liefert get_playbook schon mit, teils als Zeile; suche für den ganzen Text, Erledigtes, '
         + `Verworfenes, Einträge einer Woche und frühere Fassungen. ${BUCH_BEGRIFFE}`,
       inputSchema: {
         art: z.enum(ARTEN).optional().describe('Nur Einträge dieser Art'),

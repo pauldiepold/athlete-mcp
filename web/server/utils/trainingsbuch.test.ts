@@ -16,6 +16,7 @@ import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steu
 
 import uebernommenerLauf from '../../../test/fixtures/uebernommener-lauf.json'
 import coachEinheitAbsolviert from '../../../test/fixtures/coach-einheit-absolviert.json'
+import grundlagenNachUmzug from '../../../test/fixtures/grundlagen-nach-umzug.json'
 import { d1Sqlite } from '../../test/d1Sqlite'
 import { buildMcpServer } from './mcpServer'
 import type { McpKontext } from './mcpServer'
@@ -143,7 +144,7 @@ async function lege(eintraege: Record<string, unknown>[], client = claude): Prom
 const REGEL = { art: 'regel', titel: 'Ampel vor harter Einheit', text: 'RHR ≤ 53 und HRV-Wochenschnitt ≥ 37.', status: 'aktiv', urheber: 'athlet' }
 const BEOBACHTUNG = { art: 'beobachtung', titel: 'Longrun bricht nach 25 km ein', status: 'aktiv', urheber: 'claude' }
 const FORM = { art: 'form', titel: 'Form', text: 'HM-Bestzeit 1:24, VDOT 52.', status: 'aktiv', urheber: 'claude' }
-const RENNEN = { art: 'rennen', titel: 'Halbmarathon Berlin', datum: '2027-04-04', status: 'aktiv', urheber: 'athlet' }
+const RENNEN = { art: 'rennen', titel: 'Halbmarathon Berlin', datum: '2027-04-04', distanz_km: 21.1, status: 'aktiv', urheber: 'athlet' }
 const BLOCK = { art: 'block', titel: 'Grundlage Winter', von_kw: '2026-W49', bis_kw: '2027-W04', status: 'aktiv', urheber: 'athlet' }
 // Die Woche der Uhr (Mittwoch, 2026-12-09) ist 2026-W50: Montag 2026-12-07 bis Sonntag 2026-12-13.
 const WOCHENKOPF = { art: 'wochenkopf', titel: 'Entlastung nach dem Block', woche: '2026-W50', status: 'aktiv', urheber: 'claude' }
@@ -227,17 +228,18 @@ afterEach(() => {
 })
 
 describe('Prüfungen der Art-Registry', () => {
-  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw, ein Rennen, Tag oder eine Meldung ohne Datum und ein Wochenkopf oder Rückblick ohne Woche werden abgelehnt', async () => {
+  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw, ein Rennen, Tag oder eine Meldung ohne Datum, ein Rennen ohne distanz_km und ein Wochenkopf oder Rückblick ohne Woche werden abgelehnt', async () => {
     const { von_kw: _ohneVon, ...blockOhneVon } = BLOCK
     const { datum: _ohneDatum, ...rennenOhneDatum } = RENNEN
     const { datum: _tagOhneDatum, ...tagOhneDatum } = TAG
     const { datum: _meldungOhneDatum, ...meldungOhneDatum } = MELDUNG
     const { woche: _kopfOhneWoche, ...kopfOhneWoche } = WOCHENKOPF
     const { woche: _rueckblickOhneWoche, ...rueckblickOhneWoche } = RUECKBLICK
+    const { distanz_km: _ohneDistanz, ...rennenOhneDistanz } = RENNEN
 
     const antwort = await schreibe([
       { art: 'regel', text: 'nur Text' }, blockOhneVon, rennenOhneDatum,
-      tagOhneDatum, meldungOhneDatum, kopfOhneWoche, rueckblickOhneWoche,
+      tagOhneDatum, meldungOhneDatum, kopfOhneWoche, rueckblickOhneWoche, rennenOhneDistanz,
     ])
 
     expect(antwort.isError).toBe(true)
@@ -252,6 +254,8 @@ describe('Prüfungen der Art-Registry', () => {
     // Wochenkopf und Rückblick brauchen die Woche ausdrücklich.
     expect(antwort.text).toMatch(/Eintrag 6 · Feld `woche` · feld\.pflicht/)
     expect(antwort.text).toMatch(/Eintrag 7 · Feld `woche` · feld\.pflicht/)
+    // Ohne Distanz ist ein Rennen nicht einzuordnen (Issue #112).
+    expect(antwort.text).toMatch(/Eintrag 8 · Feld `distanz_km` · feld\.pflicht/)
   })
 
   it('feld.unbekannt: ein vertipptes Feld wird abgelehnt, statt still wegzufallen', async () => {
@@ -262,13 +266,14 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('`title`')
   })
 
-  it('feld.nicht-erlaubt: eine Regel mit Datum, eine Form mit Woche oder Block und ein Block mit Block werden abgelehnt', async () => {
+  it('feld.nicht-erlaubt: eine Regel mit Datum, eine Form mit Woche oder Block, ein Block mit Block und eine Regel mit Distanz, Zielzeit oder Ergebnis werden abgelehnt', async () => {
     const [block] = await lege([BLOCK])
 
     const antwort = await schreibe([
       { ...REGEL, datum: '2026-12-09' },
       { ...FORM, woche: '2026-W50', block },
       { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W10', block },
+      { ...REGEL, titel: 'Zehner', distanz_km: 10, zielzeit: '40:00', ergebnis: '39:50' },
     ])
 
     expect(antwort.isError).toBe(true)
@@ -276,9 +281,13 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toMatch(/Eintrag 2 · Feld `woche` · feld\.nicht-erlaubt/)
     expect(antwort.text).toMatch(/Eintrag 2 · Feld `block` · feld\.nicht-erlaubt/)
     expect(antwort.text).toMatch(/Eintrag 3 · Feld `block` · feld\.nicht-erlaubt/)
+    // Distanz, Zielzeit und Ergebnis trägt nur ein Rennen.
+    for (const feld of ['distanz_km', 'zielzeit', 'ergebnis']) {
+      expect(antwort.text).toMatch(new RegExp(`Eintrag 4 · Feld \`${feld}\` · feld\\.nicht-erlaubt`))
+    }
   })
 
-  it('feld.format: Status, Urheber, Woche und ein mehrzeiliger Titel außerhalb ihrer Form werden abgelehnt', async () => {
+  it('feld.format: Status, Urheber, Woche, ein mehrzeiliger Titel und Distanz, Zielzeit oder Ergebnis eines Rennens außerhalb ihrer Form werden abgelehnt', async () => {
     const antwort = await schreibe([
       { ...BEOBACHTUNG, titel: 'zwei\nZeilen', status: 'offen', urheber: 'trainer', woche: '2026-49' },
     ])
@@ -308,6 +317,18 @@ describe('Prüfungen der Art-Registry', () => {
     expect(zeitpunkt.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.format/)
     expect(zeitpunkt.text).toMatch(/Eintrag 3 · Feld `datum` · feld\.format/)
     await lege([MELDUNG, { ...MELDUNG, titel: 'Gut geschlafen', datum: '2026-12-09' }])
+
+    // Laufzeiten als H:MM:SS oder M:SS, die Distanz als Zahl über 0 (Issue #112).
+    const rennen = await schreibe([
+      { ...RENNEN, distanz_km: 0, zielzeit: '1h24', ergebnis: '84 min' },
+      { ...RENNEN, titel: 'Stadtlauf', distanz_km: -5, zielzeit: '1:60:00', ergebnis: '38:61' },
+    ])
+    for (const pos of [1, 2]) {
+      for (const feld of ['distanz_km', 'zielzeit', 'ergebnis']) {
+        expect(rennen.text).toMatch(new RegExp(`Eintrag ${pos} · Feld \`${feld}\` · feld\\.format`))
+      }
+    }
+    expect(rennen.text).toContain('H:MM:SS')
   })
 
   it('art.unbekannt: eine unbekannte Art wird abgelehnt', async () => {
@@ -560,7 +581,36 @@ describe('Prüfungen der Art-Registry', () => {
   })
 })
 
+describe('Rennen mit festen Feldern', () => {
+  it('ein Rennen trägt Distanz, Zielzeit und Ergebnis in der Kopfzeile', async () => {
+    const antwort = await schreibe([{ ...RENNEN, zielzeit: '1:24:00' }, { ...RENNEN, titel: 'Crosslauf', distanz_km: 9.6, ergebnis: '38:10' }])
+
+    expect(antwort.isError, antwort.text).toBe(false)
+    expect(antwort.text).toContain('art: rennen · status: aktiv · urheber: athlet · datum: 2027-04-04 · distanz_km: 21.1 · zielzeit: 1:24:00')
+    expect(antwort.text).toContain('datum: 2027-04-04 · distanz_km: 9.6 · ergebnis: 38:10')
+  })
+
+  it('das Ergebnis nach dem Rennen ist eine neue Fassung mit ergebnis', async () => {
+    const [rennen] = await lege([{ ...RENNEN, zielzeit: '1:24:00' }])
+
+    await lege([{ id: rennen, ergebnis: '1:23:41', status: 'erledigt', warum: 'gelaufen' }])
+
+    expect((await suche({ art: 'rennen' })).text).toContain('distanz_km: 21.1 · zielzeit: 1:24:00 · ergebnis: 1:23:41')
+  })
+})
+
 describe('Schreiben', () => {
+  it('die Beschreibung des Schreib-Tools nennt je Art knapp, was sie ist, und die Felder über die allgemeinen hinaus', async () => {
+    const { tools } = await claude.listTools()
+    const beschreibung = tools.find(t => t.name === SCHREIBEN)!.description!
+
+    expect(beschreibung).toContain('`form`: Leistungsstand mit Messungen und Paces, kein Thema; höchstens 1.')
+    expect(beschreibung).toContain('`regel`: prüfst du ungefragt: Ampeln, Grenzen, Messkonventionen; block, sperre.')
+    expect(beschreibung).toContain('`rennen`: Ziel- oder Nebenrennen; datum (Pflicht), distanz_km (Pflicht), zielzeit, ergebnis.')
+    // Titel, Text, Status und Urheber trägt jede Art; sie stehen einmal da, nicht je Art.
+    expect(beschreibung.split('urheber').length - 1).toBeLessThanOrEqual(2)
+  })
+
   it('antwortet mit den gespeicherten Einträgen als Kopfzeilen samt neuer IDs', async () => {
     const antwort = await schreibe([REGEL, BEOBACHTUNG])
 
@@ -758,7 +808,8 @@ describe('Verfahren tragen die Grundlagen', () => {
       const { text } = await verfahren(name)
 
       expect(text).toContain(`### ${REGEL.titel}`)
-      expect(text).toContain('### Vorschlag')
+      // Eine Beobachtung steht kompakt, mit ihrem Status, wenn sie nicht aktiv ist.
+      expect(text).toMatch(/^- Vorschlag \(e\d+\) · vorgeschlagen$/m)
       expect(text).not.toContain('Nur diese Woche')
       expect(text).not.toContain('Schon erledigt')
       expect(text).not.toContain('Widerlegt, ohne Sperre')
@@ -828,7 +879,7 @@ describe('Grundlagen', () => {
     for (const [i, p] of positionen.entries()) expect(p, gruppen[i]).toBeGreaterThan(-1)
     expect([...positionen].sort((a, b) => a - b)).toEqual(positionen)
     expect(text).toContain(`### Grundlage Winter\nid: ${block} · art: block · status: aktiv · urheber: athlet · von_kw: 2026-W49 · bis_kw: 2027-W04 · zielrennen: ${rennen}`)
-    expect(text).toContain(`### Halbmarathon Berlin\nid: ${rennen} · art: rennen · status: aktiv · urheber: athlet · datum: 2027-04-04`)
+    expect(text).toContain(`- Halbmarathon Berlin (${rennen}) · 2027-04-04 · 21,1 km`)
   })
 
   it('die Verfahrensantwort enthält keine erledigten oder verworfenen Einträge außer den Titeln der Sperren', async () => {
@@ -846,7 +897,7 @@ describe('Grundlagen', () => {
 
     for (const name of ['get_playbook']) {
       const text = (await anhang(name))!
-      expect(text).toContain('### Geltende Entscheidung')
+      expect(text).toContain('- Geltende Entscheidung (')
       for (const titel of ['Form vom Sommer', 'Abgesagter Lauf', 'Alter Block', 'Veralteter Begriff', 'Erledigte Frage',
         'Ausgeheilte Achillessehne', 'Verworfenes Thema', 'Begründung der Sperre']) {
         expect(text, titel).not.toContain(titel)
@@ -865,9 +916,9 @@ describe('Zu klären', () => {
     await lege([{ ...REGEL, block }, { ...BEOBACHTUNG, status: 'vorgeschlagen' }])
     stelleUhr('2026-12-09T10:00:00Z')
 
-    // Block läuft noch, Rennen schon mit Fassung nach dem Renntag, Vorschlag 9 Tage alt.
+    // Block läuft noch, Rennen schon mit Ergebnis, Vorschlag 9 Tage alt.
     const [rennen] = idsIn((await suche({ art: 'rennen' })).text)
-    await lege([{ id: rennen, status: 'erledigt', text: 'Gelaufen in 1:23:40.', warum: 'Ergebnis' }])
+    await lege([{ id: rennen, status: 'erledigt', ergebnis: '1:23:40', warum: 'Ergebnis' }])
 
     const text = (await anhang())!
     expect(text).toContain('### Ampel vor harter Einheit')
@@ -901,25 +952,29 @@ describe('Zu klären', () => {
     }
   })
 
-  it('nennt ein gelaufenes Rennen ohne Fassung nach dem Renntag', async () => {
+  it('nennt ein gelaufenes Rennen ohne Ergebnis', async () => {
     stelleUhr('2026-11-20T10:00:00Z')
-    const [ohne, mit, verworfen, kommend] = await lege([
+    const [ohne, mit, verworfen, kommend, nurImText] = await lege([
       { ...RENNEN, titel: 'Crosslauf', datum: '2026-12-06' },
       { ...RENNEN, titel: 'Nikolauslauf', datum: '2026-12-06' },
       { ...RENNEN, titel: 'Abgesagter Lauf', datum: '2026-12-06', status: 'verworfen' },
       RENNEN,
+      { ...RENNEN, titel: 'Adventslauf', datum: '2026-12-06' },
     ])
-    stelleUhr('2026-12-06T18:00:00Z')
-    // Eine Fassung am Renntag selbst ist noch kein Ergebnis.
-    await lege([{ id: ohne, text: 'Start 10 Uhr.', warum: 'Startzeit' }])
     stelleUhr('2026-12-07T08:00:00Z')
-    await lege([{ id: mit, status: 'erledigt', text: '38:10', warum: 'Ergebnis' }])
+    await lege([
+      { id: mit, status: 'erledigt', ergebnis: '38:10', warum: 'Ergebnis' },
+      // Eine Fassung nach dem Renntag reicht nicht mehr: Das Ergebnis gehört ins Feld.
+      { id: nurImText, status: 'erledigt', text: 'In 41:02 gelaufen.', warum: 'Ergebnis' },
+    ])
     stelleUhr('2026-12-09T10:00:00Z')
 
     const text = (await anhang())!
     const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN))
 
-    expect(zuKlaeren).toMatch(new RegExp(`Rennen „Crosslauf“ \\(${ohne}, 2026-12-06\\)`))
+    expect(zuKlaeren).toMatch(new RegExp(`Rennen „Crosslauf“ \\(${ohne}, 2026-12-06\\) ist gelaufen, ohne Ergebnis`))
+    expect(zuKlaeren).toMatch(new RegExp(`Rennen „Adventslauf“ \\(${nurImText}, 2026-12-06\\)`))
+    expect(zuKlaeren).toContain('`ergebnis`')
     expect(zuKlaeren).not.toContain(`(${mit},`)
     expect(zuKlaeren).not.toContain(`(${verworfen},`)
     expect(zuKlaeren).not.toContain(`(${kommend},`)
@@ -1337,8 +1392,150 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
   })
 })
 
+describe('Kompakte Verfahrensantwort', () => {
+  /** Der Abschnitt einer Gruppe im Anhang, von `## gruppe` bis zur nächsten Gruppe. */
+  const abschnitt = (text: string, gruppe: string) => {
+    const start = text.indexOf(`\n## ${gruppe}\n`)
+    if (start < 0) return ''
+    const ende = text.indexOf('\n## ', start + 1)
+    return text.slice(start, ende < 0 ? undefined : ende)
+  }
+
+  it('Rennen, Beobachtungen, Begriffe, offene Punkte, Entscheidungen und Themen stehen als eine Zeile mit ID, Titel und erster Zeile', async () => {
+    const [rennen, beobachtung, begriff, punkt, entscheidung, thema] = await lege([
+      { ...RENNEN, zielzeit: '1:24:00', text: 'A-Rennen, flacher Kurs.\nVerpflegung alle 5 km.' },
+      { ...BEOBACHTUNG, text: 'Seit drei Longruns ab km 25 HF-Drift.\nVermutlich Verpflegung.' },
+      { art: 'begriff', titel: 'Schwelle', text: 'Pace, die ich 60 min halte.\nEtwa 3:55/km.', status: 'aktiv', urheber: 'athlet' },
+      { art: 'offener_punkt', titel: 'Laktattest buchen', text: 'Vor dem Block.\nBeim Sportarzt.', status: 'vorgeschlagen', urheber: 'claude' },
+      { art: 'entscheidung', titel: 'Kein Hallenrennen im Januar', text: 'Fokus auf Umfang.\nNach Rücksprache.', status: 'aktiv', urheber: 'athlet' },
+      { art: 'thema', titel: 'Ernährung im Rennen', text: 'Gel alle 30 min.\nKoffein ab km 15.', status: 'aktiv', urheber: 'athlet' },
+    ])
+
+    const text = (await anhang())!
+
+    expect(text).toContain(`- Halbmarathon Berlin (${rennen}) · 2027-04-04 · 21,1 km · Ziel 1:24:00 — A-Rennen, flacher Kurs.`)
+    expect(text).toContain(`- Longrun bricht nach 25 km ein (${beobachtung}) — Seit drei Longruns ab km 25 HF-Drift.`)
+    expect(text).toContain(`- Schwelle (${begriff}) — Pace, die ich 60 min halte.`)
+    expect(text).toContain(`- Laktattest buchen (${punkt}) · vorgeschlagen — Vor dem Block.`)
+    expect(text).toContain(`- Kein Hallenrennen im Januar (${entscheidung}) — Fokus auf Umfang.`)
+    expect(text).toContain(`- Ernährung im Rennen (${thema}) — Gel alle 30 min.`)
+    for (const zweite of ['Verpflegung alle 5 km', 'Vermutlich Verpflegung', 'Etwa 3:55', 'Beim Sportarzt', 'Nach Rücksprache', 'Koffein']) {
+      expect(text, zweite).not.toContain(zweite)
+    }
+    // Wo der Rest steht, sagt die Antwort selbst.
+    expect(text).toContain(SUCHEN)
+  })
+
+  it('Konfiguration, Profil, Form, Baseline, Beschwerden und Regeln stehen ganz da', async () => {
+    const lang = 'Erste Zeile.\nZweite Zeile.\nDritte Zeile.'
+    await lege([
+      { art: 'konfiguration', titel: 'Konfiguration', text: `Coach. ${lang}`, status: 'aktiv', urheber: 'athlet' },
+      { art: 'profil', titel: 'Profil', text: `Fünf Tage. ${lang}`, status: 'aktiv', urheber: 'athlet' },
+      { ...FORM, text: `VDOT 52. ${lang}` },
+      { art: 'baseline', titel: 'Baseline', text: `RHR 48. ${lang}`, status: 'aktiv', urheber: 'claude' },
+      { art: 'beschwerde', titel: 'Wade links', text: `Zieht bergab. ${lang}`, status: 'aktiv', urheber: 'athlet' },
+      { ...REGEL, text: `RHR ≤ 53. ${lang}` },
+    ])
+
+    const text = (await anhang())!
+
+    for (const anfang of ['Coach.', 'Fünf Tage.', 'VDOT 52.', 'RHR 48.', 'Zieht bergab.', 'RHR ≤ 53.']) {
+      expect(text).toContain(`${anfang} ${lang}`)
+    }
+  })
+
+  it('der laufende Block steht ganz als läuft da, ein kommender als kommt, seine Regeln als gilt ab und nicht bei den Regeln; die Woche ist der Stichtag', async () => {
+    // Die Uhr steht in 2026-W50.
+    const [vorbei, laufend, kommend] = await lege([
+      { ...BLOCK, titel: 'Herbst', von_kw: '2026-W40', bis_kw: '2026-W45', text: 'Basis.\nZweite Zeile Herbst.' },
+      { ...BLOCK, text: 'Grundlage mit viel Umfang.\nZweite Zeile Winter.' },
+      { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W12', text: 'HM-spezifisch.\nZweite Zeile Spezifik.' },
+    ])
+    const [jetzt, spaeter] = await lege([
+      { ...REGEL, block: laufend },
+      { ...REGEL, titel: 'Schwelle zweimal pro Woche', text: 'Di und Do.\nNie am Tag nach dem Longrun.', block: kommend },
+    ])
+
+    const text = (await anhang())!
+    const bloecke = abschnitt(text, 'Blöcke')
+
+    expect(bloecke).toContain(`### Grundlage Winter\nid: ${laufend} · art: block · status: aktiv · urheber: athlet · von_kw: 2026-W49 · bis_kw: 2027-W04 · stand: 2026-12-09 · lage: läuft\nGrundlage mit viel Umfang.\nZweite Zeile Winter.`)
+    expect(bloecke).toContain(`- Spezifik (${kommend}) · 2027-W05–2027-W12 · kommt — HM-spezifisch.`)
+    expect(bloecke).toContain(`- Herbst (${vorbei}) · 2026-W40–2026-W45 · vorbei — Basis.`)
+    expect(text).not.toContain('Zweite Zeile Spezifik')
+    expect(abschnitt(text, 'Regeln')).toContain(`id: ${jetzt}`)
+    expect(abschnitt(text, 'Regeln')).not.toContain('Schwelle zweimal pro Woche')
+    const ab = abschnitt(text, `Gilt ab 2027-W05: Spezifik (${kommend})`)
+    expect(ab).toContain(`- Schwelle zweimal pro Woche (${spaeter}, regel) — Di und Do.`)
+    // Der Abschnitt steht unter den Blöcken.
+    expect(text.indexOf('## Gilt ab 2027-W05')).toBeGreaterThan(text.indexOf('## Blöcke'))
+    expect(text.indexOf('## Gilt ab 2027-W05')).toBeLessThan(text.indexOf('## Regeln'))
+
+    // In 2027-W05 läuft der Spezifik-Block: Er steht ganz da, seine Regel bei den Regeln.
+    stelleUhr('2027-02-03T10:00:00Z')
+    const danach = (await anhang())!
+    expect(abschnitt(danach, 'Blöcke')).toMatch(/### Spezifik\n.*lage: läuft\nHM-spezifisch\.\nZweite Zeile Spezifik\./)
+    expect(abschnitt(danach, 'Blöcke')).toContain(`- Grundlage Winter (${laufend}) · 2026-W49–2027-W04 · vorbei — Grundlage mit viel Umfang.`)
+    expect(abschnitt(danach, 'Regeln')).toContain('### Schwelle zweimal pro Woche')
+    expect(danach).not.toContain('## Gilt ab')
+  })
+
+  it('get_training_profile liefert dieselben Grundlagen ganz, auch Rennen und kommende Blöcke', async () => {
+    const [kommend] = await lege([{ ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W12', text: 'HM-spezifisch.\nZweite Zeile Spezifik.' }])
+    await lege([
+      { ...RENNEN, text: 'A-Rennen.\nVerpflegung alle 5 km.' },
+      { ...BEOBACHTUNG, text: 'HF-Drift.\nVermutlich Verpflegung.' },
+      { ...REGEL, titel: 'Schwelle zweimal pro Woche', text: 'Di und Do.\nNie am Tag nach dem Longrun.', block: kommend },
+    ])
+
+    const profil = (await rufe('get_training_profile')).text
+
+    for (const zeile of ['Zweite Zeile Spezifik', 'Verpflegung alle 5 km', 'Vermutlich Verpflegung', 'Nie am Tag nach dem Longrun']) {
+      expect(profil, zeile).toContain(zeile)
+    }
+    expect(profil).toMatch(/### Spezifik\n.*lage: kommt/)
+    expect(profil).toContain(`## Gilt ab 2027-W05: Spezifik (${kommend})\n`)
+    expect(profil).toContain('### Schwelle zweimal pro Woche')
+  })
+})
+
+describe('Größe der Verfahrensantwort', () => {
+  /**
+   * Ein Buch in der Größenordnung von Pauls Buch nach dem Umzug (Abnahme #99: Grundlagen
+   * im Volltext um 20.000 Zeichen), erfunden, aber mit realistischer Verteilung: vier
+   * Grundeinträge, fünf Rennen, zwei Blöcke (einer läuft, einer kommt), elf Regeln und
+   * drei mit Block, Beschwerden, Beobachtungen, Begriffe, offene Punkte, Entscheidungen,
+   * Themen und sieben Sperren. Geschrieben in den Stufen des Umzugs.
+   */
+  async function legeBuchNachUmzug() {
+    const { rennen, bloecke, rest } = grundlagenNachUmzug as Record<string, Record<string, unknown>[]>
+    const [hm] = await lege(rennen!)
+    const [laufend, kommend] = await lege(bloecke!.map(b => (b.zielrennen === '@hm' ? { ...b, zielrennen: hm } : b)))
+    const block = { '@laufend': laufend, '@kommend': kommend } as Record<string, string>
+    await lege(rest!.map(e => (typeof e.block === 'string' ? { ...e, block: block[e.block] } : e)))
+  }
+
+  it('die Verfahrensantwort eines realistischen Buchs ist deutlich kürzer als die Grundlagen im Volltext, ohne Regeln, Form, Baseline, Beschwerden oder den laufenden Block zu kürzen', async () => {
+    await legeBuchNachUmzug()
+
+    const kompakt = (await anhang())!
+    const voll = (await rufe('get_training_profile')).text
+
+    expect(voll.length).toBeGreaterThan(18_000)
+    expect(kompakt.length).toBeLessThan(voll.length * 0.65)
+    const { rest, bloecke } = grundlagenNachUmzug as Record<string, Record<string, unknown>[]>
+    // Ganz bleibt, was gilt: die Grundeinträge, Beschwerden, Regeln außer denen des
+    // kommenden Blocks und der laufende Block.
+    const ganz = [
+      ...rest!.filter(e => ['konfiguration', 'profil', 'form', 'baseline', 'beschwerde', 'regel'].includes(String(e.art)) && e.block !== '@kommend'),
+      bloecke![0]!,
+    ]
+    for (const e of ganz) expect(kompakt, String(e.titel)).toContain(String(e.text))
+  })
+})
+
 describe('get_training_profile', () => {
-  it('liefert dasselbe wie der Anhang der Verfahren, sobald es Einträge ohne Woche gibt', async () => {
+  it('liefert die Grundlagen wie der Anhang der Verfahren, mit Zu klären und Sperren, sobald es Einträge ohne Woche gibt', async () => {
     await lege([
       { ...BLOCK, titel: 'Herbstblock', von_kw: '2026-W40', bis_kw: '2026-W45' },
       FORM,
@@ -1351,7 +1548,7 @@ describe('get_training_profile', () => {
     expect(profil.text).toContain('## Zu klären')
     expect(profil.text).toContain('### Form')
     expect(profil.text).toContain('## Sperren')
-    expect(profil.text).toBe(await anhang('get_playbook'))
+    expect(profil.text).toContain('Alle stehen ganz da.')
   })
 
   it('ist leer, solange das Buch leer ist', async () => {
@@ -1466,7 +1663,7 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).toMatch(/^# Trainingsbuch: Grundlagen dieses Athleten/)
     expect(text).toContain(REGEL.titel)
     expect(text).not.toContain('Herbstmarathon unter 3:00.')
-    expect((await rufe('get_training_profile')).text).toBe(text)
+    expect((await rufe('get_training_profile')).text).toContain(`### ${REGEL.titel}`)
     const legacy = alsAntwort(await claude.callTool({ name: 'get_training_profile', arguments: { legacy: true } }))
     expect(legacy.text).toBe(ALT)
   })

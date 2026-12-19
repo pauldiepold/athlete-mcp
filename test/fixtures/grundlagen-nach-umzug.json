@@ -1,0 +1,459 @@
+{
+ "rennen": [
+  {
+   "art": "rennen",
+   "titel": "Halbmarathon Berlin",
+   "text": "A-Rennen der Saison, flacher Kurs, Start 10:05 Uhr.\nZiel unter 1:20, Plan B 1:21:30 bei Wärme über 15 Grad.\nVerpflegung: zwei Gels (km 8 und 15), Wasser an jeder Station.\nAnreise am Vortag, Startblock B.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "datum": "2027-04-04",
+   "distanz_km": 21.1,
+   "zielzeit": "1:19:50"
+  },
+  {
+   "art": "rennen",
+   "titel": "10 km Straßenlauf Potsdam",
+   "text": "Formtest sechs Wochen vor dem A-Rennen.\nZielzeit aus VDOT 58 abgeleitet; nur bei grüner Ampel voll laufen.\nKurs mit zwei Wenden, leicht wellig.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "datum": "2027-02-21",
+   "distanz_km": 10,
+   "zielzeit": "35:40"
+  },
+  {
+   "art": "rennen",
+   "titel": "Crosslauf Grunewald",
+   "text": "Gelaufen als harte Einheit im Grundlagenblock.\nMatschig, Zeit kaum vergleichbar; Puls im Schnitt 172.\nPlatz 14 von 80.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "erledigt",
+   "urheber": "athlet",
+   "datum": "2026-11-22",
+   "distanz_km": 8.4,
+   "ergebnis": "31:12"
+  },
+  {
+   "art": "rennen",
+   "titel": "Halbmarathon Valencia",
+   "text": "Bestzeit, Negativsplit 40:05 / 39:45.\nBedingungen ideal, 12 Grad, kaum Wind.\nDanach zwei Wochen locker.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "erledigt",
+   "urheber": "athlet",
+   "datum": "2026-10-25",
+   "distanz_km": 21.1,
+   "zielzeit": "1:21:00",
+   "ergebnis": "1:19:50"
+  },
+  {
+   "art": "rennen",
+   "titel": "Marathon Hamburg (Option)",
+   "text": "Nur, wenn der Frühjahrsblock ohne Wadenprobleme läuft.\nEntscheidung bis Ende Januar.\nZiel dann 2:52, sonst kein Start.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "vorgeschlagen",
+   "urheber": "claude",
+   "datum": "2027-04-25",
+   "distanz_km": 42.2,
+   "zielzeit": "2:52:00"
+  }
+ ],
+ "bloecke": [
+  {
+   "art": "block",
+   "titel": "Grundlage Winter",
+   "text": "Zweck: aerobe Basis, Umfang auf 80–90 km steigern, ohne Wade zu reizen.\nPhase: Basis. Zwei Qualitätstage pro Woche: einmal Schwelle (Intervalle 3–4×10 min), einmal Hügel oder Fahrtspiel.\nLongrun sonntags 26–30 km, die letzten 20 Minuten in Marathonpace ab Januar.\nKraft zweimal pro Woche, Fokus Wade und Hüfte.\nEntlastungswoche jede vierte Woche mit 60 % Umfang.\nErfolg, wenn Ende Januar 3×15 min Schwelle bei 3:38/km mit stabilem Puls laufen.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "von_kw": "2026-W49",
+   "bis_kw": "2027-W04"
+  },
+  {
+   "art": "block",
+   "titel": "Spezifik Halbmarathon",
+   "text": "Zweck: HM-spezifische Ausdauer bei 3:47/km.\nPhase: spezifisch. Schwelle als lange Intervalle, dazu Wettkampfpace-Blöcke im Longrun.\nUmfang hält 85 km, Intensität steigt.\nZwei Wochen Taper vor dem A-Rennen.\nFormtest mit dem 10er in Potsdam.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "von_kw": "2027-W05",
+   "bis_kw": "2027-W13",
+   "zielrennen": "@hm"
+  }
+ ],
+ "rest": [
+  {
+   "art": "konfiguration",
+   "titel": "Coach über Final Surge, Ziel HM Berlin",
+   "text": "Coach: ja, Pläne kommen über Final Surge, meist sonntags für die Folgewoche.\nDer Athlet folgt dem Coach-Plan in der Struktur, passt aber Tage an Job und Erholung an.\nZielrennen: Halbmarathon Berlin am 2027-04-04. Nebenrennen: 10 km Potsdam, Option Marathon Hamburg.\nDatenquellen: Garmin (Uhr, Körperdaten), Final Surge (Plan). Steuerung nach Effort, Pace als Kontrolle.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "profil",
+   "titel": "Fünf bis sechs Lauftage, Longrun am Sonntag",
+   "text": "34 Jahre, läuft seit 2015, seit 2021 strukturiert mit Coach.\nVerfügbarkeit: Mo–Fr vor der Arbeit (6:00–7:15), Sa flexibel, So Longrun bis 2:30 h.\nDienstreisen etwa einmal im Monat, dann Laufband im Hotel oder frei.\nHistorie: Wochenumfang 2025 im Median 68 km, Spitzen 95 km.\nFrühere Verletzungen: Achillessehne rechts 2022 (8 Wochen Pause), Wade links wiederkehrend bei Bergab-Läufen.\nSchläft im Schnitt 7 h, unter 6 h spürbar schlechtere Qualitätseinheiten.\nKraft: zweimal pro Woche 30 min zu Hause, Kettlebell und Bänder.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "form",
+   "titel": "Form nach Valencia",
+   "text": "Stand 2026-12-01. HM-Bestzeit 1:19:50 (Valencia, 2026-10-25), daraus VDOT 58 (abgeleitet).\nTrainings-Paces (abgeleitet aus VDOT, Orientierung): locker 4:45–5:10, Marathonpace 3:58, Schwelle 3:40, Intervalle 3:22, Wiederholungen 3:10.\nSchwelle gemessen: 3×12 min in 3:41/km bei Puls 168–171 (2026-11-26).\nUmfang-Median letzte 8 Wochen 71 km (Garmin).\nLongrun zuletzt 28 km in 4:52/km, Puls-Drift 6 % ab km 22.\nLaktattest von 2026-03: LT2 bei 3:43/km, Puls 170 (gemessen, älter).\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "baseline",
+   "titel": "Ruhepuls 44–47, HRV 55–70",
+   "text": "Ruhepuls im 30-Tage-Schnitt 45 (Garmin), Spanne 44–47.\nHRV nachts 55–70 ms, Wochenschnitt um 62.\nSchlaf-Score normal 75–85.\nStand 2026-12-01, alle Werte aus Garmin der letzten 60 Tage.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "beschwerde",
+   "titel": "Wade links nach Bergab-Läufen",
+   "text": "Zieht nach langen Bergab-Passagen, meist am Folgetag.\nKein Schmerz in Ruhe, Druckschmerz mittlere Wade.\nBergab-Longruns meiden, Wadenkraft zweimal pro Woche (exzentrisch).\nBei Schmerz über 3/10 am Morgen: Qualität streichen, nur locker.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "beschwerde",
+   "titel": "Leichte Reizung Plantarfaszie rechts",
+   "text": "Seit 2026-11-20, morgens erste Schritte steif.\nRollen und Dehnen, Schuhwechsel geplant.\nBeobachten, keine Bahnspikes bis sie weg ist.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Ampel vor Qualitätstagen",
+   "text": "Grün nur bei Ruhepuls ≤ 48 und HRV-Wochenschnitt ≥ 57.\nGelb (Ruhepuls 49–51 oder HRV 52–56): Qualität kürzen um ein Intervall.\nRot (Ruhepuls ≥ 52 oder HRV < 52): nur locker, Einheit schieben.\nDie Ampel prüfst du von selbst am Morgen des Qualitätstags.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Messung: Lap-Zeiten vor GPS, Bahn und Wald getrennt",
+   "text": "Auf der Bahn gelten die Lap-Zeiten, nie die GPS-Pace.\nIm Wald ist GPS-Pace unbrauchbar, dort zählt Puls und Effort.\nVergleiche nur Einheiten auf demselben Untergrund.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Vergleiche nur unter gleichen Bedingungen",
+   "text": "Höhenmeter, Wetter (über 20 Grad oder starker Wind) und Untergrund nennen, bevor du Paces vergleichst.\nEin Lauf mit mehr als 150 Hm ist kein Formvergleich.\nNach Dienstreisen die ersten zwei Tage nicht bewerten.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Erholung im Wochenschnitt lesen, nicht am Einzeltag",
+   "text": "HRV und Ruhepuls am Einzeltag schwanken; urteile über den 7-Tage-Schnitt.\nAusnahme: Ruhepuls ≥ 55 an einem Morgen ist ein Warnsignal (Infekt).\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Vor Qualitätstagen nicht nach Mitternacht ins Bett",
+   "text": "Wer nach Mitternacht schläft, läuft am nächsten Morgen keine Qualität.\nDann tauschen mit dem lockeren Tag oder auf den Nachmittag schieben.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Keine zwei harten Tage hintereinander",
+   "text": "Zwischen zwei Qualitätstagen liegt mindestens ein lockerer Tag.\nLongrun mit Tempoanteil zählt als harter Tag.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Umfang höchstens 10 % pro Woche steigern",
+   "text": "Über drei Wochen höchstens 25 %.\nNach Entlastungswoche zurück auf das Niveau davor, nicht darüber.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Kraft nicht am Tag vor der Schwelle",
+   "text": "Schwere Beinkraft frühestens 48 h vor einer Schwelleneinheit.\nOberkörper und Rumpf jederzeit.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Longrun-Verpflegung ab 90 Minuten",
+   "text": "Ab 90 min ein Gel alle 30–40 min, im Longrun genauso wie im Rennen.\nGilt auch im Winter.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Bergab-Longruns meiden",
+   "text": "Wegen der Wade keine Longruns mit mehr als 200 Hm bergab.\nStrecken am Kanal bevorzugen.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Coach-Plan zuerst, Abweichung begründen",
+   "text": "Weichst du vom Coach-Plan ab, nenne den Grund in einem Satz.\nTage tauschen ist erlaubt, Inhalte ändern nur mit Rücksprache des Athleten.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "regel",
+   "titel": "Schwelle zweimal pro Woche im Spezifik-Block",
+   "text": "Dienstag lange Intervalle (2×20 min), Donnerstag kurze (5×6 min).\nNie am Tag nach dem Longrun.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "block": "@kommend"
+  },
+  {
+   "art": "regel",
+   "titel": "Wettkampfpace im Longrun",
+   "text": "Ab Februar jeden zweiten Longrun mit 2×5 km in 3:47.\nNur bei grüner Ampel.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "block": "@kommend"
+  },
+  {
+   "art": "regel",
+   "titel": "Hügel einmal pro Woche im Winter",
+   "text": "Hügelsprints 8×12 s oder Hügelintervalle 6×90 s, flach zurück.\nErsetzt die zweite Qualität.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet",
+   "block": "@laufend"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Longrun bricht nach 25 km ein",
+   "text": "Bei drei der letzten fünf Longruns ab km 25 Pace-Einbruch um 10–15 s/km bei gleichem Puls.\nVermutung: zu wenig Kohlenhydrate vorher.\nPrüfen: Frühstück 2 h vorher, Gel ab km 12.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "HRV fällt nach Dienstreisen für drei Tage",
+   "text": "Nach Flügen HRV 8–12 ms unter Wochenschnitt, Ruhepuls +3.\nErholung nach drei Nächten.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Schwelle morgens langsamer als abends",
+   "text": "Gleiche Schwelle morgens im Schnitt 5 s/km langsamer bei gleichem Puls.\nNicht als Formverlust werten.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Puls im Winter beim Einlaufen hoch",
+   "text": "Bei unter 0 Grad Puls die ersten 15 min 8–10 Schläge höher.\nEinlaufen verlängern statt Pace drücken.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Bessere Qualität nach Ruhetag statt lockerem Tag",
+   "text": "In den letzten zehn Wochen Schwelle nach Ruhetag im Schnitt 3 s/km schneller.\nNoch dünne Datenlage.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Wade meldet sich nach Spikes",
+   "text": "Zweimal nach Bahneinheiten in Spikes Wadenziehen am Folgetag.\nVorerst flache Schuhe.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Schlaf unter 6 h kostet die Qualität",
+   "text": "Vier Qualitätseinheiten nach Nächten unter 6 h alle im gelben Bereich abgebrochen oder gekürzt.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Gewicht im Dezember stabil",
+   "text": "Kein Thema für die Steuerung, nur beobachtet: 66–67 kg.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "begriff",
+   "titel": "Schwelle",
+   "text": "Pace, die der Athlet etwa 60 min halten kann; aktuell 3:38–3:42.\nGesteuert nach Puls 166–171.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "begriff",
+   "titel": "Locker",
+   "text": "Puls unter 145, Pace egal.\nAtmung durch die Nase möglich.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "begriff",
+   "titel": "ST",
+   "text": "Steigerungsläufe: 6–8×20 s, locker zurück, nach lockeren Läufen.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "begriff",
+   "titel": "Marathonpace",
+   "text": "Aktuell 3:58/km, abgeleitet aus VDOT 58.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "begriff",
+   "titel": "Fahrtspiel",
+   "text": "Freie Tempowechsel nach Gefühl, 30–45 min, keine Pacevorgabe.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "begriff",
+   "titel": "Doppelschwelle",
+   "text": "Zwei Schwelleneinheiten an einem Tag (morgens und abends), zählt als ein Qualitätstag.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "offener_punkt",
+   "titel": "Laktattest vor dem Spezifik-Block",
+   "text": "Termin beim Sportarzt Mitte Januar.\nDanach Paces nachziehen.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "offener_punkt",
+   "titel": "Neue Laufschuhe für den Winter",
+   "text": "Zwei Paar haben über 800 km.\nVor dem Block wechseln.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "offener_punkt",
+   "titel": "Entscheidung Marathon Hamburg",
+   "text": "Bis Ende Januar: Start ja oder nein.\nHängt an Wade und Umfang.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "offener_punkt",
+   "titel": "Höhenmeter-Strecke ohne Bergab finden",
+   "text": "Für Hügelintervalle ohne lange Bergab-Passagen.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "claude"
+  },
+  {
+   "art": "entscheidung",
+   "titel": "Kein Hallenrennen im Januar",
+   "text": "Fokus auf Umfang und Basis; Hallenrennen bringt Unruhe in den Block.\nGetroffen 2026-11-30 mit dem Coach.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "entscheidung",
+   "titel": "Longrun sonntags, nicht samstags",
+   "text": "Wegen Familienplanung, ab Dezember fest.\nCoach-Plan wird entsprechend getauscht.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "entscheidung",
+   "titel": "Laufband bei Glätte",
+   "text": "Bei Glätte Qualität aufs Laufband, 1 % Steigung.\nLocker darf draußen bleiben.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "entscheidung",
+   "titel": "Kraft über Winter beibehalten",
+   "text": "Zwei Einheiten pro Woche bis Ende Februar, danach eine.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "entscheidung",
+   "titel": "Keine Uhr-Trainingsvorschläge",
+   "text": "Die Vorschläge der Uhr ignoriert der Athlet; nur Coach-Plan und Trainingsbuch zählen.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "thema",
+   "titel": "Ernährung im Rennen",
+   "text": "Gels: Maurten 100, eines alle 30 min ab Minute 25.\nKoffein-Gel bei km 15.\nIm Training getestet, verträgt alle drei Sorten.\nAm Vorabend Reis oder Nudeln, kein Salat.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "thema",
+   "titel": "Abwesenheiten bis zum Rennen",
+   "text": "2026-12-24 bis 2026-12-28 Familie in Bayern (Hügel, keine Bahn).\n2027-02-08 bis 2027-02-10 Dienstreise Köln.\nOsterurlaub nach dem Rennen.\nHerkunft: aus den alten Grundlagen und den letzten vier Wochen zusammengeführt (2026-W47 bis 2026-W50), neuester Stand übernommen.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "thema",
+   "titel": "Schuhrotation",
+   "text": "Easy: Novablast, Pegasus.\nQualität: Adios Pro 3 (nur Wettkampf und Spezifik).\nBahn: Spikes nur bei schmerzfreier Wade.\nQuelle: alte Grundlagen, beim Umzug am 2026-12-19 übernommen; zuletzt im Wochenrückblick 2026-W50 bestätigt, seither unverändert.",
+   "status": "aktiv",
+   "urheber": "athlet"
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Keine Doppelschwelle am Tag nach dem Longrun vorschlagen",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Wald-Pace nicht mit Straßenpace vergleichen",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Bei Dienstreisewochen keine Umfangsziele setzen",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Den Coach-Plan nicht stillschweigend umbauen",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Eine Bahn-Einheit nicht über GPS bewerten",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Kein Formurteil aus einer einzelnen Nacht HRV",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  },
+  {
+   "art": "beobachtung",
+   "titel": "Keine Spikes empfehlen, solange die Wade zieht",
+   "text": "Zweimal passiert, vom Athleten korrigiert.",
+   "status": "verworfen",
+   "urheber": "claude",
+   "sperre": true
+  }
+ ]
+}

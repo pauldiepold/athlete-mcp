@@ -77,6 +77,9 @@ export const FELDER = [
   'von_kw',
   'bis_kw',
   'zielrennen',
+  'distanz_km',
+  'zielzeit',
+  'ergebnis',
   'schluessel',
   'sperre',
 ] as const
@@ -98,6 +101,12 @@ export interface Stand {
   von_kw: string | null
   bis_kw: string | null
   zielrennen: string | null
+  /** Distanz eines Rennens in km. */
+  distanz_km: number | null
+  /** Zielzeit eines Rennens, `H:MM:SS` oder `M:SS`. */
+  zielzeit: string | null
+  /** Ergebnis eines gelaufenen Rennens, `H:MM:SS` oder `M:SS`. */
+  ergebnis: string | null
   schluessel: boolean
   sperre: boolean
 }
@@ -128,6 +137,13 @@ type Feldregel = 'pflicht' | 'erlaubt'
 export interface ArtBeschreibung {
   /** Wie die Art am Nutzer heißt (Singular). */
   bezeichnung: string
+  /**
+   * Was die Art ist, für die Beschreibung des Schreib-Tools: höchstens etwa 60 Zeichen,
+   * wo nötig mit der Abgrenzung zur Nachbar-Art. Die Beschreibung steht in jedem
+   * Gespräch im Kontext, auch in der Free-Version, deshalb lieber knapp als vollständig
+   * (Issue #112). Was die Art ausführlich bedeutet, steht im Glossar.
+   */
+  bedeutung: string
   /** Überschrift ihrer Gruppe im Lieferformat. */
   gruppe: string
   /** Position im Lieferformat: kleinere zuerst, Lücken für spätere Arten. */
@@ -138,8 +154,14 @@ export interface ArtBeschreibung {
   verbotenMit?: Partial<Record<Feld, PruefName>>
   /** Darf eine Sperre tragen (dann ist `sperre` erlaubt). */
   sperrbar: boolean
-  /** Gehört als aktiver Eintrag ohne Woche in den Anhang der Verfahren (ADR-0012). */
-  imVerfahren: boolean
+  /**
+   * Ob und wie ein geltender Eintrag ohne Woche im Anhang der Verfahren steht (ADR-0012,
+   * Nachtrag #112): `voll` mit ganzem Text, `kompakt` als eine Zeile (ID, Titel, erste
+   * Zeile des Texts; den Rest liefert die Suche), `voll-solange-laufend` voll nur,
+   * solange er läuft (Block), sonst kompakt. `false`: nicht im Anhang.
+   * `get_training_profile` liefert alles voll.
+   */
+  imVerfahren: Verfahrensform | false
   /**
    * Höchstens so viele nicht verworfene Einträge dieser Art, gezählt je Woche — bei
    * Arten ohne Woche also je Athlet — oder je Datum, wenn `hoechstensJe` das sagt
@@ -200,9 +222,12 @@ export interface ArtBeschreibung {
   nachErsterFassungNur?: Status
 }
 
+/** Wie ein Eintrag im Anhang der Verfahren steht (`ArtBeschreibung.imVerfahren`). */
+export type Verfahrensform = 'voll' | 'kompakt' | 'voll-solange-laufend'
+
 /**
  * Die Hinweise unter *Zu klären*, die an einer Art hängen: ein vorbeigegangener Block mit
- * noch geltenden Einträgen, ein gelaufenes Rennen ohne neue Fassung, eine vergangene
+ * noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis, eine vergangene
  * Woche, deren Wochenkopf nicht erledigt ist.
  */
 export type ZuKlaerenHinweis = 'block-vorbei' | 'rennen-gelaufen' | 'woche-offen'
@@ -223,11 +248,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   konfiguration: {
     bezeichnung: 'Konfiguration',
+    bedeutung: 'Coach ja/nein, Planquelle, Ziel- und Nebenrennen',
     gruppe: 'Konfiguration',
     reihenfolge: 10,
     felder: GRUNDFELDER,
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'voll',
     hoechstens: 1,
   },
   /**
@@ -236,11 +262,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   profil: {
     bezeichnung: 'Profil',
+    bedeutung: 'Rahmen, Verfügbarkeit, Historie, frühere Verletzungen',
     gruppe: 'Profil',
     reihenfolge: 20,
     felder: GRUNDFELDER,
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'voll',
     hoechstens: 1,
   },
   /**
@@ -250,11 +277,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   form: {
     bezeichnung: 'Form',
+    bedeutung: 'Leistungsstand mit Messungen und Paces, kein Thema',
     gruppe: 'Form',
     reihenfolge: 30,
     felder: GRUNDFELDER,
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'voll',
     hoechstens: 1,
   },
   /**
@@ -263,26 +291,32 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   baseline: {
     bezeichnung: 'Baseline',
+    bedeutung: 'Erholungs-Normalwerte: Ruhepuls, HRV, Schlaf',
     gruppe: 'Baseline',
     reihenfolge: 40,
     felder: GRUNDFELDER,
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'voll',
     hoechstens: 1,
   },
   /**
-   * Rennen: Ziel- oder Nebenrennen mit Datum, Ziel und später Ergebnis. Das Datum ist
-   * Pflicht: *Zu klären* braucht den Renntag, um ein gelaufenes Rennen ohne Ergebnis zu
-   * erkennen, und gelaufene Rennen bilden die Rennhistorie. Kein Block: Ein Block zielt
-   * auf ein Rennen (`zielrennen`), nicht umgekehrt.
+   * Rennen: Ziel- oder Nebenrennen mit Datum, Distanz, Zielzeit und später Ergebnis. Das
+   * Datum ist Pflicht: *Zu klären* braucht den Renntag, um ein gelaufenes Rennen ohne
+   * Ergebnis zu erkennen, und gelaufene Rennen bilden die Rennhistorie. Distanz, Zielzeit
+   * und Ergebnis sind Felder statt Text (Issue #112), damit die kompakte Zeile in der
+   * Verfahrensantwort ohne den Text aussagekräftig ist und *Zu klären* das fehlende
+   * Ergebnis am Feld erkennt. Die Distanz ist Pflicht, weil ein Rennen ohne sie nicht
+   * einzuordnen ist; Bestandsfassungen von vor dem Feld haben keine, die nächste Fassung
+   * braucht sie. Kein Block: Ein Block zielt auf ein Rennen (`zielrennen`), nicht umgekehrt.
    */
   rennen: {
     bezeichnung: 'Rennen',
+    bedeutung: 'Ziel- oder Nebenrennen',
     gruppe: 'Rennen',
     reihenfolge: 50,
-    felder: { ...GRUNDFELDER, datum: 'pflicht' },
+    felder: { ...GRUNDFELDER, datum: 'pflicht', distanz_km: 'pflicht', zielzeit: 'erlaubt', ergebnis: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'kompakt',
     zuKlaeren: 'rennen-gelaufen',
   },
   /**
@@ -294,11 +328,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   block: {
     bezeichnung: 'Block',
+    bedeutung: 'Zeitraum mit einem Zweck, Phase im Text',
     gruppe: 'Blöcke',
     reihenfolge: 55,
     felder: { ...GRUNDFELDER, von_kw: 'pflicht', bis_kw: 'pflicht', zielrennen: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'voll-solange-laufend',
     zuKlaeren: 'block-vorbei',
   },
   /**
@@ -308,11 +343,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   beschwerde: {
     bezeichnung: 'Beschwerde',
+    bedeutung: 'aktive Verletzung oder Einschränkung',
     gruppe: 'Beschwerden',
     reihenfolge: 60,
     felder: { ...GRUNDFELDER, block: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'voll',
   },
   /**
    * Regel: eine persönliche Vorgabe, die Claude von selbst prüft. Sie steht **immer** in
@@ -323,12 +359,13 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   regel: {
     bezeichnung: 'Regel',
+    bedeutung: 'prüfst du ungefragt: Ampeln, Grenzen, Messkonventionen',
     gruppe: 'Regeln',
     reihenfolge: 70,
     felder: { ...GRUNDFELDER, block: 'erlaubt' },
     verbotenMit: { woche: 'regel.ohne-woche' },
     sperrbar: true,
-    imVerfahren: true,
+    imVerfahren: 'voll',
   },
   /**
    * Beobachtung: eine Hypothese über den Athleten, die sich bestätigen oder widerlegen
@@ -337,11 +374,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   beobachtung: {
     bezeichnung: 'Beobachtung',
+    bedeutung: 'Hypothese, an Daten prüfbar, noch keine Regel',
     gruppe: 'Beobachtungen',
     reihenfolge: 80,
     felder: { ...GRUNDFELDER, woche: 'erlaubt', block: 'erlaubt' },
     sperrbar: true,
-    imVerfahren: true,
+    imVerfahren: 'kompakt',
   },
   /**
    * Begriff: ein Trainingsbegriff, wie dieser Athlet ihn versteht (Schwelle, ST, LT1).
@@ -350,11 +388,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   begriff: {
     bezeichnung: 'Begriff',
+    bedeutung: 'Trainingsbegriff, wie dieser Athlet ihn versteht',
     gruppe: 'Begriffe',
     reihenfolge: 90,
     felder: { ...GRUNDFELDER, block: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'kompakt',
   },
   /**
    * Offener Punkt: eine Frage oder Aufgabe, die bleibt, bis sie erledigt ist. In den
@@ -365,11 +404,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   offener_punkt: {
     bezeichnung: 'Offener Punkt',
+    bedeutung: 'Frage oder Aufgabe, bis sie erledigt ist',
     gruppe: 'Offene Punkte',
     reihenfolge: 100,
     felder: { ...GRUNDFELDER, woche: 'erlaubt', block: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'kompakt',
     inSpaeterenWochen: true,
   },
   /**
@@ -378,11 +418,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   entscheidung: {
     bezeichnung: 'Entscheidung',
+    bedeutung: 'strategische Festlegung; mit woche nur für sie',
     gruppe: 'Entscheidungen',
     reihenfolge: 110,
     felder: { ...GRUNDFELDER, woche: 'erlaubt', block: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'kompakt',
   },
   /**
    * Wochenkopf: Zweck und Leitplanken einer Woche, sein Status ist der Status der Woche
@@ -393,6 +434,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   wochenkopf: {
     bezeichnung: 'Wochenkopf',
+    bedeutung: 'Zweck und Leitplanken; sein Status ist der der Woche',
     gruppe: 'Wochenkopf',
     reihenfolge: 200,
     felder: { ...GRUNDFELDER, woche: 'pflicht' },
@@ -411,6 +453,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   rueckblick: {
     bezeichnung: 'Rückblick',
+    bedeutung: 'was die Woche gebracht hat',
     gruppe: 'Rückblick',
     reihenfolge: 205,
     felder: { ...GRUNDFELDER, woche: 'pflicht' },
@@ -428,6 +471,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   tag: {
     bezeichnung: 'Tag',
+    bedeutung: 'vereinbartes Soll, wo es vom Coach-Plan abweicht',
     gruppe: 'Tage',
     reihenfolge: 210,
     felder: { ...GRUNDFELDER, woche: 'erlaubt', datum: 'pflicht', schluessel: 'erlaubt' },
@@ -447,6 +491,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   meldung: {
     bezeichnung: 'Meldung',
+    bedeutung: 'Aussage des Athleten zu einem Zeitpunkt',
     gruppe: 'Meldungen',
     reihenfolge: 215,
     felder: { ...GRUNDFELDER, woche: 'erlaubt', datum: 'pflicht', aktivitaet_id: 'erlaubt' },
@@ -467,6 +512,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   bewertung: {
     bezeichnung: 'Bewertung',
+    bedeutung: 'dein Urteil über eine Aktivität: Soll gegen Ist',
     gruppe: 'Bewertungen',
     reihenfolge: 220,
     felder: { ...GRUNDFELDER, aktivitaet_id: 'pflicht' },
@@ -485,11 +531,12 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   thema: {
     bezeichnung: 'Thema',
+    bedeutung: 'Dauerhaftes außerhalb der übrigen Arten',
     gruppe: 'Themen',
     reihenfolge: 900,
     felder: { ...GRUNDFELDER, block: 'erlaubt' },
     sperrbar: false,
-    imVerfahren: true,
+    imVerfahren: 'kompakt',
   },
 }
 
@@ -539,8 +586,8 @@ export function inGruppen<T>(sortiert: T[], art: (t: T) => Art): { gruppe: strin
   return gruppen
 }
 
-/** Darf ein Eintrag dieser Art im Anhang der Verfahren stehen? */
-export function imVerfahren(art: string): boolean {
+/** Wie ein Eintrag dieser Art im Anhang der Verfahren steht; `false`, wenn gar nicht. */
+export function verfahrensform(art: string): Verfahrensform | false {
   return beschreibung(art)?.imVerfahren ?? false
 }
 
@@ -583,22 +630,31 @@ function jeText(b: ArtBeschreibung): string {
   return je.feld === 'woche' && !b.felder.woche ? '' : je.text
 }
 
-/** Der Teil der Beschreibung des Schreib-Tools, der die Felder je Art nennt. */
+/**
+ * Der Teil der Beschreibung des Schreib-Tools, der je Art sagt, was sie ist, und ihre
+ * Felder nennt — nur die über `GRUNDFELDER` hinaus, denn die trägt jede Art, und die
+ * Beschreibung kostet in jedem Gespräch Kontext (Issue #112).
+ */
 export function beschreibeArten(): string {
+  const grund = Object.keys(GRUNDFELDER)
   const beschrieben = Object.entries(ARTEN_BESCHRIEBEN).map(([art, b]) => {
     const felder = Object.entries(felderVon(b!))
+      .filter(([feld]) => !grund.includes(feld))
       .map(([feld, regel]) => {
         if (feld === 'woche' && b!.wocheAusDatum) return 'woche (aus dem Datum)'
-        if (feld === 'datum' && b!.datumMitUhrzeit) return `datum als Zeitpunkt YYYY-MM-DDTHH:MM${regel === 'pflicht' ? ' (Pflicht)' : ''}`
+        if (feld === 'datum' && b!.datumMitUhrzeit) return `datum als YYYY-MM-DDTHH:MM${regel === 'pflicht' ? ' (Pflicht)' : ''}`
         return regel === 'pflicht' ? `${feld} (Pflicht)` : feld
       })
-      .join(', ')
-    const grenze = b!.hoechstens ? `, höchstens ${b!.hoechstens}${jeText(b!)} nicht verworfene` : ''
-    const nur = b!.nachErsterFassungNur ? `, nach der ersten Fassung nur noch ${b!.nachErsterFassungNur}` : ''
-    const ausAktivitaet = b!.datumAusAktivitaet ? '; datum und woche setzt der Server aus der Aktivität' : ''
-    return `\`${art}\` (${b!.bezeichnung}${grenze}${nur}): ${felder}${ausAktivitaet}`
+    const teile = [
+      b!.bedeutung,
+      ...(b!.hoechstens ? [`höchstens ${b!.hoechstens}${jeText(b!)}`] : []),
+      ...(b!.nachErsterFassungNur ? [`nach der ersten Fassung nur noch ${b!.nachErsterFassungNur}`] : []),
+      ...(felder.length > 0 ? [felder.join(', ')] : []),
+      ...(b!.datumAusAktivitaet ? ['datum und woche setzt der Server aus der Aktivität'] : []),
+    ]
+    return `\`${art}\`: ${teile.join('; ')}.`
   })
-  return `Arten und ihre Felder: ${beschrieben.join('; ')}.`
+  return `Arten, je mit Feldern über ${grund.join(', ')} hinaus: ${beschrieben.join(' ')}`
 }
 
 // ---------------------------------------------------------------------------
@@ -720,6 +776,16 @@ const KALENDERWOCHE = {
   satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
 }
 
+/**
+ * Eine Laufzeit, `H:MM:SS` oder `M:SS` (Issue #112). Für Zielzeit und Ergebnis eines
+ * Rennens: als Text, so wie der Athlet sie sagt, aber in einer Form, die sich vergleichen
+ * lässt.
+ */
+const LAUFZEIT = {
+  gilt: (w: unknown) => typeof w === 'string' && /^(?:\d{1,2}:[0-5]\d:[0-5]\d|[0-5]?\d:[0-5]\d)$/.test(w),
+  satz: 'Eine Laufzeit hat die Form H:MM:SS oder M:SS, z. B. 1:24:30 oder 38:10.',
+}
+
 /** Die Form der Felder, die eine eigene haben. */
 const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: string }>> = {
   titel: {
@@ -746,6 +812,12 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
   },
   von_kw: KALENDERWOCHE,
   bis_kw: KALENDERWOCHE,
+  distanz_km: {
+    gilt: w => typeof w === 'number' && Number.isFinite(w) && w > 0,
+    satz: 'Die Distanz ist eine Zahl in km mit Punkt, z. B. 21.1.',
+  },
+  zielzeit: LAUFZEIT,
+  ergebnis: LAUFZEIT,
 }
 
 /**
