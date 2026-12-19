@@ -4,7 +4,7 @@
  * gemeinsam haben (Issue #55).
  *
  * Beide Läufe unterscheiden sich darin, **welche** Tage sie holen (`nachzuholendeTage`
- * gegen `erstzubefuellendeTage`), und dieser Unterschied ist der fachliche Kern beider
+ * gegen `offeneTage` der Erstbefüllung), und dieser Unterschied ist der fachliche Kern beider
  * — er bleibt deshalb bei ihnen. Gemeinsam ist alles danach: sequentiell durchgehen,
  * gescheiterte Tage sammeln statt abbrechen, den Fehler-Marker asymmetrisch setzen,
  * eine Bilanzzeile loggen.
@@ -49,6 +49,12 @@ export interface HolLaufBilanz {
   geschrieben: number;
   /** Die Tage, deren Live-Abruf scheiterte. */
   gescheitert: string[];
+  /**
+   * Gesetzt, wenn Garmin den Key abgelehnt hat — dann hilft kein zweiter Versuch, nur
+   * ein neuer Key. Die Erstbefüllung über die Queue (Issue #78) hört deshalb auf,
+   * statt den Monat zu wiederholen.
+   */
+  keyAbgelehnt?: true;
 }
 
 export interface HolLaufOptions {
@@ -169,5 +175,10 @@ export async function holeKoerperdatenTage({
       (gescheitert.length ? ` (${gescheitert.join(", ")})` : ""),
   );
 
-  return { offen: tage.length, geschrieben, gescheitert };
+  return {
+    offen: tage.length,
+    geschrieben,
+    gescheitert,
+    ...(letzterFehler instanceof GarminKeyUngueltig ? { keyAbgelehnt: true as const } : {}),
+  };
 }

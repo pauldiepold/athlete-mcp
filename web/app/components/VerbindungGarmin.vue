@@ -175,8 +175,8 @@ async function hinterlegen() {
           <div>
             <dt class="font-medium text-default">Was passiert danach?</dt>
             <dd>
-              Wir holen deine Aktivitäten und Körperdaten der letzten 30 Tage nach, danach
-              kommt Neues von selbst. {{ ABLAUF_HINWEIS_TAGE }} Tage vor Ablauf erinnern wir dich.
+              Wir holen deine Aktivitäten und Körperdaten des letzten Jahres nach, die
+              neuesten Monate zuerst. Danach kommt Neues von selbst. {{ ABLAUF_HINWEIS_TAGE }} Tage vor Ablauf erinnern wir dich.
             </dd>
           </div>
           <div>

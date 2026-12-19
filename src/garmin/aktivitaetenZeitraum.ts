@@ -1,7 +1,8 @@
 /**
  * Aktivitäten eines Zeitraums für einen Athleten holen, **ohne den aufrufenden Lauf
- * zu gefährden** — das Stück, das Cron und Erstbefüllung an ihren Körperdaten-Lauf
- * anhängen (ADR-0004: gleiche Quelle, gleicher Key, gleicher Lauf).
+ * zu gefährden** — das Stück, das der Cron an seinen Körperdaten-Lauf anhängt
+ * (ADR-0004: gleiche Quelle, gleicher Key, gleicher Lauf). Die Erstbefüllung über die
+ * Queue importiert seit Issue #78 selbst, weil sie bei einem 429 abbrechen muss.
  *
  * Bewusst neben `holeKoerperdatenTage` und nicht darin: Die Körperdaten haben ihren
  * eigenen, beobachteten Zustand (Fehler-Marker, Erstbefüllungs-Fall), und der hängt
@@ -25,7 +26,7 @@ export interface AktivitaetenLaufOptionen {
   userId: string;
   start: string;
   end: string;
-  /** Wie die Logzeile anfängt — „Cron Aktivitäten" bzw. „Erstbefüllung Aktivitäten". */
+  /** Wie die Logzeile anfängt, etwa „Cron Aktivitäten". */
   etikett: string;
   /** Höchstens so viele Aktivitäten herunterladen (`ImportOptionen.hoechstens`); Default unbegrenzt. */
   hoechstens?: number;

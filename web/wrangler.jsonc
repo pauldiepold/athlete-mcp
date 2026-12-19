@@ -33,7 +33,7 @@
   //
   // Vererbung ist dabei die Falle: `main`, `compatibility_date`, `assets` und
   // `observability` erbt die Umgebung von hier — `routes`, `vars`, `kv_namespaces`,
-  // `d1_databases`, `r2_buckets` und `triggers` erbt sie **nicht**. Was unten fehlt, ist nicht
+  // `d1_databases`, `r2_buckets`, `queues` und `triggers` erbt sie **nicht**. Was unten fehlt, ist nicht
   // "wie oben", sondern weg.
   "routes": [{ "pattern": "dev.training.pauldiepold.de", "custom_domain": true }],
 
@@ -86,6 +86,27 @@
   "r2_buckets": [
     { "binding": "ACTIVITY_BUCKET", "bucket_name": "athlete-dev-aktivitaeten", "remote": true }
   ],
+
+  // Die Erstbefüllung über ein Jahr (Issue #78, src/garmin/ADR-0004): eine Nachricht je
+  // Monat, Producer (`POST …/erstbefuellung`, Hinterlegen des Keys) und Consumer
+  // (`queue` in worker/index.ts) im selben Worker. Eine Nachricht nach der anderen
+  // (`max_batch_size` 1, `max_concurrency` 1), weil Garmin keine Rate-Limits nennt.
+  // Wie oft ein Monat versucht wird, entscheidet der Code (`ERSTBEFUELLUNG_VERSUCHE`,
+  // 8); `max_retries` liegt darüber und fängt nur ab, was dort nicht ankommt (KV oder D1
+  // weg) — danach landet die Nachricht in der Dead-Letter-Queue, die niemand liest.
+  // Die Queues legt der Mensch einmal an (docs/betrieb.md).
+  "queues": {
+    "producers": [{ "binding": "ERSTBEFUELLUNG_QUEUE", "queue": "athlete-dev-erstbefuellung" }],
+    "consumers": [
+      {
+        "queue": "athlete-dev-erstbefuellung",
+        "max_batch_size": 1,
+        "max_concurrency": 1,
+        "max_retries": 10,
+        "dead_letter_queue": "athlete-dev-erstbefuellung-dlq"
+      }
+    ]
+  },
 
   // Bewusst **kein** "triggers.crons": Der Körperdaten-Cron läuft allein in der
   // Produktion. Damit läuft hier auch `purgeExpiredData()` des OAuth-Providers
@@ -146,6 +167,20 @@
       "r2_buckets": [
         { "binding": "ACTIVITY_BUCKET", "bucket_name": "athlete-mcp-aktivitaeten", "remote": true }
       ],
+
+      // Wie oben, eigene Queues der Produktion — `queues` erbt die Umgebung nicht.
+      "queues": {
+        "producers": [{ "binding": "ERSTBEFUELLUNG_QUEUE", "queue": "athlete-mcp-erstbefuellung" }],
+        "consumers": [
+          {
+            "queue": "athlete-mcp-erstbefuellung",
+            "max_batch_size": 1,
+            "max_concurrency": 1,
+            "max_retries": 10,
+            "dead_letter_queue": "athlete-mcp-erstbefuellung-dlq"
+          }
+        ]
+      },
 
       // Der Körperdaten-Cron, hier und nur hier. Der Ausdruck muss zeichengleich zu
       // `nitro.scheduledTasks` in nuxt.config.ts sein: Nitro schaltet anhand des
