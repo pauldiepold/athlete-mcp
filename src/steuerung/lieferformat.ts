@@ -16,8 +16,8 @@
  */
 
 import { datumInBerlin } from '../zeitzone'
-import { FELDER, lieferGruppe, STATUS } from './arten'
-import type { Eintrag, Fassung, Stand } from './arten'
+import { FELDER, inGruppen, lieferGruppe } from './arten'
+import type { Eintrag, Fassung, Stand, Status } from './arten'
 
 /** Ebene der Eintrags-Überschrift; Überschriften im Text kommen darunter. */
 const EINTRAG_EBENE = 3
@@ -80,8 +80,8 @@ function fassungsBlock(fassungen: Fassung[]): string {
   return `Fassungen, älteste zuerst:\n\n${bloecke.join('\n\n')}`
 }
 
-/** Ein ganzer Block: Überschrift, Kopfzeile, Text und auf Wunsch die Fassungen. */
-export function block(e: Eintrag, fassungen?: Fassung[]): string {
+/** Ein Eintrag als ganzer Block: Überschrift, Kopfzeile, Text und auf Wunsch die Fassungen. */
+export function eintragsBlock(e: Eintrag, fassungen?: Fassung[]): string {
   const teile = [kopf(e)]
   if (e.stand.text) teile[0] += `\n${stufeHerab(e.stand.text)}`
   if (fassungen?.length) teile.push(fassungsBlock(fassungen))
@@ -89,31 +89,24 @@ export function block(e: Eintrag, fassungen?: Fassung[]): string {
 }
 
 /**
+ * Der Rang eines Status innerhalb einer Gruppe: was gilt, zuerst. Anders als die
+ * Reihenfolge in `STATUS` (die des Lebenslaufs) steht `aktiv` vor `vorgeschlagen`.
+ */
+const STATUS_RANG: Record<Status, number> = { aktiv: 0, vorgeschlagen: 1, erledigt: 2, verworfen: 3 }
+
+/**
  * Einträge gruppiert und sortiert nach der Registry, je Gruppe mit Überschrift
  * (`## Regeln`). Innerhalb der Gruppe: nach Art, dann Status (geltendes zuerst), dann
  * in der Reihenfolge des Anlegens.
  */
 export function gruppiert(eintraege: Eintrag[], fassungen?: Map<string, Fassung[]>): string {
-  const statusRang = (e: Eintrag) => {
-    const rang = ['aktiv', 'vorgeschlagen', 'erledigt', 'verworfen'].indexOf(e.stand.status)
-    return rang === -1 ? STATUS.length : rang
-  }
   const sortiert = [...eintraege].sort((a, b) =>
     lieferGruppe(a.art).reihenfolge - lieferGruppe(b.art).reihenfolge
     || a.art.localeCompare(b.art)
-    || statusRang(a) - statusRang(b)
+    || STATUS_RANG[a.stand.status] - STATUS_RANG[b.stand.status]
     || a.nr - b.nr,
   )
-
-  const gruppen: string[] = []
-  let aktuelle: string | undefined
-  for (const e of sortiert) {
-    const { gruppe } = lieferGruppe(e.art)
-    if (gruppe !== aktuelle) {
-      gruppen.push(`## ${gruppe}`)
-      aktuelle = gruppe
-    }
-    gruppen.push(block(e, fassungen?.get(e.id)))
-  }
-  return gruppen.join('\n\n')
+  return inGruppen(sortiert, e => e.art)
+    .flatMap(({ gruppe, glieder }) => [`## ${gruppe}`, ...glieder.map(e => eintragsBlock(e, fassungen?.get(e.id)))])
+    .join('\n\n')
 }

@@ -11,16 +11,21 @@ import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
 import { PRUEFUNGEN } from '@shared/steuerung/arten'
+import { SteuerungStore } from '@shared/steuerung/steuerungStore'
+import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steuerung/trainingsbuch'
 
 import { d1Sqlite } from '../../test/d1Sqlite'
-import { buildMcpServer, TOOL_TRAININGSBUCH_SCHREIBEN as SCHREIBEN, TOOL_TRAININGSBUCH_SUCHEN as SUCHEN } from './mcpServer'
+import { buildMcpServer } from './mcpServer'
 import type { McpKontext } from './mcpServer'
 
 /**
  * Das Trainingsbuch aus Einträgen mit Fassungen (Issue #89, Spec #94), getestet an
  * **einer** Naht: dem MCP-Server. Rein gehen Tool-Aufrufe, raus kommt das Markdown, das
  * Claude liest. Kein Test greift auf Store, Schema oder SQL zu, auch nicht zum
- * Vorbelegen — Einträge entstehen über das Schreib-Tool, wie im Chat.
+ * Vorbelegen — Einträge entstehen über das Schreib-Tool, wie im Chat. Ausnahme ist,
+ * wie beim Archiv der Aktivitäten, was kein Tool mehr schreibt: Der Altbestand (alte
+ * Grundlagen und Wochen) entsteht seit #97 nirgends mehr neu und wird über den Store
+ * vorbelegt, dem die alten Tabellen gehören (`altbestand`).
  *
  * Je Prüfung der Art-Registry gibt es genau einen Test, benannt nach ihr (ADR-0015);
  * der letzte Test hier hält das fest.
@@ -155,10 +160,10 @@ async function woche(kw: string, argumente: Record<string, unknown> = {}, client
 }
 
 /** Der Anhang eines Verfahrens: der letzte Text-Block hinter dem Verfahrenstext. */
-async function anhang(name = 'get_playbook_week'): Promise<string | undefined> {
+async function anhang(name = 'get_playbook'): Promise<string | undefined> {
   const { content } = await claude.callTool({ name, arguments: {} }) as { content: { text: string }[] }
-  // Verfahren und Buchregeln stehen immer da (#95); alles danach ist der Anhang.
-  return content.length > 2 ? content.at(-1)!.text : undefined
+  // Das Verfahren steht immer da (ADR-0016: mit den Buchregeln in einem Text); alles danach ist der Anhang.
+  return content.length > 1 ? content.at(-1)!.text : undefined
 }
 
 /** Eine Aktivität, wie der Import des Garmin-Kontexts sie archiviert. */
@@ -194,6 +199,15 @@ async function archiviere(aktivitaeten: Aktivitaet[], koerperdaten: Koerperdaten
   for (const a of aktivitaeten) await archiv.schreibe('paul', a, { original: null, detail: '{}', verlaeufe: null })
   await archiv.markiereTage('paul', ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'])
   for (const k of koerperdaten) await new KoerperdatenArchive(db).upsert('paul', k.date, k)
+}
+
+/**
+ * Belegt den Altbestand vor: Grundlagen und Wochen im alten Format, wie sie vor dem
+ * Umstieg mit den alten Schreib-Tools entstanden sind (seit #97 entfallen).
+ */
+const altbestand = {
+  grundlagen: (content: string) => new SteuerungStore(db).setPlan('paul', content),
+  woche: (kw: string, content: string) => new SteuerungStore(db).setWoche('paul', kw, content),
 }
 
 beforeEach(async () => {
@@ -642,7 +656,7 @@ describe('Schreiben', () => {
     expect(antwort.isError).toBe(false)
     expect(antwort.text).toContain(`Sperre an ${id} aufgehoben`)
     expect(antwort.text).not.toContain('sperre: true')
-    const verfahren = alsAntwort(await claude.callTool({ name: 'get_playbook_week', arguments: {} })).text
+    const verfahren = alsAntwort(await claude.callTool({ name: 'get_playbook', arguments: {} })).text
     expect(verfahren).not.toContain('## Sperren')
   })
 })
@@ -715,7 +729,7 @@ describe('Verfahren tragen die Grundlagen', () => {
   const verfahren = async (name: string) =>
     alsAntwort(await claude.callTool({ name, arguments: {} }))
 
-  for (const name of ['get_playbook_week', 'get_playbook_season']) {
+  for (const name of ['get_playbook']) {
     it(`${name} zeigt eine geänderte Regel in ihrer neuen Fassung`, async () => {
       const [id] = await lege([{ ...REGEL, text: 'RHR ≤ 55.' }])
       stelleUhr('2026-12-10T10:00:00Z')
@@ -754,9 +768,9 @@ describe('Verfahren tragen die Grundlagen', () => {
   }
 
   it('hängt bei leerem Buch nichts an', async () => {
-    const ergebnis = await claude.callTool({ name: 'get_playbook_week', arguments: {} })
+    const ergebnis = await claude.callTool({ name: 'get_playbook', arguments: {} })
 
-    expect((ergebnis.content as unknown[]).length).toBe(2)
+    expect((ergebnis.content as unknown[]).length).toBe(1)
     expect(await anhang()).toBeUndefined()
   })
 
@@ -828,7 +842,7 @@ describe('Grundlagen', () => {
       { art: 'entscheidung', titel: 'Geltende Entscheidung', status: 'aktiv', urheber: 'athlet' },
     ])
 
-    for (const name of ['get_playbook_week', 'get_playbook_season']) {
+    for (const name of ['get_playbook']) {
       const text = (await anhang(name))!
       expect(text).toContain('### Geltende Entscheidung')
       for (const titel of ['Form vom Sommer', 'Abgesagter Lauf', 'Alter Block', 'Veralteter Begriff', 'Erledigte Frage',
@@ -872,7 +886,7 @@ describe('Zu klären', () => {
       { ...BLOCK, titel: 'Winterblock', von_kw: '2026-W49', bis_kw: '2027-W04' },
     ])
 
-    for (const name of ['get_playbook_week', 'get_playbook_season']) {
+    for (const name of ['get_playbook']) {
       const text = (await anhang(name))!
       const zuKlaeren = text.slice(text.indexOf(ZU_KLAEREN), text.indexOf('\n## ', text.indexOf(ZU_KLAEREN) + 1))
 
@@ -957,9 +971,6 @@ describe('Zu klären', () => {
 
 describe('Wochen', () => {
   const OFFENER_PUNKT = { art: 'offener_punkt', titel: 'Laktattest buchen', woche: '2026-W49', status: 'aktiv', urheber: 'claude' }
-
-  /** Claude legt eine Woche im alten Format an, wie vor dem Umstieg. */
-  const legacyWoche = (kw: string, content: string) => claude.callTool({ name: 'set_week', arguments: { kw, content } })
 
   it('Tag und Meldung bekommen ihre Woche aus dem Datum', async () => {
     const antwort = await schreibe([TAG, { ...MELDUNG, datum: '2027-01-01T08:00' }])
@@ -1052,7 +1063,7 @@ describe('Wochen', () => {
 
   it('eine Legacy-Woche wird unverändert geliefert', async () => {
     const markdown = '# KW 48\n\n## Plan\n| Tag | Soll |\n|---|---|\n| Mo | Ruhe |\n'
-    await legacyWoche('2026-W48', markdown)
+    await altbestand.woche('2026-W48', markdown)
 
     expect((await woche('2026-W48')).text).toBe(markdown)
     expect((await woche('2026-W47')).text).toBe('')
@@ -1060,7 +1071,7 @@ describe('Wochen', () => {
 
   it('eine Umstiegswoche liefert zuerst das Markdown, darunter die Einträge', async () => {
     const markdown = '# KW 50\n\n## Entwurf\nMo Ruhe, Di Schwelle'
-    await legacyWoche('2026-W50', markdown)
+    await altbestand.woche('2026-W50', markdown)
     const [tag] = await lege([TAG])
 
     const text = (await woche('2026-W50')).text
@@ -1071,8 +1082,8 @@ describe('Wochen', () => {
   })
 
   it('die Wochenliste enthält alte und neue Wochen, jede einmal, aufsteigend', async () => {
-    await legacyWoche('2026-W50', '# KW 50')
-    await legacyWoche('2026-W48', '# KW 48')
+    await altbestand.woche('2026-W50', '# KW 50')
+    await altbestand.woche('2026-W48', '# KW 48')
     await lege([
       TAG,
       { ...WOCHENKOPF, woche: '2026-W51' },
@@ -1220,7 +1231,7 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
 
   it('eine Legacy-Woche bekommt das Ist unter ihr Markdown', async () => {
     const markdown = '# KW 49\n\n## Plan\nMo Ruhe'
-    await claude.callTool({ name: 'set_week', arguments: { kw: '2026-W49', content: markdown } })
+    await altbestand.woche('2026-W49', markdown)
     await new AktivitaetArchive(db, BUCKET).schreibe('paul', aktivitaet(900, '2026-12-01'), { original: null, detail: '{}', verlaeufe: null })
 
     const text = (await woche('2026-W49')).text
@@ -1244,8 +1255,7 @@ describe('get_training_profile', () => {
     expect(profil.text).toContain('## Zu klären')
     expect(profil.text).toContain('### Form')
     expect(profil.text).toContain('## Sperren')
-    expect(profil.text).toBe(await anhang('get_playbook_week'))
-    expect(profil.text).toBe(await anhang('get_playbook_season'))
+    expect(profil.text).toBe(await anhang('get_playbook'))
   })
 
   it('ist leer, solange das Buch leer ist', async () => {
@@ -1257,10 +1267,8 @@ describe('Umzug der alten Grundlagen', () => {
   const ALT = '# Grundlagen\n## Ziel\nHerbstmarathon unter 3:00.'
 
   async function legeLegacy(wochen: string[] = []): Promise<void> {
-    await claude.callTool({ name: 'set_training_profile', arguments: { content: ALT } })
-    for (const kw of wochen) {
-      await claude.callTool({ name: 'set_week', arguments: { kw, content: `# ${kw}\nalt` } })
-    }
+    await altbestand.grundlagen(ALT)
+    for (const kw of wochen) await altbestand.woche(kw, `# ${kw}\nalt`)
   }
 
   async function schliesseAb(eintraege: Record<string, unknown>[] = []): Promise<Antwort> {
@@ -1284,7 +1292,7 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).toContain('Herbstmarathon unter 3:00.')
     expect(text).not.toContain('# Trainingsbuch: Grundlagen dieses Athleten')
     expect((await rufe('get_training_profile')).text).toBe(text)
-    expect(await anhang('get_playbook_season')).toBe(text)
+    expect(await anhang('get_playbook')).toBe(text)
   })
 
   it('liefert neue Grundlagen ohne Umzugsanleitung', async () => {

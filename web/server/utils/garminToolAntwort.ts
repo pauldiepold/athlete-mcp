@@ -306,7 +306,7 @@ export async function garminAktivitaetenZeitraum(
 }
 
 /**
- * Der Vorspann der Verfahren `get_playbook_week` und `get_playbook_season` (Issue #82):
+ * Der Vorspann des Verfahrens `get_playbook` (Issue #82):
  * ein eigener Text-Block **vor** dem Verfahren, solange kein gültiger Key da ist, oder
  * die Zeile des fälligen Ablauf-Hinweises. Mit gültigem Key: nichts.
  *

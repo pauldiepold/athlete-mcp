@@ -10,7 +10,7 @@
  * Art-Registry (`arten.ts`).
  */
 
-import type { Eintrag, Fassung, Stand, Status, Urheber } from './arten'
+import type { Art, Eintrag, Fassung, Stand, Status, Urheber } from './arten'
 
 /** Eine Zeile aus `steuerung_fassung`, wie D1 sie liefert. */
 interface FassungsZeile {
@@ -77,7 +77,8 @@ export class TrainingsbuchStore {
         + 'ORDER BY e.nr',
       )
       .bind(userId)
-      .all<FassungsZeile & { eintrag_nr: number, art: string }>()
+      // Die Art ist eine aus dem Enum: Geschrieben wird nur, was die Registry geprüft hat.
+      .all<FassungsZeile & { eintrag_nr: number, art: Art }>()
     return results.map(z => ({ id: z.eintrag_id, nr: z.eintrag_nr, art: z.art, stand: standAus(z), zeitpunkt: z.zeitpunkt }))
   }
 

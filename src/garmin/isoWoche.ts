@@ -83,3 +83,27 @@ export function wochenZeitraum(kw: string): { von: string; bis: string } {
     bis: sonntag.toISOString().slice(0, 10),
   };
 }
+
+/** Der Tag `tage` Kalendertage nach `datum` (negativ: davor), auf UTC-Mitternacht. */
+function versetzt(datum: string, tage: number): string {
+  const d = new Date(`${datum}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + tage);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Die sieben Tage der Woche `kw` als Liste, Montag zuerst — für die Woche des
+ * Trainingsbuchs, die je Tag Soll und Ist nebeneinanderstellt (`steuerung/woche.ts`).
+ */
+export function wochenTage(kw: string): string[] {
+  const { von } = wochenZeitraum(kw);
+  return Array.from({ length: 7 }, (_, i) => versetzt(von, i));
+}
+
+/**
+ * Der Tag `tage` Kalendertage vor `datum` — für Fristen des Trainingsbuchs, etwa
+ * „seit mehr als 14 Tagen vorgeschlagen“ unter *Zu klären*.
+ */
+export function tageVor(datum: string, tage: number): string {
+  return versetzt(datum, -tage);
+}

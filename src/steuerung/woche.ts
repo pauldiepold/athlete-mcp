@@ -27,11 +27,10 @@
 import type { PlannedWorkout } from '../finalsurge/formatWorkout'
 import type { Aktivitaet } from '../garmin/formatAktivitaet'
 import type { Koerperdaten } from '../garmin/formatKoerperdaten'
-import { addDays } from '../garmin/koerperdatenNachlauf'
-import { wochenZeitraum } from '../garmin/isoWoche'
-import { beschreibung, lieferGruppe } from './arten'
+import { wochenTage, wochenZeitraum } from '../garmin/isoWoche'
+import { beschreibung, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
-import { block, gruppiert } from './lieferformat'
+import { eintragsBlock, gruppiert } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN } from './trainingsbuch'
 import { TrainingsbuchStore } from './trainingsbuchStore'
@@ -205,8 +204,8 @@ export async function leseWoche(
 
   const workouts = coachPlan.lage === 'da' ? coachPlan.workouts : []
   const koerperNachDatum = new Map(ist.koerperdaten.map(k => [k.date, k]))
-  const tage: TagDerWoche[] = WOCHENTAGE.map((wochentag, i) => {
-    const datum = addDays(von, i)
+  const tage: TagDerWoche[] = wochenTage(kw).map((datum, i) => {
+    const wochentag = WOCHENTAGE[i]!
     const koerper = koerperNachDatum.get(datum)
     // Ein Tag ohne einen einzigen Wert (Uhr nicht getragen) hat keine Körperdaten.
     const k = koerper ? kurz(koerper) : null
@@ -418,12 +417,8 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
     dauer(w.summe.dauer_s),
   )}`)
 
-  let gruppe: string | undefined
-  for (const k of w.kopf) {
-    const g = lieferGruppe(k.eintrag.art).gruppe
-    if (g !== gruppe) ausgabe.push(`## ${g}`)
-    gruppe = g
-    ausgabe.push(block(k.eintrag, k.fassungen))
+  for (const { gruppe, glieder } of inGruppen(w.kopf, k => k.eintrag.art)) {
+    ausgabe.push(`## ${gruppe}`, ...glieder.map(k => eintragsBlock(k.eintrag, k.fassungen)))
   }
 
   for (const t of w.tage) {
@@ -433,15 +428,15 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
       ...(t.koerperdaten ? [koerperZeile(t.koerperdaten)].filter((z): z is string => z !== null) : []),
     ]
     const bloecke: string[] = []
-    if (t.tag) bloecke.push(block(t.tag.eintrag, t.tag.fassungen))
+    if (t.tag) bloecke.push(eintragsBlock(t.tag.eintrag, t.tag.fassungen))
     if (t.nochNichtBesprochen) bloecke.push('**Schlüsseleinheit noch nicht besprochen:** Keine Aktivität dieses Tages hat eine Bewertung.')
     for (const a of t.aktivitaeten) {
-      bloecke.push(aktivitaetBlock(a.aktivitaet, runden), ...a.darunter.map(e => block(e.eintrag, e.fassungen)))
+      bloecke.push(aktivitaetBlock(a.aktivitaet, runden), ...a.darunter.map(e => eintragsBlock(e.eintrag, e.fassungen)))
     }
-    bloecke.push(...t.darunter.map(e => block(e.eintrag, e.fassungen)))
+    bloecke.push(...t.darunter.map(e => eintragsBlock(e.eintrag, e.fassungen)))
     for (const e of t.ohneAktivitaet) {
       bloecke.push(`Die Aktivität ${e.eintrag.stand.aktivitaet_id} steht nicht in dieser Woche (zusammengelegt, gelöscht oder gerade nicht geholt); `
-        + `der folgende Eintrag steht deshalb unter seinem Tag.\n\n${block(e.eintrag, e.fassungen)}`)
+        + `der folgende Eintrag steht deshalb unter seinem Tag.\n\n${eintragsBlock(e.eintrag, e.fassungen)}`)
     }
     if (zeilen.length === 0 && bloecke.length === 0) continue
     ausgabe.push(`## ${t.wochentag}, ${t.datum}`, ...(zeilen.length ? [zeilen.join('\n')] : []), ...bloecke)
@@ -449,12 +444,9 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
 
   if (w.uebrige.length > 0) ausgabe.push(gruppiert(w.uebrige.map(e => e.eintrag), fassungenVon(w.uebrige)))
 
-  gruppe = undefined
-  for (const e of w.ausFrueherenWochen) {
-    const g = `${lieferGruppe(e.eintrag.art).gruppe} früherer Wochen`
-    if (g !== gruppe) ausgabe.push(`## ${g}`, 'Aktiv, bis sie erledigt sind; die Herkunftswoche steht in `woche`.')
-    gruppe = g
-    ausgabe.push(block(e.eintrag, e.fassungen))
+  for (const { gruppe, glieder } of inGruppen(w.ausFrueherenWochen, e => e.eintrag.art)) {
+    ausgabe.push(`## ${gruppe} früherer Wochen`, 'Aktiv, bis sie erledigt sind; die Herkunftswoche steht in `woche`.',
+      ...glieder.map(e => eintragsBlock(e.eintrag, e.fassungen)))
   }
   return ausgabe.join('\n\n')
 }

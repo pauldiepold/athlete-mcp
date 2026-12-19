@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isValidKw } from "../steuerung/steuerungStore.js";
-import { isoWoche, wochenZeitraum } from "./isoWoche.js";
+import { isoWoche, tageVor, wochenTage, wochenZeitraum } from "./isoWoche.js";
 
 /** Jeder Kalendertag von `von` bis `bis` (inklusive). */
 function tageVon(von: string, bis: string): string[] {
@@ -158,5 +158,22 @@ describe("wochenZeitraum", () => {
   it("wirft bei einem Wochen-Key, der keiner ist", () => {
     expect(() => wochenZeitraum("2026-6")).toThrow();
     expect(() => wochenZeitraum("")).toThrow();
+  });
+});
+
+describe("wochenTage", () => {
+  it("liefert die sieben Tage der Woche, Montag zuerst, auch über den Jahreswechsel", () => {
+    expect(wochenTage("2020-W53")).toEqual([
+      "2020-12-28", "2020-12-29", "2020-12-30", "2020-12-31",
+      "2021-01-01", "2021-01-02", "2021-01-03",
+    ]);
+  });
+});
+
+describe("tageVor", () => {
+  it("rechnet Kalendertage zurück, über Monats- und Jahresgrenzen", () => {
+    expect(tageVor("2026-12-10", 14)).toBe("2026-11-26");
+    expect(tageVor("2027-01-05", 14)).toBe("2026-12-22");
+    expect(tageVor("2024-03-01", 1)).toBe("2024-02-29");
   });
 });
