@@ -80,11 +80,15 @@ function fassungsBlock(fassungen: Fassung[]): string {
   return `Fassungen, älteste zuerst:\n\n${bloecke.join('\n\n')}`
 }
 
-/** Ein Eintrag als ganzer Block: Überschrift, Kopfzeile, Text und auf Wunsch die Fassungen. */
+/**
+ * Ein Eintrag als ganzer Block: Überschrift, Kopfzeile, Text und auf Wunsch die Fassungen.
+ * Die Fassungen stehen nur da, wo es mehr als eine gibt: Eine einzige ist der Eintrag
+ * selbst, sie zu wiederholen verdoppelte nur die Antwort (Issue #110).
+ */
 export function eintragsBlock(e: Eintrag, fassungen?: Fassung[]): string {
   const teile = [kopf(e)]
   if (e.stand.text) teile[0] += `\n${stufeHerab(e.stand.text)}`
-  if (fassungen?.length) teile.push(fassungsBlock(fassungen))
+  if (fassungen && fassungen.length > 1) teile.push(fassungsBlock(fassungen))
   return teile.join('\n\n')
 }
 

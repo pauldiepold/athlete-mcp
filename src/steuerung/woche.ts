@@ -17,7 +17,9 @@
  * Ist und Coach-Plan liest die Woche nicht selbst: Sie kommen über `WochenQuellen` von
  * außen, aus den Read-Throughs des Garmin-Kontexts und der Stelle, die auch
  * `get_planned_workouts` nutzt (`web/server/utils/wochenQuellen.ts`). Hier steht keine
- * eigene Lese-Logik für sie.
+ * eigene Lese-Logik für sie. Einzige Berührung mit dem Archiv: `listeWochen` fragt über
+ * `tageMitAktivitaet` (Garmin-Kontext, nur D1, kein Live-Abruf), an welchen Tagen es
+ * Aktivitäten gibt (#110). Die SQL dazu steht im Garmin-Kontext, nicht hier.
  *
  * Welche Art wo steht, sagt die Art-Registry (`inDerWoche`, `inSpaeterenWochen`,
  * `bespricht`); hier steht keine Liste von Arten. Die Kalenderrechnung steht nur in
@@ -25,9 +27,13 @@
  */
 
 import type { PlannedWorkout } from '../finalsurge/formatWorkout'
+import { tageMitAktivitaet } from '../garmin/aktivitaetArchive'
+import { LAUF_SPORT, sportName } from '../garmin/formatAktivitaet'
 import type { Aktivitaet } from '../garmin/formatAktivitaet'
 import type { Koerperdaten } from '../garmin/formatKoerperdaten'
-import { wochenTage, wochenZeitraum } from '../garmin/isoWoche'
+import { isoWoche, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
+import { trainingsUmfang } from '../garmin/trainingsUmfang'
+import type { WochenUmfang } from '../garmin/trainingsUmfang'
 import { beschreibung, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
 import { eintragsBlock, gruppiert } from './lieferformat'
@@ -117,11 +123,24 @@ export interface AusFruehererWoche extends WochenEintrag {
   herkunft: string
 }
 
-/** Die Summe der Aktivitäten der Woche. */
-export interface Wochensumme {
+/** Die Summe der Aktivitäten einer Sportart. */
+export interface SportSumme {
+  /** Deutscher Name der groben Sportart (`Laufen`, `Rad` …). */
+  sport: string
   aktivitaeten: number
   distanz_km: number
   dauer_s: number
+}
+
+/**
+ * Die Summe der Woche, getrennt nach Laufen und Sonstigem (Issue #110): Die Lauf-km sind
+ * die Zahl, mit der das Trainingsverfahren rechnet. Was Laufen ist, sagt `istLauf`.
+ */
+export interface Wochensumme {
+  /** Alle Läufe; ohne einen einzigen steht hier eine Summe aus Nullen. */
+  laufen: SportSumme
+  /** Je andere Sportart eine Summe, die meisten Aktivitäten zuerst. */
+  sonstige: SportSumme[]
 }
 
 /** Eine Kalenderwoche, zusammengesetzt aus altem Markdown, Einträgen, Ist und Coach-Plan. */
@@ -143,10 +162,47 @@ export interface Woche {
   ausFrueherenWochen: AusFruehererWoche[]
   /** Summe aller Aktivitäten der Woche. */
   summe: Wochensumme
-  /** Lage des Coach-Plans; bei `nicht-verbunden` und `ausgefallen` mit Satz. */
-  coachPlan: Exclude<CoachPlan, { lage: 'da' }> | { lage: 'da' }
+  /**
+   * Lage des Coach-Plans; bei `nicht-verbunden`, `ausgefallen` und `leer` mit Satz. `leer`:
+   * Final Surge ist verbunden und hat geantwortet, für die Woche steht aber nichts drin.
+   */
+  coachPlan: Exclude<CoachPlan, { lage: 'da' }> | { lage: 'da' } | { lage: 'leer', satz: string }
   /** Hinweise zum Ist (Garmin), ohne Wiederholungen. */
   hinweise: string[]
+}
+
+/** Der Satz zu einer verbundenen, aber leeren Coach-Plan-Woche. */
+export const COACH_PLAN_LEER = 'Coach-Plan: für diese Woche nichts eingetragen.'
+
+/** Eine Zeile aus `trainingsUmfang` als Summe der Woche, mit deutschem Namen. */
+function sportSumme(z: WochenUmfang): SportSumme {
+  return { sport: sportName(z.sport), aktivitaeten: z.count, distanz_km: z.distance_km, dauer_s: Math.round(z.duration_s) }
+}
+
+/**
+ * Laufen zuerst, darunter je andere Sportart eine Summe. Gerechnet wird über
+ * `trainingsUmfang`, dieselbe Rechnung wie hinter `get_training_load`: Die Aktivitäten
+ * liegen alle in einer Woche, es kommt also eine Zeile je Sportart heraus.
+ */
+function wochensumme(aktivitaeten: Aktivitaet[]): Wochensumme {
+  const zeilen = trainingsUmfang(aktivitaeten).map(sportSumme)
+  const laufen = sportName(LAUF_SPORT)
+  return {
+    laufen: zeilen.find(z => z.sport === laufen) ?? { sport: laufen, aktivitaeten: 0, distanz_km: 0, dauer_s: 0 },
+    sonstige: zeilen.filter(z => z.sport !== laufen)
+      .sort((a, b) => b.aktivitaeten - a.aktivitaeten || a.sport.localeCompare(b.sport)),
+  }
+}
+
+/** Die Zeilen der Summe in ihrer Reihenfolge: Laufen, dann das Übrige. */
+export function summenZeilen(summe: Wochensumme): SportSumme[] {
+  return [summe.laufen, ...summe.sonstige]
+}
+
+/** Die Lage des Coach-Plans, wie die Woche sie zeigt: eine leere Antwort ist eine eigene Lage. */
+function lageDerWoche(coachPlan: CoachPlan): Woche['coachPlan'] {
+  if (coachPlan.lage !== 'da') return coachPlan
+  return coachPlan.workouts.length > 0 ? { lage: 'da' } : { lage: 'leer', satz: COACH_PLAN_LEER }
 }
 
 const WOCHENTAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
@@ -258,12 +314,6 @@ export async function leseWoche(
       || a.stand.woche!.localeCompare(b.stand.woche!) || a.nr - b.nr)
     .map(e => ({ ...mit(e), herkunft: e.stand.woche! }))
 
-  const summe: Wochensumme = {
-    aktivitaeten: ist.aktivitaeten.length,
-    distanz_km: Math.round(ist.aktivitaeten.reduce((s, a) => s + (a.distance_km ?? 0), 0) * 100) / 100,
-    dauer_s: Math.round(ist.aktivitaeten.reduce((s, a) => s + (a.duration_s ?? 0), 0)),
-  }
-
   return {
     kw,
     von,
@@ -273,24 +323,26 @@ export async function leseWoche(
     tage,
     uebrige,
     ausFrueherenWochen,
-    summe,
-    coachPlan: coachPlan.lage === 'da' ? { lage: 'da' } : coachPlan,
+    summe: wochensumme(ist.aktivitaeten),
+    coachPlan: lageDerWoche(coachPlan),
     hinweise: [...new Set(ist.hinweise)],
   }
 }
 
 /**
- * Die Wochen des Athleten, alte und neue, jede einmal, aufsteigend: jede KW mit altem
- * Markdown oder mit einem eigenen Eintrag, der nicht verworfen ist — also genau die, in
- * denen `leseWoche` etwas Eigenes zeigt.
+ * Die Wochen des Athleten, jede einmal, aufsteigend: jede KW mit altem Markdown, mit einem
+ * eigenen Eintrag, der nicht verworfen ist, oder mit Aktivitäten im Archiv (Issue #110) —
+ * also die, in denen `leseWoche` etwas zeigt. Der Coach-Plan zählt nicht: Er steht auch in
+ * Wochen, die noch kommen, und ist nicht das Buch des Athleten.
  */
 export async function listeWochen(db: D1Database, userId: string): Promise<string[]> {
-  const [legacy, eintraege] = await Promise.all([
+  const [legacy, eintraege, tage] = await Promise.all([
     new SteuerungStore(db).listWochen(userId),
     new TrainingsbuchStore(db).eintraege(userId),
+    tageMitAktivitaet(db, userId),
   ])
   const neue = eintraege.filter(e => e.stand.woche !== null && e.stand.status !== 'verworfen').map(e => e.stand.woche!)
-  return [...new Set([...legacy, ...neue])].sort()
+  return [...new Set([...legacy, ...neue, ...tage.map(isoWoche)])].sort()
 }
 
 // ---------------------------------------------------------------------------
@@ -331,6 +383,11 @@ function koerperZeile(k: KoerperdatenKurz): string | null {
     && `Body Battery +${k.body_battery_geladen ?? '?'}/−${k.body_battery_verbraucht ?? '?'}`,
   )
   return zeile ? `Körperdaten: ${zeile}` : null
+}
+
+/** Eine Zeile der Wochensumme: `Laufen: 4 · 34.34 km · 3:04:41`. */
+function summenZeile(s: SportSumme): string {
+  return `${s.sport}: ${teile(String(s.aktivitaeten), km(s.distanz_km), dauer(s.dauer_s))}`
 }
 
 /** Eine Zeile Coach-Plan je Workout. */
@@ -396,7 +453,8 @@ function fassungenVon(liste: WochenEintrag[]): Map<string, Fassung[]> | undefine
  *   zusammengesetzte Woche mit Ist und Einträgen.
  */
 export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolean } = {}): string {
-  const problem = w.hinweise.length > 0 || w.coachPlan.lage === 'ausgefallen'
+  // Ein leerer Coach-Plan ist eine Auskunft (nichts eingetragen), kein leeres Ergebnis.
+  const problem = w.hinweise.length > 0 || w.coachPlan.lage === 'ausgefallen' || w.coachPlan.lage === 'leer'
   if (!hatEigene(w) && w.ausFrueherenWochen.length === 0 && !hatIstOderPlan(w) && !problem) return w.legacy ?? ''
 
   const ausgabe: string[] = []
@@ -411,11 +469,7 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
   const hinweise = [...w.hinweise, ...(w.coachPlan.lage === 'da' ? [] : [w.coachPlan.satz])]
   if (hinweise.length > 0) ausgabe.push(hinweise.map(h => `> ${h.replace(/\n/g, '\n> ')}`).join('\n>\n'))
 
-  ausgabe.push(`Summe der Woche: ${teile(
-    `${w.summe.aktivitaeten} ${w.summe.aktivitaeten === 1 ? 'Aktivität' : 'Aktivitäten'}`,
-    km(w.summe.distanz_km),
-    dauer(w.summe.dauer_s),
-  )}`)
+  ausgabe.push(['Summe der Woche:', ...summenZeilen(w.summe).map(summenZeile)].join('\n'))
 
   for (const { gruppe, glieder } of inGruppen(w.kopf, k => k.eintrag.art)) {
     ausgabe.push(`## ${gruppe}`, ...glieder.map(k => eintragsBlock(k.eintrag, k.fassungen)))

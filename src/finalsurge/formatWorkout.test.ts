@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { formatWorkout } from "./formatWorkout.js";
+import { formatWorkout, coachPlanAus } from "./formatWorkout.js";
 
 import quality from "../../test/fixtures/quality-subthreshold.json";
 import restDay from "../../test/fixtures/rest-day.json";
 import raceTermin from "../../test/fixtures/race-termin.json";
 import raceFlag from "../../test/fixtures/race-flag.json";
 import easyRegen from "../../test/fixtures/easy-regen.json";
+import uebernommenerLauf from "../../test/fixtures/uebernommener-lauf.json";
+import coachEinheitAbsolviert from "../../test/fixtures/coach-einheit-absolviert.json";
 
 describe("formatWorkout", () => {
   it("mappt ein Qualitätstraining auf die Plan-Felder", () => {
@@ -80,5 +82,30 @@ describe("formatWorkout", () => {
     for (const istFeld of ["Laps", "hr_avg", "hr_max", "pace", "power_avg", "MapURL"]) {
       expect(serialized).not.toContain(istFeld);
     }
+  });
+});
+
+describe("coachPlanAus", () => {
+  it("lässt einen aus der Uhr übernommenen Lauf ohne Coach-Vorgabe weg (Issue #110)", () => {
+    expect(coachPlanAus([uebernommenerLauf as any])).toEqual([]);
+  });
+
+  it("behält eine absolvierte Coach-Einheit, die Final Surge mit dem Lauf zusammengeführt hat", () => {
+    const [einheit] = coachPlanAus([coachEinheitAbsolviert as any]);
+
+    expect(einheit?.name).toBe("40' easy + Strides !!!");
+    expect(einheit?.description).toContain("6 Strides");
+  });
+
+  it("behält Ruhetage, Termine, Rennen und geplante Einheiten des Teams", () => {
+    const plan = coachPlanAus([restDay, raceTermin, raceFlag, quality, easyRegen, uebernommenerLauf] as any[]);
+
+    expect(plan.map((w) => w.date)).toEqual([
+      formatWorkout(restDay as any).date,
+      formatWorkout(raceTermin as any).date,
+      formatWorkout(raceFlag as any).date,
+      formatWorkout(quality as any).date,
+      formatWorkout(easyRegen as any).date,
+    ]);
   });
 });

@@ -28,6 +28,19 @@ import type { Aktivitaet } from "./formatAktivitaet.js";
  */
 const IDS_JE_ABFRAGE = 90;
 
+/**
+ * Die Tage, an denen ein Athlet Aktivitäten im Archiv hat, aufsteigend, jeder einmal.
+ * Ohne Bucket, weil nur D1 gefragt wird: Die Wochenliste des Trainingsbuchs braucht nur
+ * die Daten (Issue #110).
+ */
+export async function tageMitAktivitaet(db: D1Database, userId: string): Promise<string[]> {
+  const { results } = await db
+    .prepare("SELECT DISTINCT date FROM aktivitaet WHERE user_id = ? ORDER BY date")
+    .bind(userId)
+    .all<{ date: string }>();
+  return results.map((r) => r.date);
+}
+
 export class AktivitaetArchive implements AktivitaetStore {
   constructor(
     private readonly db: D1Database,

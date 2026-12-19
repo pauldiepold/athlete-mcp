@@ -396,8 +396,8 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       annotations: LESEN_INTERN,
       description:
         'Listet die Wochen des Trainingsbuchs als JSON-Array von Wochen-Keys (kw, YYYY-Www, '
-        + 'aufsteigend; leer, wenn es keine gibt): Wochen im alten Format und Wochen mit '
-        + 'Einträgen, jede einmal. Lesen mit get_week.',
+        + 'aufsteigend; leer, wenn es keine gibt): Wochen im alten Format, Wochen mit '
+        + 'Einträgen und Wochen mit Aktivitäten aus Garmin, jede einmal. Lesen mit get_week.',
       inputSchema: {},
     },
     async () => text(JSON.stringify(await listeWochen(db, userId))),
@@ -414,15 +414,17 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         + 'Körperdaten kompakt (Ruhepuls, HRV, Schlaf, Stress, Body Battery), den Tag (das '
         + 'vereinbarte Soll; fehlt er, ist der Coach-Plan das Soll) und die Aktivitäten aus '
         + 'Garmin mit ihrer aktivitaet_id, unter jeder Aktivität ihre Meldungen und ihre '
-        + 'Bewertung. Dazu die Summe der Woche (Aktivitäten, km, Zeit), die übrigen Einträge '
+        + 'Bewertung. Dazu die Summe der Woche (zuerst Laufen mit Anzahl, km und Zeit, darunter '
+        + 'je andere Sportart eine Zeile), die übrigen Einträge '
         + 'der Woche und alle noch aktiven offenen Punkte früherer Wochen mit ihrer '
         + 'Herkunftswoche. Ein Tag mit Schlüsseleinheit ohne Bewertung ist als „noch nicht '
         + 'besprochen“ markiert. Aktivitäten kommen archive-first, heute und gestern immer '
         + 'live; get_activities ist für die Woche nicht nötig. '
         + `Einträge stehen im Format von ${TOOL_SCHREIBEN}, Verworfenes findet ${TOOL_SUCHEN}. `
         + 'Eine Woche im alten Format kommt als ihr Markdown, unverändert, darunter das Ist und '
-        + 'neue Einträge. Leer, wenn es zu der Woche nichts gibt. Mit `runden: true` kommen die '
-        + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen je Eintrag samt '
+        + 'neue Einträge. Ist Final Surge verbunden und für die Woche nichts eingetragen, sagt die '
+        + 'Woche das. Leer, wenn es zu der Woche sonst nichts gibt. Mit `runden: true` kommen die '
+        + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen der Einträge, die mehr als eine haben, samt '
         + `Warum (z. B. was vor einer Einheit vereinbart war). ${BUCH_BEGRIFFE}`,
       inputSchema: {
         kw: KW_SCHEMA,

@@ -5,7 +5,7 @@
  * bekommen das mit.
  */
 
-import { formatWorkout } from '@shared/finalsurge/formatWorkout'
+import { coachPlanAus } from '@shared/finalsurge/formatWorkout'
 import type { PlannedWorkout } from '@shared/finalsurge/formatWorkout'
 import { FinalSurgeClient, login } from '@shared/finalsurge/finalSurgeClient'
 import { SessionCache } from '@shared/finalsurge/sessionCache'
@@ -31,6 +31,6 @@ export async function coachPlanZeitraum(
   return beobachte(kv, userId, 'finalsurge', async () => {
     const cache = new SessionCache(kv, userId, login)
     const raw = await new FinalSurgeClient(cache).getWorkouts(start, end)
-    return raw.map(formatWorkout)
+    return coachPlanAus(raw)
   })
 }

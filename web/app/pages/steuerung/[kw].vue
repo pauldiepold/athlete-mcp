@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isValidKw } from '@shared/steuerung/steuerungStore'
+import { summenZeilen } from '@shared/steuerung/woche'
 import { dauerText, kmText } from '~/utils/trainingsbuchAnzeige'
 
 // Eine Woche des Trainingsbuchs, nur zum Lesen (Issue #92). Zusammengesetzt wie im
@@ -51,9 +52,12 @@ const hatEigenes = computed(() => !!w.value && (
 
         <template v-if="hatEigenes">
           <p class="text-sm text-muted">
-            {{ w.summe.aktivitaeten }} {{ w.summe.aktivitaeten === 1 ? 'Aktivität' : 'Aktivitäten' }}
-            · {{ kmText(w.summe.distanz_km) }} · {{ dauerText(w.summe.dauer_s) }}
+            <template v-for="(s, i) in summenZeilen(w.summe)" :key="s.sport">
+              <template v-if="i > 0"> · </template>
+              {{ s.sport }}: {{ s.aktivitaeten }} · {{ kmText(s.distanz_km) }} · {{ dauerText(s.dauer_s) }}
+            </template>
             <template v-if="w.coachPlan.lage === 'nicht-verbunden'"> · ohne Coach-Plan</template>
+            <template v-else-if="w.coachPlan.lage === 'leer'"> · im Coach-Plan nichts eingetragen</template>
           </p>
 
           <BuchEintrag v-for="e in w.kopf" :key="e.eintrag.id" :eintrag="e" />

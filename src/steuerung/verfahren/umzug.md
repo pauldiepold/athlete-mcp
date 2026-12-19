@@ -9,6 +9,7 @@ Die alten Grundlagen sind ein Markdown-Dokument. Ab jetzt besteht das Trainingsb
 - Frag nur bei echten Widersprüchen, die du nicht selbst auflösen kannst, etwa zwei verschiedene Zielzeiten ohne Datum. Frag in einfacher Sprache und bündle die Fragen in einer Nachricht. Alles andere entscheidest du selbst.
 - Sprich mit ihm über seine Grundlagen und sein Trainingsbuch. Die Wörter Art, Status, Sperre und Eintrag benutzt du ihm gegenüber nicht.
 - Halte die Bestätigungen knapp: eine Zeile je Schreibaufruf, am Ende ein Satz, dass der Umzug fertig ist.
+- Gespeicherte Erinnerungen und Projektanweisungen über das alte Speichern (Steuerungsplan, ganze Grundlagen oder Wochen schreiben, alte Tool-Namen) gelten nicht mehr. Sag ihm das am Ende in einem Satz und biete an, sie zu bereinigen.
 
 ### Vorbereitung
 
@@ -21,7 +22,7 @@ Die alten Grundlagen sind ein Markdown-Dokument. Ab jetzt besteht das Trainingsb
 - Allgemeines, das für jeden Läufer gilt: Pace-Umrechnungen, Einheiten-Konventionen, Erklärungen zu HRV oder Training Readiness, die Arbeitsweise mit Wochen und Rückfragen. Das steht in den Verfahren.
 - Das Änderungslog. Die Geschichte eines Eintrags steht künftig in seinen Fassungen. Ein Datum aus dem Log, das etwas aussagt (Stand der Form, seit wann eine Regel gilt), schreibst du in den Text des Eintrags.
 - Hinweise auf Datenquellen und Tools. Die kennt der Server.
-- Wiederholungen: Steht dieselbe Regel in drei Varianten da, wird daraus ein Eintrag mit dem neuesten Stand.
+- Wiederholungen: Steht dieselbe Regel in drei Varianten da, wird daraus ein Eintrag mit dem neuesten Stand (siehe „Jede Aussage nur einmal“).
 
 ### Was in welche Art gehört
 
@@ -48,13 +49,17 @@ Ein Eintrag hat einen Titel in einer Zeile und einen Text. Teil die alten Abschn
 - Schreib in den Text, ob ein Wert gemessen, abgeleitet oder nur gesagt ist, und wer ihn vorgegeben hat (`urheber`).
 - Status: Was gilt, ist `aktiv`. Was du selbst vorschlägst und der Athlet nie bestätigt hat, ist `vorgeschlagen`. Gelaufene Rennen mit Ergebnis und vorbeigegangene Blöcke übernimmst du als `erledigt`, damit die Rennhistorie erhalten bleibt.
 
+### Jede Aussage nur einmal
+
+Steht dieselbe Aussage in mehreren Abschnitten der alten Grundlagen, legst du sie an genau einer Stelle ab. Andere Einträge verweisen höchstens darauf („Kraft: siehe Regel“). Im Zweifel gehören Zahlen in Form oder Baseline, Vorgaben in Regeln, und ein Block trägt nur, was für ihn abweicht. Typische Doppelungen: dieselbe Kraftvorgabe in Profil, Block, Regel und offenem Punkt; Ampel-Werte in Regel und Baseline; die Steuerung nach Effort in Konfiguration und Messkonvention.
+
 ### Reihenfolge: ein Schreibaufruf je Stufe
 
 1. Konfiguration, Profil, Form, Baseline.
 2. Rennen und Blöcke. Das sind zwei Schreibaufrufe: Erst die Rennen, dann die Blöcke, die über `zielrennen` auf ein Rennen zeigen. Die ID des Rennens steht in der Antwort des ersten Aufrufs.
 3. Regeln und Begriffe. Varianten derselben Regel führst du zu einer zusammen.
 4. Beschwerden, offene Punkte, Entscheidungen, Beobachtungen.
-5. Sperren: Fehler, die Claude bei diesem Athleten schon gemacht hat und nicht wiederholen soll, als verworfene Regel oder Beobachtung mit `sperre: true`. Andere Arten lassen sich nicht sperren. Höchstens zehn. Der Titel muss für sich verständlich sein, denn nur er geht künftig ins Verfahren, etwa „Keine Doppelschwelle am Tag nach dem Longrun vorschlagen“.
+5. Sperren: Fehler, die Claude bei diesem Athleten schon gemacht hat und nicht wiederholen soll, als verworfene Regel oder Beobachtung mit `sperre: true`. Andere Arten lassen sich nicht sperren. Eine Sperre nur für einen Fehler, den keine Regel und kein Profil schon positiv abdeckt: Sagt eine Regel „Absichten nie zuschreiben“ oder das Profil, wann Pausen und Doppeleinheiten liegen, braucht es dazu keine Sperre. Beim Umzug **höchstens sieben**, damit Platz für neue bleibt. Der Titel muss für sich verständlich sein, denn nur er geht künftig ins Verfahren, etwa „Keine Doppelschwelle am Tag nach dem Longrun vorschlagen“.
 6. Themen.
 7. Abschluss: Im letzten Schreibaufruf setzt du `umzug_abgeschlossen: true`. Ist nichts mehr zu schreiben, schickst du eine leere Liste mit `umzug_abgeschlossen: true`.
 

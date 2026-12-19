@@ -89,6 +89,34 @@ export interface Aktivitaet {
   has_streams: boolean;
 }
 
+/**
+ * Was als **Laufen** zählt, an genau einer Stelle (Issue #110): die grobe Sportart
+ * `running`. Sie umfasst Straße, Trail, Laufband, Bahn und Halle, aus dem FIT wie aus
+ * Garmins Typ (`sportAusTyp`). Die Summe der Woche trennt danach Laufen von Sonstigem.
+ */
+export const LAUF_SPORT = "running";
+
+export function istLauf(a: Pick<Aktivitaet, "sport">): boolean {
+  return a.sport === LAUF_SPORT;
+}
+
+/** Deutsche Namen der groben Sportarten für Summen; Unbekanntes bleibt beim Schlüssel. */
+const SPORT_NAMEN: Record<string, string> = {
+  [LAUF_SPORT]: "Laufen",
+  cycling: "Rad",
+  walking: "Gehen",
+  hiking: "Wandern",
+  swimming: "Schwimmen",
+  training: "Training",
+  fitness_equipment: "Fitnessgeräte",
+  strength_training: "Kraft",
+};
+
+/** Der Name einer groben Sportart, wie ihn eine Summe zeigt. */
+export function sportName(sport: string): string {
+  return SPORT_NAMEN[sport] ?? sport;
+}
+
 /** Ohne FIT: Garmins Typ auf die FIT-Sportart abbilden, soweit eindeutig. */
 function sportAusTyp(typ: string): string {
   if (typ.includes("running")) return "running";

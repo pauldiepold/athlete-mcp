@@ -14,6 +14,8 @@ import { PRUEFUNGEN } from '@shared/steuerung/arten'
 import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steuerung/trainingsbuch'
 
+import uebernommenerLauf from '../../../test/fixtures/uebernommener-lauf.json'
+import coachEinheitAbsolviert from '../../../test/fixtures/coach-einheit-absolviert.json'
 import { d1Sqlite } from '../../test/d1Sqlite'
 import { buildMcpServer } from './mcpServer'
 import type { McpKontext } from './mcpServer'
@@ -1061,6 +1063,16 @@ describe('Wochen', () => {
     expect(mit).toContain('Fassung 2 · stand: 2026-12-08 · warum: Wade zwickt')
   })
 
+  it('mit fassungen: true steht der Fassungs-Block nur bei Einträgen mit mehr als einer Fassung', async () => {
+    const [tag] = await lege([{ ...TAG, text: '3×10 min @ 3:50' }, WOCHENKOPF, MELDUNG])
+    await lege([{ id: tag, text: '3×8 min @ 3:50', warum: 'Wade zwickt' }])
+
+    const mit = (await woche('2026-W50', { fassungen: true })).text
+
+    expect(mit.split('Fassungen, älteste zuerst').length - 1).toBe(1)
+    expect(mit).toContain('Fassung 2 · stand: 2026-12-09 · warum: Wade zwickt')
+  })
+
   it('eine Legacy-Woche wird unverändert geliefert', async () => {
     const markdown = '# KW 48\n\n## Plan\n| Tag | Soll |\n|---|---|\n| Mo | Ruhe |\n'
     await altbestand.woche('2026-W48', markdown)
@@ -1096,6 +1108,19 @@ describe('Wochen', () => {
     expect(JSON.parse((await rufe('list_weeks')).text)).toEqual(['2026-W48', '2026-W49', '2026-W50', '2026-W51'])
   })
 
+  it('die Wochenliste enthält auch Wochen, in denen nur gelaufen wurde', async () => {
+    await altbestand.woche('2026-W48', '# KW 48')
+    await lege([{ ...WOCHENKOPF, woche: '2026-W50' }])
+    const archiv = new AktivitaetArchive(db, BUCKET)
+    for (const a of [aktivitaet(1, '2026-11-18'), aktivitaet(2, '2026-12-10'), aktivitaet(3, '2026-12-16'), aktivitaet(4, '2026-12-17')]) {
+      await archiv.schreibe('paul', a, { original: null, detail: '{}', verlaeufe: null })
+    }
+    // Ein anderer Athlet bringt seine Wochen nicht mit.
+    await archiv.schreibe('jonathan', aktivitaet(5, '2026-10-01'), { original: null, detail: '{}', verlaeufe: null })
+
+    expect(JSON.parse((await rufe('list_weeks')).text)).toEqual(['2026-W47', '2026-W48', '2026-W50', '2026-W51'])
+  })
+
   it('zwei Tage derselben Woche mit gleichem Titel sind kein Duplikat', async () => {
     await lege([
       { ...TAG, titel: 'Locker 8 km', datum: '2026-12-07', schluessel: false },
@@ -1125,7 +1150,7 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
     const { text, isError } = await woche('2026-W50')
 
     expect(isError).toBe(false)
-    expect(text).toContain('Summe der Woche: 2 Aktivitäten · 20.50 km · 1:40:00')
+    expect(text).toContain('Summe der Woche:\nLaufen: 2 · 20.50 km · 1:40:00')
     expect(text).toContain('## Montag, 2026-12-07\n\nKörperdaten: Ruhepuls 47 · HRV 52 (Wochenschnitt 50 · BALANCED) · Schlaf 7:30 h, Score 82 · Stress Ø 25 · Body Battery +60/−55')
     expect(text).toContain('### Aktivität 08:00 · Locker\naktivitaet_id: 1001 · running · 8.00 km · 45:00 · 5:00/km · Ø HF 140')
     // Dienstag: Coach-Plan, das eigene Soll (der Tag) und die Aktivität, in dieser Reihenfolge.
@@ -1137,6 +1162,51 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
     expect(text).toContain('## Donnerstag, 2026-12-10\n\nCoach-Plan: Locker 10 km (Laufen · Schwelle)\nSoll: der Coach-Plan (kein eigener Tag).')
     // Die Körperdaten kommen kompakt, nicht als JSON.
     expect(text).not.toContain('resting_heart_rate')
+  })
+
+  it('ein aus der Uhr übernommener Lauf ist kein Coach-Plan; Ruhetag und echte Coach-Einheit bleiben', async () => {
+    await archiviere([aktivitaet(1001, '2026-12-07'), aktivitaet(1002, '2026-12-08'), aktivitaet(1003, '2026-12-09')])
+    coachPlan = [
+      { ...uebernommenerLauf, workout_date: '2026-12-07T00:00:00' },
+      { ...coachEinheitAbsolviert, workout_date: '2026-12-08T00:00:00' },
+      { workout_date: '2026-12-09T00:00:00', name: null, description: null, coach_assigned: false, external_data_source: null, Activities: [{ activity_type_name: 'Ruhetag' }] },
+      { ...uebernommenerLauf, workout_date: '2026-12-09T00:00:00' },
+    ]
+    await mitCoach()
+
+    const text = (await woche('2026-W50')).text
+    const tag = (datum: string) => text.slice(text.indexOf(`, ${datum}`), text.indexOf('## ', text.indexOf(`, ${datum}`) + 1))
+
+    expect(tag('2026-12-07')).not.toContain('Coach-Plan')
+    expect(tag('2026-12-07')).not.toContain('Soll: der Coach-Plan')
+    expect(tag('2026-12-08')).toContain("Coach-Plan: 40' easy + Strides !!! (Laufen")
+    expect(tag('2026-12-09')).toContain('Coach-Plan: Ruhetag')
+    expect(text).not.toContain('Coach-Plan: Workout')
+  })
+
+  it('ist Final Surge verbunden, aber die Woche leer, sagt die Woche das', async () => {
+    await archiviere([aktivitaet(1001, '2026-12-07')])
+    coachPlan = [{ ...uebernommenerLauf, workout_date: '2026-12-07T00:00:00' }]
+    await mitCoach()
+
+    expect((await woche('2026-W50')).text).toContain('Coach-Plan: für diese Woche nichts eingetragen.')
+    // Auch eine Woche ganz ohne Ist und Einträge sagt es, statt leer zu bleiben.
+    coachPlan = []
+    expect((await woche('2026-W52')).text).toContain('Coach-Plan: für diese Woche nichts eingetragen.')
+  })
+
+  it('die Summe nennt zuerst die Läufe, darunter je andere Sportart eine Zeile', async () => {
+    await archiviere([
+      aktivitaet(1001, '2026-12-07', { distance_km: 8, duration_s: 2700 }),
+      aktivitaet(1002, '2026-12-08', { type: 'treadmill_running', sport: 'running', distance_km: 5, duration_s: 1500 }),
+      aktivitaet(1003, '2026-12-09', { type: 'trail_running', sport: 'running', distance_km: 12, duration_s: 4500 }),
+      aktivitaet(1004, '2026-12-10', { type: 'road_biking', sport: 'cycling', distance_km: 25, duration_s: 3480 }),
+      aktivitaet(1005, '2026-12-11', { type: 'hiking', sport: 'hiking', distance_km: 9.5, duration_s: 10800 }),
+    ])
+
+    const text = (await woche('2026-W50')).text
+
+    expect(text).toContain('Summe der Woche:\nLaufen: 3 · 25.00 km · 2:25:00\nRad: 1 · 25.00 km · 58:00\nWandern: 1 · 9.50 km · 3:00:00')
   })
 
   it('der Lauf von heute erscheint, auch wenn er noch nicht im Archiv steht', async () => {
