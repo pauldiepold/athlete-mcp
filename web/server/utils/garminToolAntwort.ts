@@ -1,6 +1,5 @@
 /**
- * Was hinter den Garmin-Tools passiert — den Körperdaten (`get_body_metrics`,
- * `get_body_metrics_range`) wie den Aktivitäten (`get_activities`, `get_training_load`):
+ * Was hinter den Garmin-Tools passiert — den Körperdaten (`get_body_metrics`) wie den Aktivitäten (`get_activities`, `get_training_volume`):
  * Zugang prüfen, archive-first lesen, live nachladen, die Verbindung dabei beobachten
  * und die Hinweise für Claude dazuschreiben.
  *
@@ -283,7 +282,7 @@ async function stosseNachladenAn(kontext: McpKontext, offeneTage: string[]): Pro
 
 /**
  * Die Aktivitäten eines Zeitraums samt Hinweisen — der gemeinsame Lesepfad von
- * `get_activities` und `get_training_load` (Issue #77). Beobachtet die Verbindung wie
+ * `get_activities` und `get_training_volume` (Issue #77). Beobachtet die Verbindung wie
  * die Körperdaten (`garminLiveBeobachter`). `unvollstaendig` heißt: Das Import-Budget
  * reichte nicht für alle Aktivitäten des Zeitraums; `wochen` sind dann die einzelnen Wochen
  * mit offenen Tagen, `offeneTage` deren Zahl in Tagen, und der Hinweis dazu steht schon in

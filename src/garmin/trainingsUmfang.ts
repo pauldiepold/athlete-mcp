@@ -1,6 +1,6 @@
 /**
  * Reines Modul: **Umfang und Intensität** je ISO-Woche und Sportart — das, was
- * `get_training_load` ausliefert (ADR-0004).
+ * `get_training_volume` ausliefert (ADR-0004).
  *
  * Bewusst nur Summen: km, Zeit, Anzahl, Höhenmeter und die Zeit in HF-Zonen, die
  * Garmin schon je Aktivität mitliefert (`hrTimeInZone_*` aus der Suche). **Kein**

@@ -172,7 +172,7 @@ export class Trainingsbuch {
     ]
     if (umzugAbschliessen) {
       teile.push('Umzug abgeschlossen: Die Verfahren liefern ab jetzt die neuen Grundlagen. Die alten bleiben mit '
-        + '`get_training_profile` und `legacy: true` abrufbar.')
+        + '`get_training_foundations` und `legacy: true` abrufbar.')
     }
     for (const e of aufgehoben) {
       teile.push(`Sperre an ${e.id} aufgehoben: „${e.stand.titel}“ ist nicht mehr verworfen und damit kein gesperrter Fehler mehr.`)
@@ -200,7 +200,7 @@ export class Trainingsbuch {
 
   /**
    * Hat der Athlet Grundlagen aus Einträgen: mindestens einen Eintrag ohne Woche, der
-   * nicht verworfen ist? Daran hängen `get_training_profile` (Einträge statt des alten
+   * nicht verworfen ist? Daran hängen `get_training_foundations` (Einträge statt des alten
    * Markdowns) und der Schritt „Einstieg“ der Einrichtung, der ab #90 Einträge schreibt.
    */
   async hatGrundlagen(): Promise<boolean> {
@@ -230,7 +230,7 @@ export class Trainingsbuch {
    * Der Anhang der Verfahren für Woche und Saison. Im Umzug: die Umzugsanleitung, die
    * alten Wochen, die schon angelegten Einträge und die alten Grundlagen
    * (`umzugsAnhang`). Sonst die geltenden Grundlagen (`grundlagenAnhang`). `null`, wenn
-   * es nichts anzuhängen gibt. `get_training_profile` liefert denselben Aufbau mit
+   * es nichts anzuhängen gibt. `get_training_foundations` liefert denselben Aufbau mit
    * `kompakt: false`: alle Grundlagen ganz (Nachtrag #112 zu ADR-0012).
    */
   async verfahrensAnhang(umzugsanleitung: string, { kompakt = true }: { kompakt?: boolean } = {}): Promise<string | null> {
@@ -328,7 +328,7 @@ export class Trainingsbuch {
 const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da, `
   + `dazu ${artenMit(b => b.imVerfahren === 'voll-solange-laufend')}, solange er läuft. `
   + 'Alles andere steht als eine Zeile mit Titel, ID und Anfang des Texts; den ganzen Text liefert '
-  + `${TOOL_SUCHEN} (etwa mit \`art\`) oder get_training_profile.`
+  + `${TOOL_SUCHEN} (etwa mit \`art\`) oder get_training_foundations.`
 
 /** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
 const SPERREN_IM_UMZUG = 7

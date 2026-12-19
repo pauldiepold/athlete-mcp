@@ -3,7 +3,7 @@
  *
  * Garmin datiert seine Tagesblobs **lokal**, und der Coach plant in lokalen Tagen.
  * Über UTC gerechnet läge „heute" nachts um einen Tag daneben: der Cron holte den
- * falschen Vortag, und `get_upcoming_workouts` begänne abends bereits morgen.
+ * falschen Vortag, und `get_planned_workouts` ohne Datum begänne abends bereits morgen.
  *
  * Lag bis ADR-0007 doppelt vor (`todayInBerlin` in der Worker-Shell, `heuteInBerlin`
  * im Web-Target). Mit einem einzigen Deployable gibt es dafür keinen Grund mehr —

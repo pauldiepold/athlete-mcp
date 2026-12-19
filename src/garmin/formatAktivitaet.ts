@@ -60,7 +60,7 @@ export interface Aktivitaet {
   /** Garmins Typ (`running`, `treadmill_running`, `strength_training` …). */
   type: string;
   /**
-   * Die gröbere Sportart, nach der `get_training_load` zusammenfasst: die des FIT
+   * Die gröbere Sportart, nach der `get_training_volume` zusammenfasst: die des FIT
    * (`running` umfasst Laufband und Halle), ohne FIT aus dem Typ abgeleitet.
    */
   sport: string;
