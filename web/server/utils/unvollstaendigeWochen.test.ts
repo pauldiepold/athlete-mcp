@@ -120,13 +120,13 @@ afterEach(() => {
 // 26 Aktivitäten, zwei je Tag ab dem 15.6. (13 Tage: KW25 und KW26): mehr als ein Abruf holt.
 const VIELE = IMPORT_JE_ABRUF + 6
 
-describe('get_training_load mit offenen Tagen', () => {
+describe('get_training_volume mit offenen Tagen', () => {
   it('markiert jede betroffene Woche einzeln, vollständige nicht, und stößt die Erstbefüllung für genau ihren Monat an', async () => {
     garminSuche = suchtreffer('2026-06-15', VIELE)
     const client = await verbinde(kontext())
 
     // Die letzten Tage von KW24 sind leer und vollständig; offen sind nur die ältesten Tage nach dem Budget.
-    const text = await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    const text = await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     expect(text).toContain('unvollständig (')
     expect(text).toContain('noch nicht geholt)')
@@ -138,17 +138,17 @@ describe('get_training_load mit offenen Tagen', () => {
     expect(text).toContain('2026-W25')
     expect(text).toContain('im Hintergrund')
     expect(text).toContain('in einem Satz')
-    expect(text).toContain('später noch einmal')
+    expect(text).toContain('in etwa einer Stunde noch einmal fragen')
     expect(gesendet.map(n => n.monat)).toEqual(['2026-06'])
   })
 
   it('stößt nichts doppelt an: Läuft schon ein Lauf, holt der es mit', async () => {
     garminSuche = suchtreffer('2026-06-15', VIELE)
     const client = await verbinde(kontext())
-    await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
     expect(gesendet).toHaveLength(1)
 
-    await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     // Der zweite Aufruf holt die sechs übrigen selbst — und reiht trotzdem nichts nach.
     expect(gesendet).toHaveLength(1)
@@ -159,7 +159,7 @@ describe('get_training_load mit offenen Tagen', () => {
     garminSuche = suchtreffer('2026-06-15', 4)
     const client = await verbinde(kontext())
 
-    const text = await rufe(client, 'get_training_load', { start_date: '2026-06-15', end_date: '2026-06-28' })
+    const text = await rufe(client, 'get_training_volume', { start_date: '2026-06-15', end_date: '2026-06-28' })
 
     expect(text).not.toContain('unvollständig')
     expect(gesendet).toEqual([])
@@ -169,7 +169,7 @@ describe('get_training_load mit offenen Tagen', () => {
     garminSuche = suchtreffer('2026-06-15', VIELE)
     const client = await verbinde(kontext({ mitQueue: false }))
 
-    const text = await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    const text = await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     expect(text).toContain('unvollständig (')
     expect(text).not.toContain('im Hintergrund')
@@ -180,7 +180,7 @@ describe('get_training_load mit offenen Tagen', () => {
     garminSuche = suchtreffer('2024-06-15', VIELE)
     const client = await verbinde(kontext())
 
-    const text = await rufe(client, 'get_training_load', { start_date: '2024-06-08', end_date: '2024-06-28' })
+    const text = await rufe(client, 'get_training_volume', { start_date: '2024-06-08', end_date: '2024-06-28' })
 
     expect(text).toContain('unvollständig (')
     expect(text).not.toContain('im Hintergrund')
@@ -209,7 +209,7 @@ describe('get_activities und get_week mit offenen Tagen', () => {
     }).sort((a, b) => String(b.startTimeLocal).localeCompare(String(a.startTimeLocal)))
     const client = await verbinde(kontext())
 
-    const text = await rufe(client, 'get_week', { kw: '2026-W25' })
+    const text = await rufe(client, 'get_week', { woche: '2026-W25' })
 
     expect(text).toMatch(/Summe der Woche — unvollständig \(\d+ Tage? noch nicht geholt\):/)
     expect(text).toContain('im Hintergrund')
@@ -220,7 +220,7 @@ describe('get_activities und get_week mit offenen Tagen', () => {
     garminSuche = suchtreffer('2026-06-15', 4)
     const client = await verbinde(kontext())
 
-    const text = await rufe(client, 'get_week', { kw: '2026-W25' })
+    const text = await rufe(client, 'get_week', { woche: '2026-W25' })
 
     expect(text).toContain('Summe der Woche:')
     expect(text).not.toContain('unvollständig')
@@ -240,7 +240,7 @@ describe('Nachladen und die Fälle der Startseite', () => {
     }))
     const client = await verbinde(kontext())
 
-    const text = await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    const text = await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     expect(gesendet).toEqual([])
     expect(text).not.toContain('im Hintergrund')
@@ -253,7 +253,7 @@ describe('Nachladen und die Fälle der Startseite', () => {
     kvWerte.set(erstbefuellungKey('paul'), JSON.stringify({ begonnen: '2026-12-01T10:00:00.000Z', monate: ['2026-10', '2026-06'] }))
     const client = await verbinde(kontext())
 
-    await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     const monate = gesendet.map(n => n.monat)
     expect(monate).toContain('2026-06')
@@ -268,7 +268,7 @@ describe('Nachladen und die Fälle der Startseite', () => {
     }))
     const client = await verbinde(kontext())
 
-    await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     expect(gesendet.map(n => n.monat)).toEqual(['2026-06'])
     expect(JSON.parse(kvWerte.get(erstbefuellungKey('paul'))!).monate).toEqual(['2026-06'])
@@ -280,7 +280,7 @@ describe('Nachladen und die Fälle der Startseite', () => {
     k.erstbefuellungQueue = { async sendBatch() { throw new Error('Queue down') } } as unknown as Queue<ErstbefuellungNachricht>
     const client = await verbinde(k)
 
-    const text = await rufe(client, 'get_training_load', { start_date: '2026-06-08', end_date: '2026-06-28' })
+    const text = await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
 
     expect(text).toContain('unvollständig (')
     expect(text).toContain('noch einmal abrufen')

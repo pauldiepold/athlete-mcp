@@ -5,7 +5,7 @@
  *
  * Zwei Formen aus einem Aufbau: **kompakt** für `get_playbook` — welche Art ganz und
  * welche als eine Zeile steht, sagt die Registry (`imVerfahren`) — und **voll** für
- * `get_training_profile`, das mitten im Gespräch und beim Prüfen im Umzug das Ganze
+ * `get_training_foundations`, das mitten im Gespräch und beim Prüfen im Umzug das Ganze
  * braucht.
  *
  * Hier wird die Art Block beim Namen genannt: Die Lage und das „Gilt ab“ hängen am
@@ -24,7 +24,7 @@ import { eintragsBlock, kompakteZeile, sortiert, untereinander } from './lieferf
 export interface Anhangsform {
   /** Die Woche des Stichtags, `YYYY-Www`: Sie entscheidet, welcher Block läuft. */
   kw: string
-  /** Kompakt nach der Registry (`get_playbook`) oder alles voll (`get_training_profile`). */
+  /** Kompakt nach der Registry (`get_playbook`) oder alles voll (`get_training_foundations`). */
   kompakt: boolean
 }
 

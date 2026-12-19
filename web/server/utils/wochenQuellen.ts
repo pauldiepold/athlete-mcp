@@ -3,7 +3,7 @@
  * Verdrahtung der vorhandenen Lesewege, keine eigene Lese-Logik (ADR-0013).
  *
  * - **Ist:** Aktivitäten und Körperdaten über dieselben Read-Throughs wie
- *   `get_activities` und `get_body_metrics_range` — ältere Tage aus dem Archiv, Lücken
+ *   `get_activities` und `get_body_metrics` — ältere Tage aus dem Archiv, Lücken
  *   sowie heute und gestern immer live. Ohne gültigen Key kommen dieselben Hinweise.
  * - **Coach-Plan:** über `coachPlanZeitraum`, die Stelle der Coach-Plan-Tools.
  *

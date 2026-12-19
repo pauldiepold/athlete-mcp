@@ -50,7 +50,7 @@ function wochenListe(wochen: UnvollstaendigeWoche[]): string {
  * Der Satz an Claude, wenn ein Zeitraum offene Tage hat. Je nachdem, was der Anstoß
  * bewirkt hat:
  * - `angestossen`/`laeuft`: Der Rest kommt im Hintergrund; Claude sagt dem Athleten **einen**
- *   Satz und fragt dieselbe Frage später noch einmal. Ältere Tage (jenseits des Jahres)
+ *   Satz, und der Athlet fragt später noch einmal; Claude ruft nicht gleich erneut ab. Ältere Tage (jenseits des Jahres)
  *   behalten das „noch einmal abrufen".
  * - `nichts`: wie bisher — derselbe Abruf holt die nächsten.
  */
@@ -69,8 +69,8 @@ export function unvollstaendigHinweis(
       : "Der Rest wird bereits im Hintergrund von Garmin geholt";
   return (
     `${betroffen} Ihre Summen und Listen sind zu niedrig. ${ruhig}, das dauert bis etwa eine Stunde. `
-    + "Sag dem Athleten in einem Satz, dass die Zahlen dieser Wochen noch nicht vollständig sind und nachgeladen werden, "
-    + "und frag dieselbe Frage später noch einmal ab."
+    + "Sag dem Athleten in einem Satz, dass die Zahlen dieser Wochen noch nicht vollständig sind und er in etwa einer Stunde noch einmal fragen kann. "
+    + "Bis dahin arbeitest du mit dem, was da ist; ein erneuter Abruf jetzt bringt nichts."
     + (aelterAlsJahr
       ? " Für Tage, die älter als ein Jahr sind, gilt das nicht: Dort holt nur ein erneuter Abruf desselben Zeitraums die nächsten."
       : "")

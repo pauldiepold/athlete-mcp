@@ -23,20 +23,18 @@ import type { McpKontext } from './mcpServer'
  * das Modell auswählt, und er ist durchgängig englisch — eine halb übersetzte Liste
  * liest sich wie zwei Server. Das **`title`** ist, was der Athlet im Chat sieht, und
  * damit durchgängig deutsch. Beides ist außerdem festgenagelt, weil eine Umbenennung
- * ohne `tools/list_changed` (kein Durable Object) jeden Athleten zwingt, seinen
- * Connector neu einzurichten.
+ * ohne `tools/list_changed` (kein Durable Object) erst in einem neuen Chat ankommt und
+ * Verfahrenstexte, Gewohnheiten und laufende Chats am alten Namen hängen (Issue #89).
  */
 const ERWARTETE_TOOLS = [
-  { name: 'get_planned_workouts', title: 'Coach-Plan (Zeitraum)', required: ['start_date', 'end_date'] },
-  { name: 'get_upcoming_workouts', title: 'Coach-Plan (nächste Tage)', required: [] },
-  { name: 'get_body_metrics', title: 'Körperdaten (Tag)', required: ['date'] },
-  { name: 'get_body_metrics_range', title: 'Körperdaten (Zeitraum)', required: ['start_date', 'end_date'] },
+  { name: 'get_planned_workouts', title: 'Coach-Plan', required: [] },
+  { name: 'get_body_metrics', title: 'Körperdaten', required: ['start_date'] },
   { name: 'get_activities', title: 'Aktivitäten (Zeitraum)', required: ['start_date', 'end_date'] },
   { name: 'get_activity', title: 'Aktivität', required: ['id'] },
-  { name: 'get_training_load', title: 'Umfang und Intensität', required: ['start_date', 'end_date'] },
-  { name: 'get_training_profile', title: 'Grundlagen lesen', required: [] },
+  { name: 'get_training_volume', title: 'Umfang und Intensität', required: ['start_date', 'end_date'] },
+  { name: 'get_training_foundations', title: 'Grundlagen lesen', required: [] },
   { name: 'list_weeks', title: 'Wochen auflisten', required: [] },
-  { name: 'get_week', title: 'Woche lesen', required: ['kw'] },
+  { name: 'get_week', title: 'Woche lesen', required: ['woche'] },
   { name: 'save_training_entries', title: 'Trainingsbuch schreiben', required: ['eintraege'] },
   { name: 'search_training_entries', title: 'Trainingsbuch durchsuchen', required: [] },
   { name: 'get_web_links', title: 'Links zur Weboberfläche', required: [] },
@@ -227,7 +225,7 @@ describe('buildMcpServer', () => {
 describe('Verfahrens-Tools', () => {
   const VERFAHREN = [
     { name: 'get_playbook', ueberschrift: '# Verfahren: Training' },
-    { name: 'get_playbook_onboarding', ueberschrift: '# Verfahren: Onboarding' },
+    { name: 'get_playbook_onboarding', ueberschrift: '# Verfahren: Einstieg' },
   ]
 
   /**
@@ -379,9 +377,9 @@ describe('Verfahren: Onboarding', () => {
   it('liest den Verbindungs- und Planzustand über die vorhandenen Tools', async () => {
     const text = await onboarding()
 
-    expect(text).toContain('get_training_profile')
-    expect(text).toContain('get_body_metrics_range')
-    expect(text).toContain('get_upcoming_workouts')
+    expect(text).toContain('get_training_foundations')
+    expect(text).toContain('get_body_metrics')
+    expect(text).toContain('get_planned_workouts')
     expect(text).toContain('get_web_links')
   })
 
@@ -439,11 +437,10 @@ describe('Verfahren: Onboarding', () => {
 describe('Tools ohne eingerichtete Verbindung', () => {
   const OHNE_VERBINDUNG = [
     { name: 'get_planned_workouts', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
-    { name: 'get_upcoming_workouts', args: {} },
-    { name: 'get_body_metrics', args: { date: '2026-08-01' } },
-    { name: 'get_body_metrics_range', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
+    { name: 'get_planned_workouts', args: {} },
+    { name: 'get_body_metrics', args: { start_date: '2026-08-01' } },
     { name: 'get_activities', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
-    { name: 'get_training_load', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
+    { name: 'get_training_volume', args: { start_date: '2026-08-01', end_date: '2026-08-07' } },
   ]
 
   it('bleiben alle registriert — ohne SSE gäbe es kein Nachreichen', async () => {
@@ -479,10 +476,10 @@ describe('Tools ohne eingerichtete Verbindung', () => {
     const client = await verbinde(kontextOhneVerbindungen())
 
     expect(
-      textVon(await client.callTool({ name: 'get_upcoming_workouts', arguments: {} })),
+      textVon(await client.callTool({ name: 'get_planned_workouts', arguments: {} })),
     ).toContain('Final Surge')
     expect(
-      textVon(await client.callTool({ name: 'get_body_metrics', arguments: { date: '2026-08-01' } })),
+      textVon(await client.callTool({ name: 'get_body_metrics', arguments: { start_date: '2026-08-01' } })),
     ).toContain('Garmin')
   })
 
@@ -560,7 +557,7 @@ describe('Garmin-Tools und der Personal API Key', () => {
 
     const ergebnis = await client.callTool({
       name: 'get_body_metrics',
-      arguments: { date: '2020-01-01' },
+      arguments: { start_date: '2020-01-01' },
     })
     const text = textVon(ergebnis)
 
@@ -574,7 +571,7 @@ describe('Garmin-Tools und der Personal API Key', () => {
     const client = await verbinde(kontextMit({ 'user:paul:garmin': zugang('2026-01-10T00:00:00.000Z') }, []))
 
     const text = textVon(
-      await client.callTool({ name: 'get_body_metrics', arguments: { date: '2020-01-01' } }),
+      await client.callTool({ name: 'get_body_metrics', arguments: { start_date: '2020-01-01' } }),
     )
 
     expect(text).toContain('am 10.01.2026 abgelaufen')
@@ -584,7 +581,7 @@ describe('Garmin-Tools und der Personal API Key', () => {
     const client = await verbinde(kontextMit({ 'user:paul:garmin': zugang(inTagen(5)) }, [ALTER_TAG]))
 
     const text = textVon(
-      await client.callTool({ name: 'get_body_metrics', arguments: { date: '2020-01-01' } }),
+      await client.callTool({ name: 'get_body_metrics', arguments: { start_date: '2020-01-01' } }),
     )
 
     expect(text).toContain('läuft am')
@@ -596,7 +593,7 @@ describe('Garmin-Tools und der Personal API Key', () => {
     const client = await verbinde(kontextMit({ 'user:paul:garmin': zugang(inTagen(60)) }, [ALTER_TAG]))
 
     const text = textVon(
-      await client.callTool({ name: 'get_body_metrics', arguments: { date: '2020-01-01' } }),
+      await client.callTool({ name: 'get_body_metrics', arguments: { start_date: '2020-01-01' } }),
     )
 
     expect(text).not.toContain('läuft am')
@@ -684,7 +681,7 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
     const tool = textVon(
       await (await verbinde(kontextMit({ 'user:paul:garmin': ALTES_BUENDEL }, []))).callTool({
         name: 'get_body_metrics',
-        arguments: { date: '2020-01-01' },
+        arguments: { start_date: '2020-01-01' },
       }),
     )
 
@@ -697,7 +694,7 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
     const ergebnis = await (await verbinde()).callTool({ name: 'get_playbook_onboarding', arguments: {} })
 
     expect(ergebnis.isError).toBeFalsy()
-    expect(textVon(ergebnis)).toMatch(/^# Verfahren: Onboarding/)
+    expect(textVon(ergebnis)).toMatch(/^# Verfahren: Einstieg/)
   })
 })
 
@@ -778,11 +775,11 @@ describe('Aktivitäts-Tools', () => {
     expect(text).toContain('"pace": "5:00"')
   })
 
-  it('get_training_load fasst je Woche und Sportart zusammen', async () => {
+  it('get_training_volume fasst je Woche und Sportart zusammen', async () => {
     const client = await verbinde(kontextAktivitaeten([LAUF]))
 
     const text = textVon(await client.callTool({
-      name: 'get_training_load',
+      name: 'get_training_volume',
       arguments: { start_date: '2020-01-01', end_date: '2020-01-01' },
     }))
 

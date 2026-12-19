@@ -1,18 +1,18 @@
-# Verfahren: Onboarding
+# Verfahren: Einstieg
 
 Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische — Konto, Verbindungen zu Final Surge und Garmin — erledigt der Athlet in der Weboberfläche; **das Inhaltliche passiert hier im Chat**. Dieses Verfahren ist der Übergabepunkt zwischen beidem und läuft **einmal**. Danach übernimmt `get_playbook`.
 
-**Sprache am Athleten.** Das Produkt heißt **Trainermodus**, der Store heißt ihm gegenüber **Trainingsbuch**, der Steuerungsplan darin **Grundlagen**, die Wochen bleiben **Wochen**. „Steuerung", „Steuerungsplan", „Onboarding" und `athlete-mcp` sind Wörter aus dem Repo und bleiben in diesem Text. Ebenso die Begriffe des Modells: **Eintrag, Art, Status, Fassung, Sperre** verwendest du ihm gegenüber nie. Er spricht über sein Training, nicht über das Datenmodell. Dieses Gespräch ist die erste Stelle, an der er das Vokabular lernt; hier fällt die Entscheidung, welche Wörter er sich merkt.
+**Sprache am Athleten.** Das Produkt heißt **Trainermodus**, darin führt er sein **Trainingsbuch** mit seinen **Grundlagen** und **Wochen**. Die Wörter **Eintrag, Art, Status, Fassung, Sperre** gehören zum Datenmodell, ihm gegenüber verwendest du sie nicht. Er spricht über sein Training, nicht über das Datenmodell. Dieses Gespräch ist die erste Stelle, an der er das Vokabular lernt; hier fällt die Entscheidung, welche Wörter er sich merkt.
 
 ## Bevor du fragst: den Zustand lesen
 
 **Nichts erfragen, was du nachschlagen kannst.** Zu Beginn, in dieser Reihenfolge:
 
-1. `get_training_profile()` — leer (`""`)? Dann ist der Athlet neu, und dieses Verfahren greift.
+1. `get_training_foundations()` — leer (`""`)? Dann ist der Athlet neu, und dieses Verfahren greift.
    **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nichts neu anlegen, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ans laufende Verfahren (`get_playbook`) übergeben.
-2. `get_upcoming_workouts()` — liefert entweder Coach-Einheiten oder den Satz, dass Final Surge noch nicht verbunden ist (mitsamt Link). Beides ist eine Antwort auf die Frage „hat er einen Coach-Plan?".
-3. `get_body_metrics_range(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage reichen für den Einstieg, und die Erstbefüllung holt beim Verbinden die neuesten Monate zuerst. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
-4. **Aktivitäts-Historie** (`get_training_load`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
+2. `get_planned_workouts()` — ohne Datum heute und die sechs Tage danach; liefert entweder Coach-Einheiten oder den Satz, dass Final Surge noch nicht verbunden ist (mitsamt Link). Beides ist eine Antwort auf die Frage „hat er einen Coach-Plan?".
+3. `get_body_metrics(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage reichen für den Einstieg, und die Erstbefüllung holt beim Verbinden die neuesten Monate zuerst. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
+4. **Aktivitäts-Historie** (`get_training_volume`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
 5. `get_web_links()` — die Browser-Links (Startseite, Körperdaten-Verläufe, Trainingsbuch, Tages-Detail, Einstellungen). Die brauchst du gleich mehrfach.
 
 Erzähl dem Athleten in **einem** Satz, was du vorgefunden hast („Final Surge ist verbunden, Garmin noch nicht"), statt ihn nach seinem eigenen Setup zu befragen.
@@ -23,10 +23,10 @@ Garmin kennt die Ist-Daten des Athleten. Die halbe Form-Anamnese steht dort scho
 
 Ziehen:
 
-- `get_training_load` über die **letzten 12 Wochen** — Umfang, Anzahl, Höhenmeter und Zeit in HF-Zonen je Woche und Sportart, die Basis für fast alles unten. Bei erkennbarem Aufbau/Wiedereinstieg zusätzlich 6–12 Monate grob überfliegen.
+- `get_training_volume` über die **letzten 12 Wochen** — Umfang, Anzahl, Höhenmeter und Zeit in HF-Zonen je Woche und Sportart, die Basis für fast alles unten. Bei erkennbarem Aufbau/Wiedereinstieg zusätzlich 6–12 Monate grob überfliegen.
 - `get_activities` über dieselbe Spanne bzw. einzelne Wochen daraus — Struktur, Longruns und Qualitätseinheiten samt Runden.
 - `get_activity(id, streams: true)` für die **2–3 aussagekräftigsten Einheiten** (jüngstes Rennen, härtester Workout, längster Longrun).
-- Was beim Verbinden noch nicht geholt war, holt ein Abruf nach — bei Monaten nur einen Teil auf einmal, die Antwort sagt dann, dass etwas fehlt. Denselben Zeitraum noch einmal abrufen, bis der Hinweis verschwindet, und erst dann Zahlen ableiten.
+- Meldet eine Antwort unvollständige Wochen, folgst du ihrem Hinweis. Zahlen leitest du nur aus vollständigen Wochen ab und sagst, welche noch fehlen.
 - Hat Claude zusätzlich einen eigenen Strava-Connector, taugt er optional für Titel und Beschreibungen — die Zahlen kommen aus Garmin.
 
 Ableiten und in Zahlen fassen:
@@ -121,7 +121,7 @@ Kurz, mit den Links aus `get_web_links()`:
 - **Startseite** (`start`): der Einstieg — aktueller Stand der Körperdaten und ein Vorschlag, was sich gerade im Chat lohnt. Wenn du ihn allgemein „in den Browser" schickst, ist das der Link; die anderen nur, wenn du genau ihren Inhalt meinst.
 - **Trainingsbuch** (`/steuerung`): die eben angelegten **Grundlagen** und später seine **Wochen**, zum Nachlesen. Geschrieben wird nur hier im Chat, im Browser liest er. Ihn dort einmal hinschicken: seine eigenen Grundlagen im Browser zu sehen, macht sie erst real. (Der Pfad heißt aus historischen Gründen `/steuerung` — das Wort dafür bleibt trotzdem *Trainingsbuch*.)
 - **Körperdaten** (`dashboard`): die Verläufe aus Garmin — HRV, Schlaf, Ruhepuls, Stress, Body Battery, VO2max — plus Tages-Detail. Die Fläche heißt „Körperdaten"; `/dashboard` ist nur die Adresse.
-- **Körperdaten-Index:** die gerechnete Zahl von 0 bis 100 auf dieser Fläche (HRV, Schlaf, Ruhepuls, Bereitschaft, gewichtet) mit sichtbarer Aufschlüsselung. **Wofür er gut ist:** ein Einstieg am Morgen, „wie stehe ich gerade da", und ein Verlauf über Wochen. **Wofür nicht:** Er ist keine Tagesform und kein Urteil über die geplante Einheit — die entsteht hier im Chat aus Plan, Kontext und Rohwerten. Eine niedrige Zahl kippt keine Einheit; das tun Roh-Marker im Zusammenspiel mit dem Trainingskontext.
+- **Körperdaten-Index:** die gerechnete Zahl von 0 bis 100 auf dieser Fläche (HRV, Schlaf, Ruhepuls, gewichtet) mit sichtbarer Aufschlüsselung. **Wofür er gut ist:** ein Einstieg am Morgen, „wie stehe ich gerade da", und ein Verlauf über Wochen. **Wofür nicht:** Er ist keine Tagesform und kein Urteil über die geplante Einheit — die entsteht hier im Chat aus Plan, Kontext und Rohwerten. Eine niedrige Zahl kippt keine Einheit; das tun Roh-Marker im Zusammenspiel mit dem Trainingskontext.
 
 ## Die Grundlagen wachsen mit
 

@@ -159,7 +159,7 @@ export interface ArtBeschreibung {
    * Nachtrag #112): `voll` mit ganzem Text, `kompakt` als eine Zeile (ID, Titel, erste
    * Zeile des Texts; den Rest liefert die Suche), `voll-solange-laufend` voll nur,
    * solange er läuft (Block), sonst kompakt. `false`: nicht im Anhang.
-   * `get_training_profile` liefert alles voll.
+   * `get_training_foundations` liefert alles voll.
    */
   imVerfahren: Verfahrensform | false
   /**

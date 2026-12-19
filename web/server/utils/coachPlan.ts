@@ -1,6 +1,6 @@
 /**
  * Der Coach-Plan eines Zeitraums aus Final Surge — die **eine** Stelle, über die
- * `get_planned_workouts`, `get_upcoming_workouts` und die Woche (`get_week`, #96) ihn
+ * `get_planned_workouts` und die Woche (`get_week`, #96) ihn
  * holen. Bis #87 live; danach liest diese Stelle archive-first, und alle Aufrufer
  * bekommen das mit.
  */

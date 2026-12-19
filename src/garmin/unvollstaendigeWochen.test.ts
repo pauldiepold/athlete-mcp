@@ -36,7 +36,8 @@ describe("unvollstaendigHinweis", () => {
     expect(text).toContain("jetzt im Hintergrund");
     expect(text).toContain("eine Stunde");
     expect(text).toContain("in einem Satz");
-    expect(text).toContain("später noch einmal");
+    expect(text).toContain("in etwa einer Stunde noch einmal fragen");
+    expect(text).toContain("ein erneuter Abruf jetzt bringt nichts");
     expect(text).not.toContain("älter als ein Jahr");
   });
 

@@ -22,7 +22,6 @@ import { z } from 'zod'
 import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import type { ErstbefuellungNachricht } from '@shared/garmin/erstbefuellung'
-import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
 import { markiereUnvollstaendige } from '@shared/garmin/unvollstaendigeWochen'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
@@ -44,7 +43,7 @@ import { heuteInBerlin } from '@shared/zeitzone'
 import { coachPlanZeitraum } from './coachPlan'
 import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort, verfahrenVorspann } from './garminToolAntwort'
 import { wochenQuellen } from './wochenQuellen'
-import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
+import { DATUM_SCHEMA, imZeitraum, planZeitraum } from './zeitraumEingabe'
 
 /**
  * Annotations je Tool-Art (Issue #75). Ohne sie behandelt claude.ai jedes Tool als
@@ -123,8 +122,7 @@ const STEUERUNG_HINT =
   'Das Trainingsbuch des Athleten, das du im Gespräch mit ihm führst. Das ist NICHT der '
   + 'Coach-Plan aus Final Surge (get_planned_workouts) und NICHT die Körperdaten aus '
   + 'Garmin, sondern das eigene fortgeschriebene Trainingstagebuch: die Grundlagen (was '
-  + 'länger gilt) plus die Wochen. Sprich gegenüber dem Athleten von „Trainingsbuch" und '
-  + '„Grundlagen"; „Steuerung" ist ein Wort aus dem Repo.'
+  + 'länger gilt) plus die Wochen.'
 
 const DASHBOARD_HINT =
   'Die Browser-Fläche des Athleten: die Startseite (aktueller Stand der Körperdaten), ' +
@@ -152,9 +150,8 @@ function text(value: string) {
  *
  * Alle Tools bleiben dabei registriert, unabhängig vom Zustand. Sie zustandsabhängig
  * zu registrieren wäre eleganter, scheitert aber am fehlenden SSE: Ohne Durable Object
- * gibt es kein `notifications/tools/list_changed`, eine später hergestellte Verbindung
- * tauchte in Claudes gecachter Werkzeugliste nie auf, und der Athlet müsste seinen
- * Connector neu einrichten.
+ * gibt es kein `notifications/tools/list_changed`, und eine später hergestellte
+ * Verbindung tauchte im laufenden Chat nicht auf, erst in einem neuen (Issue #89).
  */
 function nichtVerbunden(quelle: Datenquelle, origin: string) {
   const name = DATENQUELLE_NAMEN[quelle]
@@ -167,7 +164,7 @@ function nichtVerbunden(quelle: Datenquelle, origin: string) {
 
 /**
  * Der Hinweis auf einen offenen Umzug (Issue #110). Die Anleitung kommt nur über die
- * Verfahren und `get_training_profile`; ein Chat, der mit `get_week` einsteigt, sähe sonst
+ * Verfahren und `get_training_foundations`; ein Chat, der mit `get_week` einsteigt, sähe sonst
  * nie, dass der Umzug noch aussteht. Deshalb beginnt die Woche damit, solange er läuft.
  * Die Schreib-Antwort trägt ihn nicht: Beim Umzug schreibt Claude Stufe für Stufe, der
  * Hinweis stünde dort bei jedem Aufruf (Nachtrag aus der zweiten Abnahme).
@@ -184,7 +181,7 @@ function mitUmzugshinweis(imUmzug: boolean, antwort: string): string {
 
 const KW_SCHEMA = z
   .string()
-  .regex(/^\d{4}-W\d{2}$/, 'kw im ISO-Format YYYY-Www, z. B. 2026-W25')
+  .regex(/^\d{4}-W\d{2}$/, 'Woche im ISO-Format YYYY-Www, z. B. 2026-W25')
   .describe('Kalenderwoche im ISO-Format YYYY-Www (z. B. 2026-W25)')
 
 /** Final-Surge-Kontext: per-user Zugangsdaten + gecachte Session aus dem KV. */
@@ -195,39 +192,21 @@ function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
     return text(JSON.stringify(workouts, null, 2))
   }
 
+  // Ein Tool für Zeitraum und „die nächsten Tage“: Ohne Datum gilt heute plus sechs Tage.
   server.registerTool(
     'get_planned_workouts',
     {
-      title: 'Coach-Plan (Zeitraum)',
+      title: 'Coach-Plan',
       annotations: LESEN_EXTERN,
-      description: `Geplante Workouts für einen expliziten Datumsbereich. ${PLAN_HINT}`,
+      description: `Geplante Workouts eines Datumsbereichs; ohne Angabe heute und die sechs Tage danach, mit nur einem Datum die Woche ab dem Start oder bis zum Ende. ${PLAN_HINT}`,
       inputSchema: {
-        start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
-        end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
+        start_date: DATUM_SCHEMA.optional().describe('Startdatum YYYY-MM-DD (inklusive), Default heute'),
+        end_date: DATUM_SCHEMA.optional().describe('Enddatum YYYY-MM-DD (inklusive), Default Startdatum plus sechs Tage'),
       },
     },
-    ({ start_date, end_date }) =>
-      imZeitraum(start_date, end_date, Number.POSITIVE_INFINITY, fetchPlanned),
-  )
-
-  server.registerTool(
-    'get_upcoming_workouts',
-    {
-      title: 'Coach-Plan (nächste Tage)',
-      annotations: LESEN_EXTERN,
-      description: `Die nächsten N Tage geplanter Workouts (heute inklusive). ${PLAN_HINT}`,
-      inputSchema: {
-        days: z
-          .number()
-          .int()
-          .positive()
-          .default(7)
-          .describe('Anzahl Tage ab heute (inklusive heute), Default 7'),
-      },
-    },
-    ({ days }) => {
-      const start = heuteInBerlin()
-      return fetchPlanned(start, addDays(start, days - 1))
+    ({ start_date, end_date }) => {
+      const { start, end } = planZeitraum(start_date, end_date, heuteInBerlin())
+      return imZeitraum(start, end, Number.POSITIVE_INFINITY, fetchPlanned)
     },
   )
 }
@@ -239,30 +218,20 @@ function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
 function registerGarmin(server: McpServer, kontext: McpKontext): void {
   const fetchRange = (start: string, end: string) => garminKoerperdatenAntwort(kontext, start, end)
 
+  // Ein Tool für Tag und Zeitraum: Ohne Enddatum ist es der eine Tag.
   server.registerTool(
     'get_body_metrics',
     {
-      title: 'Körperdaten (Tag)',
+      title: 'Körperdaten',
       annotations: LESEN_EXTERN,
-      description: `Körperdaten für ein explizites Datum (archive-first; heute und gestern immer live). ${BODY_HINT}`,
-      inputSchema: { date: DATUM_SCHEMA.describe('Datum YYYY-MM-DD') },
-    },
-    ({ date }) => fetchRange(date, date),
-  )
-
-  server.registerTool(
-    'get_body_metrics_range',
-    {
-      title: 'Körperdaten (Zeitraum)',
-      annotations: LESEN_EXTERN,
-      description: `Körperdaten für einen Datumsbereich (archive-first; heute und gestern immer live). ${BODY_HINT}`,
+      description: `Körperdaten eines Tages oder Datumsbereichs (archive-first; heute und gestern immer live). ${BODY_HINT}`,
       inputSchema: {
         start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
-        end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
+        end_date: DATUM_SCHEMA.optional().describe('Enddatum YYYY-MM-DD (inklusive), Default Startdatum'),
       },
     },
     ({ start_date, end_date }) =>
-      imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.koerperdaten, fetchRange),
+      imZeitraum(start_date, end_date ?? start_date, HOECHSTSPANNE_TAGE.koerperdaten, fetchRange),
   )
 }
 
@@ -345,7 +314,7 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
   )
 
   server.registerTool(
-    'get_training_load',
+    'get_training_volume',
     {
       title: 'Umfang und Intensität',
       annotations: LESEN_EXTERN,
@@ -385,7 +354,7 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   // „leer heißt Einstieg“ der Verfahrenstexte. Mit `legacy: true` die alten Grundlagen,
   // auch nach dem Umzug (#95); ein eigenes Tool dafür gibt es nicht.
   server.registerTool(
-    'get_training_profile',
+    'get_training_foundations',
     {
       title: 'Grundlagen lesen',
       annotations: LESEN_INTERN,
@@ -455,20 +424,19 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         + 'die Tage mit Ist kommen erst dazu, wenn die Woche einen neuen Eintrag hat. Ist Final Surge verbunden und für die Woche nichts eingetragen, sagt die '
         + 'Woche das. Leer, wenn es zu der Woche sonst nichts gibt. Mit `runden: true` kommen die '
         + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen der Einträge, die mehr als eine haben, samt '
-        + 'Warum, die neueste nur als Zeile mit ihrem Warum (z. B. was vor einer Einheit vereinbart war). '
-        + BUCH_BEGRIFFE,
+        + 'Warum, die neueste nur als Zeile mit ihrem Warum (z. B. was vor einer Einheit vereinbart war).',
       inputSchema: {
-        kw: KW_SCHEMA,
+        woche: KW_SCHEMA,
         runden: z.boolean().default(false).describe('Runden je Aktivität mitliefern (Default: nein)'),
         fassungen: z.boolean().default(false).describe('Frühere Fassungen je Eintrag mitliefern (Default: nein)'),
       },
     },
-    async ({ kw, runden, fassungen }) => {
-      const [woche, imUmzug] = await Promise.all([
-        leseWoche(db, userId, kw, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }),
+    async ({ woche, runden, fassungen }) => {
+      const [gelesen, imUmzug] = await Promise.all([
+        leseWoche(db, userId, woche, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }),
         new Trainingsbuch(db, userId, kontext.jetzt).imUmzug(),
       ])
-      return text(mitUmzugshinweis(imUmzug, wocheAlsMarkdown(woche, { runden })))
+      return text(mitUmzugshinweis(imUmzug, wocheAlsMarkdown(gelesen, { runden })))
     },
   )
 
@@ -515,8 +483,7 @@ const EINTRAG_SCHEMA = z.looseObject({
 const BUCH_BEGRIFFE =
   'Eintrag, Art, Fassung, Status und Sperre sind Begriffe des Modells: Gegenüber dem '
   + 'Athleten verwendest du sie nicht, er spricht von seinem Trainingsbuch, seinen '
-  + 'Grundlagen und seinen Wochen. Bestätige ihm eine Änderung in einem kurzen Satz in '
-  + 'seinen Worten (was jetzt gilt). IDs, Fassungen und das Warum erwähnst du nur, wenn '
+  + 'Grundlagen und seinen Wochen. IDs, Fassungen und das Warum erwähnst du nur, wenn '
   + 'er danach fragt.'
 
 /**
@@ -570,7 +537,7 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + 'Eintrag samt Warum mit (z. B. „Wie lautete die Ampel im Oktober?"). Die Antwort '
         + `steht im selben Format, das ${TOOL_SCHREIBEN} annimmt. Die geltenden Grundlagen `
         + 'liefert get_playbook schon mit, teils als Zeile; suche für den ganzen Text, Erledigtes, '
-        + `Verworfenes, Einträge einer Woche und frühere Fassungen. ${BUCH_BEGRIFFE}`,
+        + 'Verworfenes, Einträge einer Woche und frühere Fassungen.',
       inputSchema: {
         art: z.enum(ARTEN).optional().describe('Nur Einträge dieser Art'),
         status: z.enum(STATUS).optional().describe('Nur Einträge mit diesem Status'),
@@ -642,7 +609,7 @@ const VERFAHREN_BESCHREIBUNG =
   + 'Verfahren, wann immer der Athlet über sein Training spricht – z. B. "Was steht '
   + 'heute/diese Woche an?", "Wie war mein letzter Lauf?", "Soll ich das geplante Workout '
   + 'so machen?", nach einem Soll/Ist-Vergleich, nach Kraft-/Stabitraining, beim '
-  + 'Sonntagabend-Ritual (Rückblick + Entwurf der kommenden Woche), aber auch beim großen '
+  + 'Sonntagsritual (Rückblick + Entwurf der kommenden Woche), aber auch beim großen '
   + 'Bild: "Bin ich auf Kurs für mein Ziel?", "Wie sollte mein Block bis zum Rennen '
   + 'aussehen?", Periodisierung, Formtrend über Monate, Verhältnis von Coach-Plan und '
   + 'eigenem Renn-Ziel. Auch aufrufen, wenn der Athlet nur beiläufig über seine Woche, '
@@ -667,7 +634,7 @@ const VERFAHREN_ONBOARDING_BESCHREIBUNG =
   + `Athlet den Startsatz aus seiner Einrichtung schickt – „${STARTSATZ}" `
   + '– oder gleichbedeutend darum bittet, ihn einzurichten bzw. sein Trainingsbuch '
   + 'anzulegen. Nicht aufrufen bei einer bloßen Begrüßung, bei allgemeinen '
-  + 'Fragen zu diesem Connector und nicht bei gewöhnlichen Trainingsfragen – dafür sind '
+  + 'Fragen zu diesem Connector und nicht bei gewöhnlichen Trainingsfragen – dafür ist '
   + 'get_playbook da; hat der Athlet noch kein Trainingsbuch, schickt es von sich '
   + 'aus hierher.'
 

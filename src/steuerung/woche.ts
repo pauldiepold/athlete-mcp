@@ -186,7 +186,7 @@ function sportSumme(z: WochenUmfang): SportSumme {
 
 /**
  * Laufen zuerst, darunter je andere Sportart eine Summe. Gerechnet wird über
- * `trainingsUmfang`, dieselbe Rechnung wie hinter `get_training_load`: Die Aktivitäten
+ * `trainingsUmfang`, dieselbe Rechnung wie hinter `get_training_volume`: Die Aktivitäten
  * liegen alle in einer Woche, es kommt also eine Zeile je Sportart heraus.
  */
 function wochensumme(aktivitaeten: Aktivitaet[], offeneTageAnzahl = 0): Wochensumme {

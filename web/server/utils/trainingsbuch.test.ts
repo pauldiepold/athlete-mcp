@@ -159,7 +159,7 @@ async function rufe(name: string, client = claude): Promise<Antwort> {
 
 /** Claude liest eine Woche. */
 async function woche(kw: string, argumente: Record<string, unknown> = {}, client = claude): Promise<Antwort> {
-  return alsAntwort(await client.callTool({ name: 'get_week', arguments: { kw, ...argumente } }))
+  return alsAntwort(await client.callTool({ name: 'get_week', arguments: { woche: kw, ...argumente } }))
 }
 
 /** Der Anhang eines Verfahrens: der letzte Text-Block hinter dem Verfahrenstext. */
@@ -832,7 +832,7 @@ describe('Verfahren tragen die Grundlagen', () => {
 
     const { text } = await verfahren('get_playbook_onboarding')
 
-    expect(text).toMatch(/^# Verfahren: Onboarding/)
+    expect(text).toMatch(/^# Verfahren: Einstieg/)
     expect(text).not.toContain(REGEL.titel)
   })
 })
@@ -1480,7 +1480,7 @@ describe('Kompakte Verfahrensantwort', () => {
     expect(danach).not.toContain('## Gilt ab')
   })
 
-  it('get_training_profile liefert dieselben Grundlagen ganz, auch Rennen und kommende Blöcke', async () => {
+  it('get_training_foundations liefert dieselben Grundlagen ganz, auch Rennen und kommende Blöcke', async () => {
     const [kommend] = await lege([{ ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W12', text: 'HM-spezifisch.\nZweite Zeile Spezifik.' }])
     await lege([
       { ...RENNEN, text: 'A-Rennen.\nVerpflegung alle 5 km.' },
@@ -1488,7 +1488,7 @@ describe('Kompakte Verfahrensantwort', () => {
       { ...REGEL, titel: 'Schwelle zweimal pro Woche', text: 'Di und Do.\nNie am Tag nach dem Longrun.', block: kommend },
     ])
 
-    const profil = (await rufe('get_training_profile')).text
+    const profil = (await rufe('get_training_foundations')).text
 
     for (const zeile of ['Zweite Zeile Spezifik', 'Verpflegung alle 5 km', 'Vermutlich Verpflegung', 'Nie am Tag nach dem Longrun']) {
       expect(profil, zeile).toContain(zeile)
@@ -1519,7 +1519,7 @@ describe('Größe der Verfahrensantwort', () => {
     await legeBuchNachUmzug()
 
     const kompakt = (await anhang())!
-    const voll = (await rufe('get_training_profile')).text
+    const voll = (await rufe('get_training_foundations')).text
 
     expect(voll.length).toBeGreaterThan(18_000)
     expect(kompakt.length).toBeLessThan(voll.length * 0.65)
@@ -1534,7 +1534,7 @@ describe('Größe der Verfahrensantwort', () => {
   })
 })
 
-describe('get_training_profile', () => {
+describe('get_training_foundations', () => {
   it('liefert die Grundlagen wie der Anhang der Verfahren, mit Zu klären und Sperren, sobald es Einträge ohne Woche gibt', async () => {
     await lege([
       { ...BLOCK, titel: 'Herbstblock', von_kw: '2026-W40', bis_kw: '2026-W45' },
@@ -1542,7 +1542,7 @@ describe('get_training_profile', () => {
       { ...REGEL, status: 'verworfen', sperre: true },
     ])
 
-    const profil = await rufe('get_training_profile')
+    const profil = await rufe('get_training_foundations')
 
     expect(profil.isError).toBe(false)
     expect(profil.text).toContain('## Zu klären')
@@ -1552,7 +1552,7 @@ describe('get_training_profile', () => {
   })
 
   it('ist leer, solange das Buch leer ist', async () => {
-    expect((await rufe('get_training_profile')).text).toBe('')
+    expect((await rufe('get_training_foundations')).text).toBe('')
   })
 })
 
@@ -1584,7 +1584,7 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).toContain('## Alte Grundlagen')
     expect(text).toContain('Herbstmarathon unter 3:00.')
     expect(text).not.toContain('# Trainingsbuch: Grundlagen dieses Athleten')
-    expect((await rufe('get_training_profile')).text).toBe(text)
+    expect((await rufe('get_training_foundations')).text).toBe(text)
     expect(await anhang('get_playbook')).toBe(text)
   })
 
@@ -1663,8 +1663,8 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).toMatch(/^# Trainingsbuch: Grundlagen dieses Athleten/)
     expect(text).toContain(REGEL.titel)
     expect(text).not.toContain('Herbstmarathon unter 3:00.')
-    expect((await rufe('get_training_profile')).text).toContain(`### ${REGEL.titel}`)
-    const legacy = alsAntwort(await claude.callTool({ name: 'get_training_profile', arguments: { legacy: true } }))
+    expect((await rufe('get_training_foundations')).text).toContain(`### ${REGEL.titel}`)
+    const legacy = alsAntwort(await claude.callTool({ name: 'get_training_foundations', arguments: { legacy: true } }))
     expect(legacy.text).toBe(ALT)
   })
 
@@ -1693,7 +1693,7 @@ describe('Umzug der alten Grundlagen', () => {
   })
 
   it('sagt mit legacy, wenn es keine alten Grundlagen gibt', async () => {
-    const legacy = alsAntwort(await claude.callTool({ name: 'get_training_profile', arguments: { legacy: true } }))
+    const legacy = alsAntwort(await claude.callTool({ name: 'get_training_foundations', arguments: { legacy: true } }))
 
     expect(legacy.isError).toBe(false)
     expect(legacy.text).toContain('keine Grundlagen im alten Format')
