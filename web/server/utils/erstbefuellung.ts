@@ -1,16 +1,6 @@
-import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
-import type { ErstbefuellungArchive, ErstbefuellungLauf, ErstbefuellungNachricht } from '@shared/garmin/erstbefuellung'
-import { starteErstbefuellung } from '@shared/garmin/erstbefuellung'
-import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
+import type { ErstbefuellungLauf, ErstbefuellungNachricht } from '@shared/garmin/erstbefuellung'
+import { erstbefuellungsArchive, starteErstbefuellung } from '@shared/garmin/erstbefuellung'
 import { heuteInBerlin } from '@shared/zeitzone'
-
-/** Beide Archive der Erstbefüllung über den Bindings dieser Umgebung. */
-export function erstbefuellungsArchive(env: Env) {
-  return {
-    koerperdaten: new KoerperdatenArchive(env.ATHLETE_DB),
-    aktivitaeten: new AktivitaetArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET),
-  } satisfies ErstbefuellungArchive
-}
 
 /**
  * Der Adapter, der die **Erstbefüllung** aus einem Request heraus anstößt (Issue #48,
@@ -36,7 +26,7 @@ export async function stosseErstbefuellungAn(
   return starteErstbefuellung({
     kv: env.SESSION_KV,
     queue: env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>,
-    archive: erstbefuellungsArchive(env),
+    archive: erstbefuellungsArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET),
     userId,
     heute: heuteInBerlin(),
   })

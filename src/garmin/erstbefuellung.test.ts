@@ -516,6 +516,55 @@ describe("holeErstbefuellungsMonat", () => {
     expect(standVon(kv)).toMatchObject({ status: "wartet", importiert: 1, geschrieben: 31 });
   });
 
+  it("überschreibt nie den Monats-Stand eines jüngeren Laufs", async () => {
+    // Zwei Aufträge im Konsistenzfenster des KV: Die Nachricht des älteren kommt erst,
+    // nachdem der jüngere den Monat abgeschlossen hat.
+    const kv = fakeKv({
+      [monatsKey("paul", "2026-10")]: JSON.stringify(stand({ lauf: "2026-12-01T00:00:00.000Z" })),
+    });
+    const { optionen } = monat({ kv });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "fertig" });
+    expect(optionen.buildClient).not.toHaveBeenCalled();
+    expect(kv.schreibvorgaenge).toEqual([]);
+  });
+
+  it("holt die Aktivitäten auch, wenn die Körperdaten des Monats scheitern", async () => {
+    const fetchLive = vi.fn(async () => {
+      throw new GarminAbrufFehler(503, "/usersummary-service");
+    });
+    const { optionen, a, kv } = monat({ fetchLive });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "wiederholen", pauseSekunden: 60 });
+    expect([...a.aktivitaeten.zeilen.keys()]).toEqual([7001]);
+    expect(standVon(kv)).toMatchObject({ status: "wartet", importiert: 1, geschrieben: 0 });
+  });
+
+  it("fragt bei einem 429 der Körperdaten nicht noch nach den Aktivitäten", async () => {
+    const fetchLive = vi.fn(async () => {
+      throw new GarminAbrufFehler(429, "/usersummary-service");
+    });
+    const { optionen, quelle } = monat({ fetchLive });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "wiederholen", pauseSekunden: 60 });
+    expect(quelle.sucheAktivitaeten).not.toHaveBeenCalled();
+  });
+
+  it("setzt fort statt einen Versuch zu verbrauchen, solange eine Nachricht vorankommt", async () => {
+    const viele = Array.from({ length: ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT + 2 }, (_, i) => ({
+      ...AKTIVITAET_LAUF,
+      activityId: 9000 + i,
+      startTimeLocal: `${addDays("2026-10-31", -(i % 31))} 08:00:00`,
+    }));
+    // Die neueste lässt sich nie herunterladen.
+    const quelle = garminAttrappe(viele, [9000]);
+    const { optionen } = monat({ buildClient: vi.fn(async () => quelle as unknown as GarminClient) });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "weiter" });
+    // Erst die Nachricht, die nichts Neues mehr schafft, zählt als Fehlversuch.
+    expect(await holeErstbefuellungsMonat(optionen)).toMatchObject({ art: "wiederholen" });
+  });
+
   it("gibt ohne gültigen Key sofort auf, ohne Fehler-Marker", async () => {
     const { optionen, kv } = monat({
       buildClient: vi.fn(async () => {

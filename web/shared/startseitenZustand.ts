@@ -104,8 +104,9 @@ export function zeigtLueckenHinweis(
 }
 
 /**
- * Eng, solange geholt wird: Der Athlet sieht dem Fortschritt in Monaten zu (Issue #78). Wie beim Knopf in den Einstellungen keine zwei Sekunden — der Zustand liegt im
- * KV und ist *eventually consistent*, häufiger zu fragen liefert dieselbe Antwort.
+ * Eng, solange geholt wird: Der Athlet sieht dem Fortschritt in Monaten zu (Issue #78).
+ * Wie beim Knopf in den Einstellungen keine zwei Sekunden — der Zustand liegt im KV und
+ * ist *eventually consistent*, häufiger zu fragen liefert dieselbe Antwort.
  */
 export const ABFRAGE_INTERVALL_LAEUFT_MS = 10_000
 

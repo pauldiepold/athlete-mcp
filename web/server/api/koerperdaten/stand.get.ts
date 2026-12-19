@@ -1,4 +1,5 @@
 import {
+  erstbefuellungsArchive,
   leseErstbefuellung,
   offeneErstbefuellungsTage,
   verschleppteTage,
@@ -58,7 +59,7 @@ import { heuteInBerlin } from '@shared/zeitzone'
  */
 export default defineEventHandler(async (event) => {
   const { userId, env } = await resolveAthlet(event)
-  const archive = erstbefuellungsArchive(env)
+  const archive = erstbefuellungsArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET)
 
   const garminVerbunden = await istVerbunden(env.SESSION_KV, userId, 'garmin')
 

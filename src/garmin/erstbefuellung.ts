@@ -10,8 +10,8 @@
  *
  * Abgrenzung, weil es drei ähnliche Läufe gibt:
  * - **Erstbefüllung** (hier) — einmalig ein Jahr, nach dem Verbinden, wiederholbar.
- * - **Nachlauf** (`koerperdatenNachlauf`) — das 14-Tage-Lückenfenster des nächtlichen
- *   Crons, das die laufende Historie lückenlos hält.
+ * - **Nachlauffenster** (`koerperdatenNachlauf`) — die 14 Tage, die der nächtliche
+ *   Cron bei jedem Lauf prüft, damit die laufende Historie lückenlos bleibt.
  * - **Backfill** (`scripts/backfill-koerperdaten.ts`) — der bewusste, unbegrenzte Lauf
  *   von Hand.
  *
@@ -42,13 +42,16 @@
  */
 
 import { meldeFehler } from "../verbindungen.js";
+import { AktivitaetArchive } from "./aktivitaetArchive.js";
 import { importiereAktivitaeten } from "./aktivitaetImport.js";
 import type { AktivitaetStore, ImportBilanz } from "./aktivitaetImport.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
+import { istRateLimit } from "./garminClient.js";
 import type { GarminClient } from "./garminClient.js";
 import { GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang.js";
+import { KoerperdatenArchive } from "./koerperdatenArchive.js";
 import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
-import { buildGarminClient, garminFehlerMeldung } from "./koerperdatenLive.js";
+import { buildGarminClient, fetchKoerperdatenLive, garminFehlerMeldung } from "./koerperdatenLive.js";
 import { addDays, fensterStart } from "./koerperdatenNachlauf.js";
 import type { KoerperdatenStore } from "./koerperdatenReadThrough.js";
 
@@ -296,6 +299,17 @@ export interface ErstbefuellungArchive {
   aktivitaeten: AktivitaetStore;
 }
 
+/**
+ * Die echten Archive über den Bindings einer Umgebung — für Consumer und Web-Adapter
+ * dieselbe Stelle. Konkret getypt, damit die Startseite daneben `firstDate` lesen kann.
+ */
+export function erstbefuellungsArchive(db: D1Database, bucket: R2Bucket) {
+  return {
+    koerperdaten: new KoerperdatenArchive(db),
+    aktivitaeten: new AktivitaetArchive(db, bucket),
+  } satisfies ErstbefuellungArchive;
+}
+
 /** Was in einem Zeitraum fehlt, je Datentyp. */
 export interface OffeneTage {
   /** Tage ohne Körperdaten-Zeile. */
@@ -509,7 +523,7 @@ export interface MonatsOptionen {
  * 2. **Was fehlt** (`offeneTage`) — die Idempotenz. Fehlt nichts, wird Garmin gar
  *    nicht gefragt.
  * 3. **Körperdaten** über den Hol-Lauf (ein Stück, vier Abrufe), **dann die
- *    Aktivitäten** des Monats, höchstens `ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT`,
+ *    Aktivitäten** des Monats — auch wenn die Körperdaten scheiterten, außer an einem 429 —, höchstens `ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT`,
  *    die neuesten zuerst; ein 429 bricht ab, statt die übrigen in dasselbe Limit zu
  *    schicken. Was bis dahin geschrieben ist, bleibt.
  * 4. Den **Monats-Stand** schreiben — genau einmal je Nachricht, auf den eigenen
@@ -546,6 +560,12 @@ export async function holeErstbefuellungsMonat({
     return { art: "fertig" };
   }
   const bisher = parse<MonatsStand>(standRoh);
+  // Der Stand eines jüngeren Laufs wird nie überschrieben: Sonst fiele dessen Monat
+  // zurück auf „offen", und der jüngere Lauf hinge bis zum Stillstand auf „läuft".
+  if (bisher && bisher.lauf > lauf) {
+    log(`${etikett}: überholt von einem jüngeren Auftrag`);
+    return { art: "fertig" };
+  }
   const eigenerStand = bisher?.lauf === lauf ? bisher : null;
   if (eigenerStand && eigenerStand.status !== "wartet") return { art: "fertig" };
 
@@ -593,6 +613,12 @@ export async function holeErstbefuellungsMonat({
     return { art: "gescheitert" };
   }
 
+  // Woran die Körperdaten gescheitert sind — ein Rate-Limit beendet den Versuch, jeder
+  // andere Fehler lässt die Aktivitäten trotzdem laufen.
+  let koerperdatenFehler: unknown = null;
+  let koerperdatenGescheitert = 0;
+  const live = fetchLive ?? fetchKoerperdatenLive;
+
   if (offen.koerperdaten.length > 0) {
     const bilanz = await holeKoerperdatenTage({
       kv,
@@ -601,7 +627,14 @@ export async function holeErstbefuellungsMonat({
       tage: offen.koerperdaten,
       etikett,
       buildClient: async () => client,
-      ...(fetchLive ? { fetchLive } : {}),
+      fetchLive: async (c, s, e) => {
+        try {
+          return await live(c, s, e);
+        } catch (err) {
+          koerperdatenFehler = err;
+          throw err;
+        }
+      },
       log,
       logFehler,
     });
@@ -610,10 +643,13 @@ export async function holeErstbefuellungsMonat({
       await schreibe("gescheitert");
       return { art: "gescheitert" };
     }
-    // Ein Stück, das scheitert, scheitert ganz — und ein Rate-Limit dahinter träfe
-    // die Aktivitäten genauso. Also gleich der nächste Versuch für den ganzen Monat.
-    if (bilanz.gescheitert.length > 0) {
-      return nochmal(`${bilanz.gescheitert.length} Körperdaten-Tage gescheitert`);
+    koerperdatenGescheitert = bilanz.gescheitert.length;
+    // Ein Rate-Limit träfe die Aktivitäten genauso — dann gleich der nächste Versuch.
+    // Jeder andere Fehler (eine Störung, ein Zeitraum, den Garmin nicht liefert) soll
+    // die Aktivitäten nicht mitnehmen: Für die Bestandsathleten sind sie der Grund
+    // des ganzen Laufs.
+    if (koerperdatenGescheitert > 0 && istRateLimit(koerperdatenFehler)) {
+      return nochmal(`${koerperdatenGescheitert} Körperdaten-Tage gescheitert (429)`);
     }
   }
 
@@ -649,6 +685,13 @@ export async function holeErstbefuellungsMonat({
         `${bilanz.gescheitert.length} gescheitert` +
         (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : ""),
     );
+    // Vorankommen schlägt Scheitern: Hat diese Nachricht etwas geschafft und liegt noch
+    // mehr bereit, geht es ohne Fehlversuch weiter. Sonst verbrauchte eine einzelne
+    // kaputte Aktivität in einem großen Monat bei jeder Nachricht einen Versuch.
+    if (bilanz.aufgeschoben && bilanz.importiert > 0) {
+      await schreibe("wartet");
+      return { art: "weiter" };
+    }
     if (bilanz.gescheitert.length > 0) {
       return nochmal(`${bilanz.gescheitert.length} Aktivitäten gescheitert`);
     }
@@ -656,6 +699,10 @@ export async function holeErstbefuellungsMonat({
       await schreibe("wartet");
       return { art: "weiter" };
     }
+  }
+
+  if (koerperdatenGescheitert > 0) {
+    return nochmal(`${koerperdatenGescheitert} Körperdaten-Tage gescheitert`);
   }
 
   await schreibe("fertig");
