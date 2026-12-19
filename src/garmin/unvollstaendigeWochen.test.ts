@@ -70,6 +70,13 @@ describe("markiereUnvollstaendige", () => {
     ]);
   });
 
+  it("gibt einer unvollständigen Woche ganz ohne Zeile eine Nullzeile, einsortiert nach Woche", () => {
+    const ergebnis = markiereUnvollstaendige(zeilen, [{ woche: "2026-W23", tage: 7 }]);
+
+    expect(ergebnis.map((z) => z.week)).toEqual(["2026-W23", "2026-W24", "2026-W25", "2026-W25"]);
+    expect(ergebnis[0]).toMatchObject({ sport: null, count: 0, unvollstaendig: "unvollständig (7 Tage noch nicht geholt)" });
+  });
+
   it("lässt die Zeilen ohne unvollständige Woche unberührt", () => {
     expect(markiereUnvollstaendige(zeilen, [])).toEqual(zeilen);
   });

@@ -298,7 +298,7 @@ export async function garminAktivitaetenZeitraum(
   aktivitaeten: Aktivitaet[]
   unvollstaendig: boolean
   wochen: UnvollstaendigeWoche[]
-  offeneTage: number
+  offeneTageAnzahl: number
 }> {
   const { userId, kv, db, bucket, origin } = kontext
   const archiv = new AktivitaetArchive(db, bucket)
@@ -311,7 +311,7 @@ export async function garminAktivitaetenZeitraum(
       aktivitaeten: archiviert,
       unvollstaendig: false,
       wochen: [],
-      offeneTage: 0,
+      offeneTageAnzahl: 0,
     }
   }
   const { zugang } = lage
@@ -350,7 +350,7 @@ export async function garminAktivitaetenZeitraum(
     aktivitaeten,
     unvollstaendig,
     wochen,
-    offeneTage: offeneTage.length,
+    offeneTageAnzahl: offeneTage.length,
   }
 }
 

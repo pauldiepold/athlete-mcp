@@ -352,7 +352,8 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
       description:
         'Umfang je ISO-Woche (Wochen-Key YYYY-Www wie im Trainingsbuch) und Sportart: '
         + 'Anzahl, km, Zeit, Höhenmeter und die Zeit in HF-Zonen 1–5, wie Garmin sie je '
-        + 'Aktivität rechnet. Eine Woche mit Tagen, die noch nicht von Garmin geholt sind, trägt `unvollstaendig` an der Zeile; Wochen ganz ohne Zeile nennt der Hinweis davor. Sonst wird nichts berechnet — keine Belastungsmodelle; die '
+        + 'Aktivität rechnet. Eine Woche mit Tagen, die noch nicht von Garmin geholt sind, trägt `unvollstaendig` an der Zeile (ist noch nichts geholt, steht sie als Zeile ohne Sportart mit Nullen da). '
+        + 'Sonst wird nichts berechnet — keine Belastungsmodelle; die '
         + 'Deutung bleibt beim Gespräch. Für Trends über Wochen und Monate. '
         + 'Grundlage sind dieselben Aktivitäten wie bei get_activities.',
       inputSchema: {

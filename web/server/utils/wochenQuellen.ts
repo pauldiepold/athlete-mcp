@@ -71,7 +71,7 @@ export function wochenQuellen(
         // Hinweisen der Aktivitäten (samt Nachladen im Hintergrund, Issue #113); die
         // Summe trägt es zusätzlich selbst.
         hinweise: [...a.hinweise, ...k.hinweise],
-        offeneTage: a.offeneTage,
+        offeneTageAnzahl: a.offeneTageAnzahl,
       }))
 
       let ergebnis: IstDesZeitraums | typeof TIMEOUT

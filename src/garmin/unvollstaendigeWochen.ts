@@ -31,14 +31,19 @@ export function unvollstaendigeWochen(offeneTage: string[]): UnvollstaendigeWoch
     .sort((a, b) => a.woche.localeCompare(b.woche));
 }
 
+/** „3 Tage" / „1 Tag". */
+function tageText(tage: number): string {
+  return `${tage} ${tage === 1 ? "Tag" : "Tage"}`;
+}
+
 /** „unvollständig (3 Tage noch nicht geholt)" — die Marke an der Summe einer Woche. */
 export function unvollstaendigMarke(tage: number): string {
-  return `unvollständig (${tage} ${tage === 1 ? "Tag" : "Tage"} noch nicht geholt)`;
+  return `unvollständig (${tageText(tage)} noch nicht geholt)`;
 }
 
 /** „2026-W25 (3 Tage), 2026-W26 (1 Tag)" */
 function wochenListe(wochen: UnvollstaendigeWoche[]): string {
-  return wochen.map((w) => `${w.woche} (${w.tage} ${w.tage === 1 ? "Tag" : "Tage"})`).join(", ");
+  return wochen.map((w) => `${w.woche} (${tageText(w.tage)})`).join(", ");
 }
 
 /**
@@ -72,18 +77,42 @@ export function unvollstaendigHinweis(
   );
 }
 
+/** Die Zeile einer unvollständigen Woche, in der nichts geholt ist: Nullen, keine Sportart. */
+export interface LeereWochenZeile {
+  week: string;
+  sport: null;
+  count: 0;
+  distance_km: 0;
+  duration_s: 0;
+  duration: "0:00:00";
+  elevation_gain_m: 0;
+  hr_time_in_zone_s: null;
+  unvollstaendig: string;
+}
+
 /**
  * Die Zeilen von `trainingsUmfang`, jede Zeile einer unvollständigen Woche mit der
- * Marke `unvollstaendig` — vollständige Wochen bleiben unverändert. Eine Woche, die
- * ganz ohne Zeile ist (nichts geholt), kann hier nichts tragen; sie nennt der Hinweis.
+ * Marke `unvollstaendig` — vollständige Wochen bleiben unverändert. Eine unvollständige
+ * Woche ganz ohne Zeile (noch nichts geholt) bekommt eine Nullzeile ohne Sportart,
+ * damit auch sie an ihrer Summe als unvollständig steht und nicht wie eine Ruhewoche
+ * aussieht. Aufsteigend nach Woche.
  */
 export function markiereUnvollstaendige<T extends { week: string }>(
   zeilen: T[],
   wochen: UnvollstaendigeWoche[],
-): (T & { unvollstaendig?: string })[] {
+): (T | (T & { unvollstaendig: string }) | LeereWochenZeile)[] {
   const marken = new Map(wochen.map((w) => [w.woche, unvollstaendigMarke(w.tage)]));
-  return zeilen.map((z) => {
+  const vorhanden = new Set(zeilen.map((z) => z.week));
+  const markiert: (T | (T & { unvollstaendig: string }) | LeereWochenZeile)[] = zeilen.map((z) => {
     const marke = marken.get(z.week);
     return marke ? { ...z, unvollstaendig: marke } : z;
   });
+  for (const [week, marke] of marken) {
+    if (vorhanden.has(week)) continue;
+    markiert.push({
+      week, sport: null, count: 0, distance_km: 0, duration_s: 0, duration: "0:00:00",
+      elevation_gain_m: 0, hr_time_in_zone_s: null, unvollstaendig: marke,
+    });
+  }
+  return markiert.sort((a, b) => a.week.localeCompare(b.week));
 }
