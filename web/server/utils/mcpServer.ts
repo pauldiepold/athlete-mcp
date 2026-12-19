@@ -439,13 +439,14 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         + 'der Woche und alle noch aktiven offenen Punkte früherer Wochen mit ihrer '
         + 'Herkunftswoche. Ein Tag mit Schlüsseleinheit ohne Bewertung ist als „noch nicht '
         + 'besprochen“ markiert. Aktivitäten kommen archive-first, heute und gestern immer '
-        + 'live; get_activities ist für die Woche nicht nötig. '
+        + 'live; get_activities ist für die Woche nicht nötig, außer für die Tage einer alten Woche ohne neue Einträge. '
         + `Einträge stehen im Format von ${TOOL_SCHREIBEN}, Verworfenes findet ${TOOL_SUCHEN}. `
         + 'Eine Woche im alten Format kommt als ihr Markdown, unverändert, darunter die Summe; '
         + 'die Tage mit Ist kommen erst dazu, wenn die Woche einen neuen Eintrag hat. Ist Final Surge verbunden und für die Woche nichts eingetragen, sagt die '
         + 'Woche das. Leer, wenn es zu der Woche sonst nichts gibt. Mit `runden: true` kommen die '
         + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen der Einträge, die mehr als eine haben, samt '
-        + `Warum (z. B. was vor einer Einheit vereinbart war). ${BUCH_BEGRIFFE}`,
+        + 'Warum, die neueste nur als Zeile mit ihrem Warum (z. B. was vor einer Einheit vereinbart war). '
+        + BUCH_BEGRIFFE,
       inputSchema: {
         kw: KW_SCHEMA,
         runden: z.boolean().default(false).describe('Runden je Aktivität mitliefern (Default: nein)'),

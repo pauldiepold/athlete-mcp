@@ -326,11 +326,11 @@ const SPERREN_IM_UMZUG = 7
  */
 function pruefliste(angelegt: Eintrag[]): string {
   const sperren = angelegt.filter(e => e.stand.sperre).length
-  const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens sieben.`
+  const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
   return [
-    'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe:',
-    '- **Doppelungen:** Steht eine Aussage an mehr als einer Stelle, bleibt sie an genau einer; die anderen verweisen höchstens darauf. Zahlen gehören in Form oder Baseline, Vorgaben in Regeln, ein Block trägt nur, was für ihn abweicht.',
-    '- **Sperren:** Verneint eine Sperre nur, was eine Regel oder das Profil schon positiv sagt, braucht es sie nicht: Setz bei ihr `sperre: false`.',
+    'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Anleitung oben:',
+    '- **Doppelungen** nach „Jede Aussage nur einmal“.',
+    '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt.',
     `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
     'Korrekturen und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf.',
   ].join('\n')

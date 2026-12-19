@@ -1399,7 +1399,7 @@ describe('Umzug der alten Grundlagen', () => {
     const text = (await anhang())!
 
     expect(text).toContain('## Vor dem Abschluss prüfen')
-    expect(text).toContain('8 Sperren angelegt, beim Umzug höchstens sieben')
+    expect(text).toContain('8 Sperren angelegt, beim Umzug höchstens 7. Nimm bei den schwächsten die Sperre zurück.')
     expect(text).toContain('Doppelungen')
     // Die Prüfliste steht vor dem, was sie prüft, und nach der Anleitung.
     expect(text.indexOf('## Vor dem Abschluss prüfen')).toBeLessThan(text.indexOf('## Schon angelegte Einträge'))

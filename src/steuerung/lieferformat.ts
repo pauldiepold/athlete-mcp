@@ -72,16 +72,9 @@ export function kopf(e: Eintrag): string {
  */
 function fassungsBlock(fassungen: Fassung[]): string {
   const bloecke = fassungen.map((f, i) => {
-    if (i === fassungen.length - 1) {
-      return [`Fassung ${f.nr}`, `stand: ${standDatum(f.zeitpunkt)}`, ...(f.warum ? [`warum: ${f.warum}`] : []), 'der Stand oben'].join(' · ')
-    }
-    const zeile = [
-      `Fassung ${f.nr}`,
-      `stand: ${standDatum(f.zeitpunkt)}`,
-      ...(f.warum ? [`warum: ${f.warum}`] : []),
-      `titel: ${f.stand.titel}`,
-      ...standFelder(f.stand),
-    ].join(' · ')
+    const anfang = [`Fassung ${f.nr}`, `stand: ${standDatum(f.zeitpunkt)}`, ...(f.warum ? [`warum: ${f.warum}`] : [])]
+    if (i === fassungen.length - 1) return [...anfang, 'der Stand oben'].join(' · ')
+    const zeile = [...anfang, `titel: ${f.stand.titel}`, ...standFelder(f.stand)].join(' · ')
     return f.stand.text ? `${zeile}\n${stufeHerab(f.stand.text)}` : zeile
   })
   return `Fassungen, älteste zuerst:\n\n${bloecke.join('\n\n')}`

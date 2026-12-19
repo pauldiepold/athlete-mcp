@@ -11,7 +11,7 @@ Wie du einen Läufer Richtung Zielrennen begleitest: die laufende Woche, einzeln
 
 ## Datenquellen
 
-- **`get_week(kw)`** bringt eine Woche in einem Aufruf: ihre Einträge, je Tag Coach-Plan, Körperdaten (kompakt) und Aktivitäten, die **Summe der Woche** (Laufen getrennt von Sonstigem) und die offenen Punkte früherer Wochen. `get_activities` brauchst du dafür nicht. `list_weeks` nennt alle Wochen.
+- **`get_week(kw)`** bringt eine Woche in einem Aufruf: ihre Einträge, je Tag Coach-Plan, Körperdaten (kompakt) und Aktivitäten, die **Summe der Woche** (Laufen getrennt von Sonstigem) und die offenen Punkte früherer Wochen. `get_activities` brauchst du dafür nicht, außer für die einzelnen Läufe einer alten Woche, die noch keinen neuen Eintrag hat. `list_weeks` nennt alle Wochen.
 - Die übrigen Tools brauchst du nur für Zeiträume außerhalb einer Woche oder für Details: Verläufe einer Einheit, Trends über Monate, Körperdaten im Detail.
 - ⚠️ Aktivitäten tragen Metriken, keine Notizen. Wie sich etwas angefühlt hat, steht in den Meldungen oder kommt vom Athleten.
 - ⚠️ Ein Coach-Plan kann Einträge **anderer Athleten** enthalten. Ein geplantes Rennen ist kein gelaufenes, lass es bestätigen.
