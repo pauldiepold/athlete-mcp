@@ -19,3 +19,14 @@ Ein Verfahren wird nur aufgerufen, wenn Claude nach dieser Arbeitsweise arbeitet
 - Die Antwort wächst mit den Grundlagen. Erledigte und verworfene Einträge fallen heraus, die Sperren sind auf zehn begrenzt. Die Größe wird nach dem Umbau an echten Daten geprüft.
 - `get_training_profile` bleibt, um mitten im Gespräch neu zu lesen.
 - Liegen noch Grundlagen im alten Format vor, trägt die Antwort stattdessen die Anleitung zum Umzug ([ADR-0014](./0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)).
+
+## Nachtrag: kompakt statt komplett (Issue #112, 19.12.2026)
+
+Die Antwort trägt die Grundlagen nicht mehr komplett. Nach dem Umzug hatte Pauls Verfahrensantwort 34.500 Zeichen, davon rund 20.800 Grundlagen, und sie wächst mit jedem Buch. Die 40.000 wären nach einigen Monaten erreicht gewesen.
+
+**Ganz** stehen jetzt nur noch Konfiguration, Profil, Form, Baseline, Beschwerden, Regeln und der Block, der läuft, dazu wie bisher die Titel der Sperren. Ohne diese Teile lässt sich keine Woche planen oder bewerten. Alles andere steht als **eine Zeile** mit Titel, ID und dem Anfang des Texts: Rennen (mit Datum, Distanz, Zielzeit und Ergebnis), andere Blöcke mit ihrer Lage, Beobachtungen, Begriffe, offene Punkte, Entscheidungen und Themen. Was davon gebraucht wird, holt Claude ganz mit `search_training_entries`. Was erst in einem kommenden Block gilt, steht unter diesem Block und nicht bei den geltenden Einträgen.
+
+Welche Art ganz und welche als Zeile steht, sagt die Art-Registry (`imVerfahren`, [ADR-0015](./0015-art-registry-als-einzige-quelle-der-pruefregeln.md)), nicht eine Liste hier. `get_training_profile` liefert weiter **alles ganz**: Es wird mitten im Gespräch neu gelesen, und der Prüfschritt im Umzug braucht das Ganze am Stück.
+
+Die Option „nur die steuernden Teile“, oben verworfen, ist damit nicht zurück: Form, Block und Beschwerden stehen weiter ganz da. Gekürzt ist nur, was Claude selten für jede Antwort braucht. An einem nachgebauten Buch in Pauls Größe sinkt die Antwort von 34.111 auf 26.744 Zeichen.
+

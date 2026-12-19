@@ -32,7 +32,7 @@ import { TrainingsbuchStore } from "../src/steuerung/trainingsbuchStore.js";
 import { leseWoche, wocheAlsMarkdown, type WochenQuellen } from "../src/steuerung/woche.js";
 import { datumInBerlin } from "../src/zeitzone.js";
 import { d1Sqlite } from "../web/test/d1Sqlite.js";
-import { leseAbfrage, pruefeUserId, QUELLE, SPIEGEL_TABELLEN, sqlLiteral, ZIEL } from "./spiegel.js";
+import { leseAbfrage, mitSpalten, pruefeUserId, spaltenAbfrage, QUELLE, SPIEGEL_TABELLEN, sqlLiteral, ZIEL } from "./spiegel.js";
 import { alsText, type Messung, vollsteWoche, zaehle } from "./zaehlung.js";
 
 const WRANGLER_CONFIG = fileURLToPath(new URL("../web/wrangler.jsonc", import.meta.url));
@@ -97,8 +97,11 @@ function athleten(prod: boolean, tabellen: Set<string>): string[] {
 
 /** Kopiert die Zeilen eines Athleten in die lokale Datenbank. */
 async function lade(prod: boolean, db: D1Database, userId: string, tabellen: Set<string>): Promise<void> {
-  for (const tabelle of SPIEGEL_TABELLEN) {
-    if (!tabellen.has(tabelle.name)) continue;
+  for (const fest of SPIEGEL_TABELLEN) {
+    if (!tabellen.has(fest.name)) continue;
+    const tabelle = fest.spaeter?.length
+      ? mitSpalten(fest, new Set(abfrage(prod, spaltenAbfrage(fest)).map((z) => String(z.name))))
+      : fest;
     const zeilen = abfrage(prod, leseAbfrage(tabelle, userId));
     for (const zeile of zeilen) {
       const werte = tabelle.spalten.map((s) => sqlLiteral(zeile[s])).join(", ");

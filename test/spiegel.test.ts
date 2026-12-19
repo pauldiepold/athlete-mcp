@@ -5,6 +5,7 @@ import {
   kvSchluessel,
   leseAbfrage,
   loeschDatei,
+  mitSpalten,
   pruefeZielDev,
   sqlLiteral,
   SPIEGEL_TABELLEN,
@@ -31,6 +32,18 @@ describe("sqlLiteral", () => {
   it("verweigert, was kein sauberes Literal ergibt", () => {
     expect(() => sqlLiteral(Number.NaN)).toThrow();
     expect(() => sqlLiteral({ a: 1 })).toThrow();
+  });
+});
+
+describe("mitSpalten", () => {
+  const fassung = SPIEGEL_TABELLEN.find((t) => t.name === "steuerung_fassung")!;
+
+  it("liest die Rennfelder aus Migration 0005 nur, wenn die Quelle sie schon hat", () => {
+    const ohne = mitSpalten(fassung, new Set(fassung.spalten));
+    const mit = mitSpalten(fassung, new Set([...fassung.spalten, "distanz_km", "zielzeit", "ergebnis"]));
+
+    expect(leseAbfrage(ohne, "paul")).not.toContain("distanz_km");
+    expect(leseAbfrage(mit, "paul")).toContain("sperre, distanz_km, zielzeit, ergebnis FROM");
   });
 });
 

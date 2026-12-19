@@ -26,26 +26,27 @@ Die alten Grundlagen sind ein Markdown-Dokument. Ab jetzt besteht das Trainingsb
 
 ### Was in welche Art gehört
 
-Ein Eintrag hat einen Titel in einer Zeile und einen Text. Teil die alten Abschnitte so auf, dass jeder Eintrag eine Sache trägt.
+Ein Eintrag hat einen Titel in einer Zeile und einen Text. Teil die alten Abschnitte so auf, dass jeder Eintrag eine Sache trägt. Was jede Art ist, sagt die Beschreibung von `save_training_entries`. Die alten Abschnitte gehören meist so zugeordnet:
 
-| Alter Inhalt | Art | Beispiel für einen Titel |
-|---|---|---|
-| Konfigurationsblock: Coach ja/nein, woher der Plan kommt, Zielrennen, Nebenrennen | `konfiguration` | Coach über Final Surge, Ziel Herbstmarathon |
-| Wer & Ziel, Rahmen & Verfügbarkeit, Historie | `profil` | Fünf Lauftage, Longrun am Sonntag |
-| Form-Snapshot: Fitness-Kennzahl, jüngste Schlüsselrennen, Paces, Umfang-Median, Stand-Datum | `form` | Form nach dem Halbmarathon im April |
-| Erholungs-Baseline: Ruhepuls, HRV-Spanne, Schlaf | `baseline` | Ruhepuls 44–47, HRV 55–70 |
-| Ein Rennen mit Datum, Ziel und Ergebnis | `rennen` | Herbstmarathon, Ziel unter 3:00 |
-| Trainingsblock, Phase mit Kalenderwochen | `block` | Spezifischer Block bis zum Marathon |
-| Aktive Verletzung oder Einschränkung | `beschwerde` | Achillessehne links nach langen Bergab-Läufen |
-| Persönliche Vorgabe, die du von selbst prüfst; Messkonvention; Ampel | `regel` | Vor Qualitätstagen nicht nach Mitternacht ins Bett |
-| Wiederkehrendes Muster, Hypothese | `beobachtung` | HF driftet im Longrun ab Kilometer 25 |
-| Trainingsbegriff, wie dieser Athlet ihn versteht | `begriff` | Schwelle heißt hier laktatgesteuert um 3 mmol |
-| Frage oder Aufgabe, die offen ist | `offener_punkt` | Laktattest vor dem Block klären |
-| Strategische Festlegung | `entscheidung` | Kein Halbmarathon im Block |
-| Alles andere, was dauerhaft gilt | `thema` | Ernährung im Rennen |
+| Alter Inhalt | Art |
+|---|---|
+| Konfigurationsblock | `konfiguration` |
+| Wer & Ziel, Rahmen & Verfügbarkeit, Historie | `profil` |
+| Form-Snapshot | `form` |
+| Erholungs-Baseline | `baseline` |
+| Rennen | `rennen` |
+| Trainingsblock, Phase | `block` |
+| Verletzung | `beschwerde` |
+| Vorgabe, Ampel, Freigabe, Messkonvention | `regel` |
+| Muster | `beobachtung` |
+| Glossar | `begriff` |
+| Offene Frage, Aufgabe | `offener_punkt` |
+| Festlegung | `entscheidung` |
+| Alles andere, was dauerhaft gilt | `thema` |
 
-- Eine Ampel oder Freigabe („Schwelle nur, wenn Ruhepuls unter X“) ist eine Regel. Gilt sie nur für einen Block, trägt sie den Block.
-- Ein Formwert mit Datum gehört in die Form, nicht in ein Thema „Paces“. Paces leitest du aus der Fitness-Kennzahl ab. In die Form schreibst du die Messungen, aus denen sie stammt.
+- Gilt eine Regel nur für einen Block, trägt sie den Block.
+- Distanz, Zielzeit und Ergebnis eines Rennens gehören in `distanz_km`, `zielzeit` und `ergebnis`, nicht in den Text. Die Distanz braucht jedes Rennen.
+- Ein Formwert mit Datum gehört in die Form. Paces leitest du aus der Fitness-Kennzahl ab. In die Form schreibst du die Messungen, aus denen sie stammt.
 - Schreib in den Text, ob ein Wert gemessen, abgeleitet oder nur gesagt ist. `urheber` ist, wer entschieden hat, nicht wer formuliert hat: Hat der Athlet den Rahmen vorgegeben und du hast ihn ausgearbeitet, ist es der Athlet. Was du vorgeschlagen und er nur hingenommen hat, ist von dir.
 - Status: Was gilt, ist `aktiv`. Was du selbst vorschlägst und der Athlet nie bestätigt hat, ist `vorgeschlagen`. Gelaufene Rennen mit Ergebnis und vorbeigegangene Blöcke übernimmst du als `erledigt`, damit die Rennhistorie erhalten bleibt.
 

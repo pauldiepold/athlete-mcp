@@ -10,12 +10,13 @@
 
 import { isoWoche } from '../garmin/isoWoche'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, beschreibung, FELDER, gesetzt, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, gesetzt, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TrainingsbuchStore } from './trainingsbuchStore'
 import { zuKlaeren } from './zuKlaeren'
+import { grundlagenMarkdown } from './grundlagenAnhang'
 
 /**
  * Die Namen der beiden Tools des Trainingsbuchs, an einer Stelle: Die Registrierung in
@@ -167,7 +168,7 @@ export class Trainingsbuch {
 
     const teile = [
       `Gespeichert: ${gespeichert.length === 1 ? '1 Eintrag' : `${gespeichert.length} Einträge`}.`,
-      ...gespeichert.map(kopf),
+      ...gespeichert.map(e => kopf(e)),
     ]
     if (umzugAbschliessen) {
       teile.push('Umzug abgeschlossen: Die Verfahren liefern ab jetzt die neuen Grundlagen. Die alten bleiben mit '
@@ -229,10 +230,11 @@ export class Trainingsbuch {
    * Der Anhang der Verfahren für Woche und Saison. Im Umzug: die Umzugsanleitung, die
    * alten Wochen, die schon angelegten Einträge und die alten Grundlagen
    * (`umzugsAnhang`). Sonst die geltenden Grundlagen (`grundlagenAnhang`). `null`, wenn
-   * es nichts anzuhängen gibt. `get_training_profile` liefert denselben Text.
+   * es nichts anzuhängen gibt. `get_training_profile` liefert denselben Aufbau mit
+   * `kompakt: false`: alle Grundlagen ganz (Nachtrag #112 zu ADR-0012).
    */
-  async verfahrensAnhang(umzugsanleitung: string): Promise<string | null> {
-    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang()
+  async verfahrensAnhang(umzugsanleitung: string, { kompakt = true }: { kompakt?: boolean } = {}): Promise<string | null> {
+    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang(kompakt)
   }
 
   /**
@@ -274,15 +276,16 @@ export class Trainingsbuch {
   /**
    * Der Anhang nach dem Umzug (ADR-0012), in dieser Reihenfolge: *Zu klären* (fehlt, wenn
    * nichts zu klären ist), die geltenden Grundlagen — Einträge ohne Woche, aktiv oder
-   * vorgeschlagen, nur Arten, die ins Verfahren gehören — und die Titel der Sperren.
-   * `null`, wenn es nichts davon gibt.
+   * vorgeschlagen, nur Arten, die ins Verfahren gehören, kompakt oder ganz
+   * (`grundlagenMarkdown`) — und die Titel der Sperren. `null`, wenn es nichts davon gibt.
    */
-  private async grundlagenAnhang(): Promise<string | null> {
+  private async grundlagenAnhang(kompakt: boolean): Promise<string | null> {
     const [eintraege, fassungen] = await Promise.all([
       this.store.eintraege(this.userId),
       this.store.fassungen(this.userId),
     ])
-    const klaeren = zuKlaeren(eintraege, fassungen, datumInBerlin(this.jetzt()))
+    const heute = datumInBerlin(this.jetzt())
+    const klaeren = zuKlaeren(eintraege, fassungen, heute)
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
       && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
@@ -294,7 +297,9 @@ export class Trainingsbuch {
     const teile = [
       '# Trainingsbuch: Grundlagen dieses Athleten',
       'Die geltenden Einträge ohne Woche (aktiv und vorgeschlagen), im Format von '
-      + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`,
+      + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}. `
+      + (kompakt ? KOMPAKT_SATZ : 'Alle stehen ganz da.')
+      + ' Ein Block trägt seine Lage aus der heutigen Woche: läuft, kommt oder vorbei.',
     ]
     if (klaeren.length > 0) {
       teile.push(
@@ -304,7 +309,7 @@ export class Trainingsbuch {
         + klaeren.map(z => `- ${z}`).join('\n'),
       )
     }
-    if (grundlagen.length > 0) teile.push(gruppiert(grundlagen))
+    if (grundlagen.length > 0) teile.push(grundlagenMarkdown(grundlagen, { kw: isoWoche(heute), kompakt }))
     if (sperren.length > 0) {
       teile.push(
         '## Sperren',
@@ -315,6 +320,14 @@ export class Trainingsbuch {
     return teile.join('\n\n')
   }
 }
+
+/**
+ * Was in der kompakten Verfahrensantwort ganz steht und wo der Rest ist (Nachtrag #112 zu
+ * ADR-0012). Die Arten kommen aus der Registry, nicht aus einer Liste hier.
+ */
+const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da, dazu der Block, der läuft. `
+  + 'Alles andere steht als eine Zeile mit Titel, ID und Anfang des Texts; den ganzen Text liefert '
+  + `${TOOL_SUCHEN} (etwa mit \`art\`) oder get_training_profile.`
 
 /** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
 const SPERREN_IM_UMZUG = 7

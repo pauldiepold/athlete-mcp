@@ -34,6 +34,8 @@ import {
   kvSchluessel,
   loeschDatei,
   leseAbfrage,
+  mitSpalten,
+  spaltenAbfrage,
   pruefeUserId,
   pruefeZielDev,
   QUELLE,
@@ -120,7 +122,10 @@ function spiegleD1(userId: string, arbeitsverzeichnis: string): void {
   writeFileSync(loeschen, loeschDatei(userId, aufDev), { mode: 0o600 });
   nachDev(["d1", "execute", ZIEL.d1, "--remote", "-y", "--file", loeschen]);
 
-  for (const tabelle of zuKopieren) {
+  for (const fest of zuKopieren) {
+    const tabelle = fest.spaeter?.length
+      ? mitSpalten(fest, new Set(d1Zeilen(ausProd(["d1", "execute", QUELLE.d1, "--remote", "--json", "--command", spaltenAbfrage(fest)])).map((z) => String(z.name))))
+      : fest;
     const zeilen = d1Zeilen(
       ausProd(["d1", "execute", QUELLE.d1, "--remote", "--json", "--command", leseAbfrage(tabelle, userId)]),
     );
