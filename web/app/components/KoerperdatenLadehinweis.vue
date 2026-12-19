@@ -8,10 +8,18 @@
 //
 // Derselbe Hinweis steht über schon vorhandenen Tagen wie über der leeren Fläche: Was
 // er sagt, ist beide Male dasselbe — es kommt noch etwas nach.
+import { monatsFortschritt } from '#shared/erstbefuellung'
+
 defineProps<{
   /** Ob unter dem Hinweis bereits Verläufe stehen; ändert nur den zweiten Satz. */
   mitDaten?: boolean
 }>()
+
+// Der Fortschritt in Monaten (Issue #78): Ein Jahr dauert, und ohne Zahl sähe ein
+// langsamer Lauf aus wie ein hängender. Ohne eigenen Takt-Wunsch — die Startseite fragt
+// während des Laufs ohnehin eng nach.
+const { lauf } = useErstbefuellung({ takt: ref(null) })
+const fortschritt = computed(() => (lauf.value ? monatsFortschritt(lauf.value) : null))
 </script>
 
 <template>
@@ -19,7 +27,7 @@ defineProps<{
     class="mb-6"
     color="neutral"
     variant="subtle"
-    title="Deine Körperdaten werden geholt"
+    title="Deine Garmin-Daten werden geholt"
   >
     <!-- Der Spinner steht im `leading`-Slot statt als `icon`-Prop: Er dreht sich, und
          dieser Hinweis lebt genau davon, dass man ihm ansieht, dass etwas läuft. -->
@@ -28,7 +36,8 @@ defineProps<{
     </template>
 
     <template #description>
-      Wir holen gerade die letzten 30 Tage aus Garmin — das dauert etwa eine Minute.
+      Wir holen dein letztes Jahr aus Garmin, die neuesten Monate zuerst<template v-if="fortschritt"> — {{ fortschritt }} sind fertig</template>.
+      Das dauert eine Weile; du kannst die Seite einfach verlassen.
       {{
         mitDaten
           ? 'Was schon da ist, siehst du unten; der Rest kommt von selbst dazu.'

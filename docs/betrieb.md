@@ -16,6 +16,7 @@ Die Entscheidung dahinter: [ADR-0009](./adr/0009-deploy-nur-ueber-github-actions
 | D1 | `athlete-dev-koerperdaten` | `athlete-mcp-koerperdaten` |
 | KV | eigenes `SESSION_KV` + `OAUTH_KV` | eigenes `SESSION_KV` + `OAUTH_KV` |
 | R2 | `athlete-dev-aktivitaeten` | `athlete-mcp-aktivitaeten` |
+| Queue (Erstbefüllung) | `athlete-dev-erstbefuellung` + `…-dlq` | `athlete-mcp-erstbefuellung` + `…-dlq` |
 | Cron | keiner | Körperdaten, `0 5 * * *` |
 | Deploy | automatisch bei Push auf `main`, oder manuell von jedem Branch | manuell, nur von `main`, mit Freigabe |
 | GitHub-Environment | `dev` (ohne Schutzregeln) | `production` (Required Reviewer, nur Branch `main`) |
@@ -93,6 +94,7 @@ In beiden steht derselbe Token. Pflege: Repo → Settings → Environments.
 | Konto | Workers KV-Speicher | Bearbeiten |
 | Konto | Workers R2-Speicher | Bearbeiten |
 | Konto | D1 | Bearbeiten |
+| Konto | Queues | Bearbeiten |
 | Konto | Kontoeinstellungen | Lesen |
 | Konto | Workers Tail | Lesen |
 | Benutzer | Benutzerdetails, Mitgliedschaften | Lesen |
@@ -220,7 +222,7 @@ Grant-Store). Darin liegt je Umgebung:
 | Final-Surge-Zugang | `user:<id>:finalsurge` | mit `--mit-zugaengen` | Dieselben Zugangsdaten tragen auf beiden Umgebungen. Die Session-Kopie (`…:finalsurge:session`) entsteht von selbst neu. |
 | Garmin-Zugang | `user:<id>:garmin` | mit `--mit-zugaengen` | Derselbe Personal API Key gilt auf beiden: Ein zweiter Token entwertet den ersten nicht (src/garmin/ADR-0004). |
 | Fehler-Marker | `user:<id>:<quelle>:fehler` | nein | Beobachtet die Abrufe **dieser** Umgebung. |
-| Erstbefüllungs-Zustand | `user:<id>:garmin:erstbefuellung` | nein | Beschreibt einen Lauf **dieser** Umgebung. |
+| Erstbefüllungs-Zustand | `user:<id>:garmin:erstbefuellung`, je Monat `…:erstbefuellung:<YYYY-MM>` | nein | Beschreibt einen Lauf **dieser** Umgebung (läuft nach 90 Tagen ab). |
 | Invites | `invite:<code>` | nein | Eine Einladung gilt für die Umgebung, in der sie ausgestellt wurde. |
 
 ### Spiegel prod → dev
@@ -292,3 +294,26 @@ npx wrangler d1 migrations apply ATHLETE_DB --remote
 Die Migrationen liegen im Repo-Root unter `migrations/`; `web/wrangler.jsonc`
 zeigt über `migrations_dir` dorthin, damit beide Umgebungen dasselbe Schema
 bekommen.
+
+### Queues der Erstbefüllung
+
+Die Erstbefüllung über ein Jahr (Issue #78) läuft über eine Queue je Umgebung, dazu je
+eine Dead-Letter-Queue. Producer und Consumer stehen in `web/wrangler.jsonc`, der
+Consumer hängt sich beim Deploy an. **Anlegen muss der Mensch die Queues einmal selbst**,
+vor dem ersten Deploy, der sie enthält (in `web/`):
+
+```bash
+npx wrangler queues create athlete-dev-erstbefuellung
+npx wrangler queues create athlete-dev-erstbefuellung-dlq
+npx wrangler queues create athlete-mcp-erstbefuellung
+npx wrangler queues create athlete-mcp-erstbefuellung-dlq
+```
+
+- Ohne die Queue scheitert der Deploy (Binding auf eine nicht vorhandene Queue).
+- Der Deploy-Token braucht dafür zusätzlich **Konto · Queues · Bearbeiten** (Tabelle
+  oben).
+- Die Dead-Letter-Queue liest niemand: Was dort landet, hat KV oder D1 elfmal nicht
+  erreicht. Der Lauf gilt nach sechs Stunden ohne Bewegung als abgebrochen, der Athlet
+  setzt ihn per Knopf fort.
+- Nachsehen: `npx wrangler queues info athlete-dev-erstbefuellung` (Rückstand,
+  Consumer). Die Logzeilen des Consumers beginnen mit `Erstbefüllung <userId> <Monat>`.

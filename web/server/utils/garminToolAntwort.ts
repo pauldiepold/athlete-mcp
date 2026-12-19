@@ -100,8 +100,8 @@ function ohneKeyKern(origin: string, lage: OhneKey): string {
     + 'Browser einen Personal API Key an und hinterlegt ihn in seinen Einstellungen, dort '
     + `steht Schritt für Schritt, wie es geht: ${link}\n`
     + 'Der Key läuft je nach gewählter Laufzeit nach 30 bis 365 Tagen ab, vorher erinnert '
-    + 'ihn dieses System daran. Nach dem Hinterlegen werden die letzten 30 Tage automatisch '
-    + 'nachgeholt.'
+    + 'ihn dieses System daran. Nach dem Hinterlegen wird das letzte Jahr automatisch '
+    + 'nachgeholt, die neuesten Monate zuerst.'
   )
 }
 

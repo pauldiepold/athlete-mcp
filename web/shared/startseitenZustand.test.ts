@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ErstbefuellungLauf } from '@shared/garmin/koerperdatenErstbefuellung'
+import type { ErstbefuellungLauf } from '@shared/garmin/erstbefuellung'
 import {
   ABFRAGE_INTERVALL_LAEUFT_MS,
   ABFRAGE_INTERVALL_WARTEND_MS,
@@ -14,9 +14,12 @@ function lauf(felder: Partial<ErstbefuellungLauf> = {}): ErstbefuellungLauf {
   return {
     status: 'fertig',
     begonnen: '2026-08-06T05:00:00.000Z',
-    offen: 30,
-    geschrieben: 30,
-    gescheitert: 0,
+    aktualisiert: '2026-08-06T05:20:00.000Z',
+    monate: 12,
+    monateFertig: 12,
+    monateGescheitert: 0,
+    geschrieben: 300,
+    importiert: 120,
     ...felder,
   }
 }

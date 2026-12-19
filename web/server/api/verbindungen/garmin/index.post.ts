@@ -60,9 +60,16 @@ export default defineEventHandler(async (event) => {
   })
 
   // Ab hier steht die Verbindung — und das Dashboard wäre bis zum nächsten Cron-Lauf um
-  // 5 Uhr leer. Die Erstbefüllung holt die letzten 30 Tage im Hintergrund nach
-  // (Issue #48); die Antwort dieses Formulars wartet nicht darauf.
-  await starteErstbefuellungImHintergrund(event, userId, env)
+  // 5 Uhr leer. Die Erstbefüllung holt ein Jahr über die Queue nach, die neuesten
+  // Monate zuerst (Issues #48, #78); die Antwort dieses Formulars wartet nicht darauf.
+  //
+  // Ein Fehler beim Anstoßen darf nicht als „Verbinden fehlgeschlagen" ankommen: Der
+  // Key ist schon gespeichert, und das Wiederholen ist ein Knopf weiter unten.
+  try {
+    await stosseErstbefuellungAn(userId, env)
+  } catch (err) {
+    console.error(`Erstbefüllung ${userId} nicht angestoßen:`, err)
+  }
 
   return { ok: true }
 })

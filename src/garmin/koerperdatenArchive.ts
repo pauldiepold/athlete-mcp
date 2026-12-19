@@ -40,6 +40,20 @@ export class KoerperdatenArchive implements KoerperdatenStore {
   }
 
   /**
+   * Nur die Daten der vorhandenen Tage in [start, end] — für die Frage „was fehlt",
+   * die die Erstbefüllung über ein ganzes Jahr stellt (Issue #78). `readRange` trüge
+   * dafür 365 JSON-Blobs über die Leitung, und die Startseite fragt während eines
+   * Laufs alle zehn Sekunden.
+   */
+  async vorhandeneTage(userId: string, start: string, end: string): Promise<Set<string>> {
+    const { results } = await this.db
+      .prepare("SELECT date FROM koerperdaten WHERE user_id = ? AND date BETWEEN ? AND ?")
+      .bind(userId, start, end)
+      .all<{ date: string }>();
+    return new Set(results.map((r) => r.date));
+  }
+
+  /**
    * Der früheste archivierte Tag eines Nutzers (null, wenn nichts archiviert
    * ist). Der Anfang seines Verlaufs — die Verlaufs-Oberfläche braucht ihn für
    * die „Alles"-Ansicht, sonst müsste sie den Zeitraum raten und würde Jahre

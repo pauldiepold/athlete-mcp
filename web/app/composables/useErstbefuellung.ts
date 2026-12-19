@@ -2,7 +2,7 @@ import { fehlerMeldung } from '#shared/fehlerMeldung'
 import type { Taktwunsch } from '#shared/erstbefuellung'
 import { erstbefuellungsFall, knopfAktiv, taktIntervall } from '#shared/erstbefuellung'
 import { ABFRAGE_INTERVALL_LAEUFT_MS } from '#shared/startseitenZustand'
-import type { ErstbefuellungLauf } from '@shared/garmin/koerperdatenErstbefuellung'
+import type { ErstbefuellungLauf } from '@shared/garmin/erstbefuellung'
 
 export interface ErstbefuellungOptionen {
   /**

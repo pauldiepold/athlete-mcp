@@ -11,7 +11,7 @@ Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische —
 1. `get_training_profile()` — leer (`""`)? Dann ist der Athlet neu, und dieses Verfahren greift.
    **Steht dort schon etwas**, ist der Einstieg längst gelaufen: nichts neu anlegen, nicht neu interviewen. Kurz sagen, was in seinen Grundlagen steht, und ans laufende Verfahren (`get_playbook`) übergeben.
 2. `get_upcoming_workouts()` — liefert entweder Coach-Einheiten oder den Satz, dass Final Surge noch nicht verbunden ist (mitsamt Link). Beides ist eine Antwort auf die Frage „hat er einen Coach-Plan?".
-3. `get_body_metrics_range(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage, weil die Erstbefüllung beim Verbinden genau diesen Zeitraum holt. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
+3. `get_body_metrics_range(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage reichen für den Einstieg, und die Erstbefüllung holt beim Verbinden die neuesten Monate zuerst. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
 4. **Aktivitäts-Historie** (`get_training_load`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
 5. `get_web_links()` — die Browser-Links (Startseite, Körperdaten-Verläufe, Trainingsbuch, Tages-Detail, Einstellungen). Die brauchst du gleich mehrfach.
 
@@ -141,7 +141,7 @@ Zwei Gründe, die du ihm nennen darfst: Seine Grundlagen stehen jetzt im Trainin
 
 Im neuen Chat greift dann `get_playbook`.
 
-**Ausnahme — Garmin liefert noch keine Daten:** Ist Garmin nicht verbunden oder die **Erstbefüllung** noch nicht durch (Schritt 3 oben lieferte nichts), entfällt diese Übergabe. Stattdessen sagen, was als Nächstes ansteht: Garmin unter `/einstellungen` verbinden bzw. die Erstbefüllung dort abwarten — sie holt 30 Tage Aktivitäten und Körperdaten nach —, und danach den neuen Chat aufmachen.
+**Ausnahme — Garmin liefert noch keine Daten:** Ist Garmin nicht verbunden oder die **Erstbefüllung** noch nicht durch (Schritt 3 oben lieferte nichts), entfällt diese Übergabe. Stattdessen sagen, was als Nächstes ansteht: Garmin unter `/einstellungen` verbinden bzw. die Erstbefüllung dort abwarten — sie holt ein Jahr Aktivitäten und Körperdaten nach, die neuesten Monate zuerst —, und danach den neuen Chat aufmachen.
 
 ## Output
 

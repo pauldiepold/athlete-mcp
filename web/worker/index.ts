@@ -31,6 +31,13 @@
 
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider'
 
+// Der Consumer der Erstbefüllung (Issue #78) kommt direkt aus der Domänen-Bibliothek,
+// nicht über Nitro: Nitros `queue`-Export reicht den Batch per `waitUntil` an einen
+// Hook weiter und kehrt sofort zurück — die Queue sähe den Batch als erledigt, bevor
+// eine Nachricht quittiert oder zur Wiederholung freigegeben wäre. Hier wird gewartet.
+import { erstbefuellungsArchive, verarbeiteErstbefuellung } from '../../src/garmin/erstbefuellung'
+import type { ErstbefuellungNachricht } from '../../src/garmin/erstbefuellung'
+
 // Das generierte Nitro-Bundle. Es existiert erst nach `nuxt build` — deshalb ist der
 // Build-Schritt beim Deploy nicht optional, und deshalb typecheckt diese Datei nur auf
 // einem gebauten Baum.
@@ -105,5 +112,19 @@ export default {
   ): Promise<void> {
     await nitroHandler.scheduled?.(controller, env, ctx)
     ctx.waitUntil(provider.purgeExpiredData(env))
+  },
+
+  /**
+   * Die Erstbefüllung über ein Jahr (Issue #78): jede Nachricht ein Monat, und die
+   * Queue erfährt über `ack`/`retry` je Nachricht, wie es ausging. Gewartet wird bis
+   * zum Ende — der Batch gilt erst danach als bearbeitet. Die Fachlichkeit liegt in
+   * `verarbeiteErstbefuellung`; hier werden nur die Bindings hereingereicht.
+   */
+  async queue(batch: MessageBatch, env: Env): Promise<void> {
+    await verarbeiteErstbefuellung(batch, {
+      kv: env.SESSION_KV,
+      queue: env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>,
+      archive: erstbefuellungsArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET),
+    })
   },
 } satisfies ExportedHandler<Env>
