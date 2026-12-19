@@ -21,8 +21,10 @@ import { z } from 'zod'
 
 import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
+import type { ErstbefuellungNachricht } from '@shared/garmin/erstbefuellung'
 import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
+import { markiereUnvollstaendige } from '@shared/garmin/unvollstaendigeWochen'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
@@ -70,6 +72,12 @@ export interface McpKontext {
   db: D1Database
   /** Die Aktivitäten-Blobs (FIT-Original, Detail-JSON, Verläufe) — seit Issue #77. */
   bucket: R2Bucket
+  /**
+   * Die Queue der Erstbefüllung — über sie stößt der Lesepfad das Nachladen offener Tage
+   * im Hintergrund an (Issue #113). Fehlt sie (Tests), sagt die Antwort wie früher
+   * „noch einmal abrufen".
+   */
+  erstbefuellungQueue?: Queue<ErstbefuellungNachricht>
   /**
    * Die Origin dieses Requests (`https://…`, ohne Schrägstrich am Ende) — die Basis
    * der von `get_web_links` ausgegebenen Browser-Links. Seit ADR-0007 liegen
@@ -344,7 +352,8 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
       description:
         'Umfang je ISO-Woche (Wochen-Key YYYY-Www wie im Trainingsbuch) und Sportart: '
         + 'Anzahl, km, Zeit, Höhenmeter und die Zeit in HF-Zonen 1–5, wie Garmin sie je '
-        + 'Aktivität rechnet. Sonst wird nichts berechnet — keine Belastungsmodelle; die '
+        + 'Aktivität rechnet. Eine Woche mit Tagen, die noch nicht von Garmin geholt sind, trägt `unvollstaendig` an der Zeile (ist noch nichts geholt, steht sie als Zeile ohne Sportart mit Nullen da). '
+        + 'Sonst wird nichts berechnet — keine Belastungsmodelle; die '
         + 'Deutung bleibt beim Gespräch. Für Trends über Wochen und Monate. '
         + 'Grundlage sind dieselben Aktivitäten wie bei get_activities.',
       inputSchema: {
@@ -353,14 +362,14 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
       },
     },
     ({ start_date, end_date }) => imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.umfang, async (start, end) => {
-      const { hinweise, aktivitaeten, unvollstaendig } = await leseZeitraum(start, end)
+      const { hinweise, aktivitaeten, unvollstaendig, wochen } = await leseZeitraum(start, end)
       // Summen sehen vollständig aus, auch wenn sie es nicht sind — deshalb hier ein
       // Satz mehr als bei get_activities, wo eine fehlende Einheit auffällt.
       return antwort(
         unvollstaendig
-          ? ['Die Summen unten sind zu niedrig: Noch nicht alle Aktivitäten des Zeitraums sind geholt. Denselben Zeitraum noch einmal abrufen, bis dieser Hinweis verschwindet.', ...hinweise]
+          ? ['Die Summen unten sind zu niedrig: Noch nicht alle Aktivitäten des Zeitraums sind geholt. Wie es weitergeht, steht im Hinweis darunter.', ...hinweise]
           : hinweise,
-        trainingsUmfang(aktivitaeten),
+        markiereUnvollstaendige(trainingsUmfang(aktivitaeten), wochen),
       )
     }),
   )

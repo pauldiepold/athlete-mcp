@@ -26,6 +26,8 @@ import {
   monatsKey,
   offeneErstbefuellungsTage,
   starteErstbefuellung,
+  starteNachladen,
+  monateMitTagen,
   verarbeiteErstbefuellung,
   verschleppteTage,
 } from "./erstbefuellung.js";
@@ -330,6 +332,112 @@ describe("starteErstbefuellung", () => {
 
     expect(queue.gesendet.map((n) => n.monat)).toEqual(["2026-11"]);
     expect(lauf).toMatchObject({ status: "laeuft", monate: 1, begonnen: spaeter.toISOString() });
+  });
+});
+
+describe("starteNachladen (Anstoß aus dem Lesepfad, Issue #113)", () => {
+  const HEUTE = "2026-11-30";
+  const JETZT = new Date(BEGONNEN);
+
+  it("reiht genau die Monate der offenen Tage ein, die neuesten zuerst", async () => {
+    // Im ganzen Jahr fehlen Aktivitäten — angefragt wurden aber nur Juni und August.
+    const jahr = tage("2025-12-01", HEUTE);
+    const kv = fakeKv();
+    const queue = fakeQueue();
+
+    const ergebnis = await starteNachladen({
+      kv, queue, archive: archive(jahr), userId: "paul", heute: HEUTE, jetzt: JETZT,
+      offeneTage: ["2026-06-03", "2026-06-20", "2026-08-15"],
+    });
+
+    expect(ergebnis).toBe("angestossen");
+    expect(queue.gesendet.map((n) => n.monat)).toEqual(["2026-08", "2026-06"]);
+    expect(JSON.parse(kv.daten.get(erstbefuellungKey("paul"))!).monate).toEqual(["2026-08", "2026-06"]);
+  });
+
+  it("stößt nichts an, solange ein Lauf läuft — der holt es mit", async () => {
+    const kv = fakeKv({ [erstbefuellungKey("paul")]: JSON.stringify(AUFTRAG) });
+    const queue = fakeQueue();
+
+    const ergebnis = await starteNachladen({
+      kv, queue, archive: archive(), userId: "paul", heute: HEUTE, jetzt: KURZ_DANACH,
+      offeneTage: ["2026-06-03"],
+    });
+
+    expect(ergebnis).toBe("laeuft");
+    expect(queue.gesendet).toEqual([]);
+    expect(kv.schreibvorgaenge).toEqual([]);
+  });
+
+  it("stößt Tage jenseits des Jahresfensters nicht an", async () => {
+    const kv = fakeKv();
+    const queue = fakeQueue();
+
+    const ergebnis = await starteNachladen({
+      kv, queue, archive: archive(), userId: "paul", heute: HEUTE, jetzt: JETZT,
+      offeneTage: ["2025-03-03"],
+    });
+
+    expect(ergebnis).toBe("nichts");
+    expect(queue.gesendet).toEqual([]);
+    expect(kv.schreibvorgaenge).toEqual([]);
+  });
+
+  it("startet einen gescheiterten Lauf nicht ungefragt neu", async () => {
+    const kv = fakeKv({
+      [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: BEGONNEN, monate: ["2026-11"] }),
+      [monatsKey("paul", "2026-11")]: JSON.stringify(stand({ status: "gescheitert" })),
+    });
+    const queue = fakeQueue();
+
+    const ergebnis = await starteNachladen({
+      kv, queue, archive: archive(), userId: "paul", heute: HEUTE, jetzt: KURZ_DANACH,
+      offeneTage: ["2026-06-03"],
+    });
+
+    expect(ergebnis).toBe("nichts");
+    expect(queue.gesendet).toEqual([]);
+  });
+
+  it("setzt einen abgebrochenen Lauf mit allen offenen Monaten fort, nicht nur mit denen der Frage", async () => {
+    const kv = fakeKv({ [erstbefuellungKey("paul")]: JSON.stringify(AUFTRAG) });
+    const queue = fakeQueue();
+    const spaeter = new Date(Date.parse(BEGONNEN) + ERSTBEFUELLUNG_STILLSTAND_MS + 1);
+    const jahr = tage("2025-12-01", HEUTE);
+    // September und Oktober fehlen noch; gefragt wurde nur nach September.
+    const a = archive(jahr, jahr.filter((d) => d < "2026-09-01" || d > "2026-10-31"));
+
+    const ergebnis = await starteNachladen({
+      kv, queue, archive: a, userId: "paul", heute: HEUTE, jetzt: spaeter, offeneTage: ["2026-09-04"],
+    });
+
+    expect(ergebnis).toBe("angestossen");
+    expect(queue.gesendet.map((n) => n.monat)).toEqual(["2026-10", "2026-09"]);
+  });
+
+  it("schmal nach einem fertigen Lauf: ersetzt dessen Auftrag, ohne ihn zu verfälschen", async () => {
+    const fertig: ErstbefuellungAuftrag = { begonnen: BEGONNEN, monate: ["2026-11"] };
+    const kv = fakeKv({
+      [erstbefuellungKey("paul")]: JSON.stringify(fertig),
+      [monatsKey("paul", "2026-11")]: JSON.stringify(stand()),
+    });
+    const queue = fakeQueue();
+    const spaeter = new Date(Date.parse(BEGONNEN) + 60_000);
+
+    const ergebnis = await starteNachladen({
+      kv, queue, archive: archive(), userId: "paul", heute: HEUTE, jetzt: spaeter, offeneTage: ["2026-06-03"],
+    });
+
+    expect(ergebnis).toBe("angestossen");
+    expect(queue.gesendet.map((n) => n.monat)).toEqual(["2026-06"]);
+    expect(queue.gesendet[0]!.lauf).toBe(spaeter.toISOString());
+  });
+});
+
+describe("monateMitTagen", () => {
+  it("nennt die Monate des Fensters, in die Tage fallen — neueste zuerst, Tage außerhalb zählen nicht", () => {
+    expect(monateMitTagen(["2026-06-03", "2026-08-15", "2026-06-20", "2025-01-01"], "2026-11-30"))
+      .toEqual(["2026-08", "2026-06"]);
   });
 });
 

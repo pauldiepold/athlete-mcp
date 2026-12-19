@@ -33,6 +33,7 @@ import type { Aktivitaet } from '../garmin/formatAktivitaet'
 import type { Koerperdaten } from '../garmin/formatKoerperdaten'
 import { isoWoche, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
 import { trainingsUmfang } from '../garmin/trainingsUmfang'
+import { unvollstaendigMarke } from '../garmin/unvollstaendigeWochen'
 import type { WochenUmfang } from '../garmin/trainingsUmfang'
 import { beschreibung, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
@@ -47,6 +48,8 @@ export interface IstDesZeitraums {
   koerperdaten: Koerperdaten[]
   /** Was beim Lesen schiefging oder fehlt (Key, Ausfall, Timeout), als Sätze. */
   hinweise: string[]
+  /** Wie viele Tage der Woche noch nicht von Garmin geholt sind (Issue #113); fehlt: keiner. */
+  offeneTageAnzahl?: number
 }
 
 /**
@@ -141,6 +144,8 @@ export interface Wochensumme {
   laufen: SportSumme
   /** Je andere Sportart eine Summe, die meisten Aktivitäten zuerst. */
   sonstige: SportSumme[]
+  /** Tage der Woche, deren Aktivitäten noch nicht geholt sind — dann ist die Summe zu niedrig. */
+  offeneTageAnzahl?: number
 }
 
 /** Eine Kalenderwoche, zusammengesetzt aus altem Markdown, Einträgen, Ist und Coach-Plan. */
@@ -184,13 +189,14 @@ function sportSumme(z: WochenUmfang): SportSumme {
  * `trainingsUmfang`, dieselbe Rechnung wie hinter `get_training_load`: Die Aktivitäten
  * liegen alle in einer Woche, es kommt also eine Zeile je Sportart heraus.
  */
-function wochensumme(aktivitaeten: Aktivitaet[]): Wochensumme {
+function wochensumme(aktivitaeten: Aktivitaet[], offeneTageAnzahl = 0): Wochensumme {
   const zeilen = trainingsUmfang(aktivitaeten).map(sportSumme)
   const laufen = sportName(LAUF_SPORT)
   return {
     laufen: zeilen.find(z => z.sport === laufen) ?? { sport: laufen, aktivitaeten: 0, distanz_km: 0, dauer_s: 0 },
     sonstige: zeilen.filter(z => z.sport !== laufen)
       .sort((a, b) => b.aktivitaeten - a.aktivitaeten || a.sport.localeCompare(b.sport)),
+    ...(offeneTageAnzahl > 0 ? { offeneTageAnzahl } : {}),
   }
 }
 
@@ -323,7 +329,7 @@ export async function leseWoche(
     tage,
     uebrige,
     ausFrueherenWochen,
-    summe: wochensumme(ist.aktivitaeten),
+    summe: wochensumme(ist.aktivitaeten, ist.offeneTageAnzahl),
     coachPlan: lageDerWoche(coachPlan),
     hinweise: [...new Set(ist.hinweise)],
   }
@@ -473,7 +479,8 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
   const hinweise = [...w.hinweise, ...(w.coachPlan.lage === 'da' ? [] : [w.coachPlan.satz])]
   if (hinweise.length > 0) ausgabe.push(hinweise.map(h => `> ${h.replace(/\n/g, '\n> ')}`).join('\n>\n'))
 
-  ausgabe.push(['Summe der Woche:', ...summenZeilen(w.summe).map(summenZeile)].join('\n'))
+  const unvollstaendig = w.summe.offeneTageAnzahl ? ` — ${unvollstaendigMarke(w.summe.offeneTageAnzahl)}` : ''
+  ausgabe.push([`Summe der Woche${unvollstaendig}:`, ...summenZeilen(w.summe).map(summenZeile)].join('\n'))
 
   for (const { gruppe, glieder } of inGruppen(w.kopf, k => k.eintrag.art)) {
     ausgabe.push(`## ${gruppe}`, ...glieder.map(k => eintragsBlock(k.eintrag, k.fassungen)))
