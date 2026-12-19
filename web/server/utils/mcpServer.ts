@@ -22,7 +22,6 @@ import { z } from 'zod'
 import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import type { ErstbefuellungNachricht } from '@shared/garmin/erstbefuellung'
-import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { trainingsUmfang } from '@shared/garmin/trainingsUmfang'
 import { markiereUnvollstaendige } from '@shared/garmin/unvollstaendigeWochen'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
@@ -44,7 +43,7 @@ import { heuteInBerlin } from '@shared/zeitzone'
 import { coachPlanZeitraum } from './coachPlan'
 import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort, verfahrenVorspann } from './garminToolAntwort'
 import { wochenQuellen } from './wochenQuellen'
-import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
+import { DATUM_SCHEMA, imZeitraum, planZeitraum } from './zeitraumEingabe'
 
 /**
  * Annotations je Tool-Art (Issue #75). Ohne sie behandelt claude.ai jedes Tool als
@@ -199,15 +198,15 @@ function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
     {
       title: 'Coach-Plan',
       annotations: LESEN_EXTERN,
-      description: `Geplante Workouts eines Datumsbereichs; ohne Angabe heute und die sechs Tage danach. ${PLAN_HINT}`,
+      description: `Geplante Workouts eines Datumsbereichs; ohne Angabe heute und die sechs Tage danach, mit nur einem Datum die Woche ab dem Start oder bis zum Ende. ${PLAN_HINT}`,
       inputSchema: {
         start_date: DATUM_SCHEMA.optional().describe('Startdatum YYYY-MM-DD (inklusive), Default heute'),
         end_date: DATUM_SCHEMA.optional().describe('Enddatum YYYY-MM-DD (inklusive), Default Startdatum plus sechs Tage'),
       },
     },
     ({ start_date, end_date }) => {
-      const start = start_date ?? heuteInBerlin()
-      return imZeitraum(start, end_date ?? addDays(start, 6), Number.POSITIVE_INFINITY, fetchPlanned)
+      const { start, end } = planZeitraum(start_date, end_date, heuteInBerlin())
+      return imZeitraum(start, end, Number.POSITIVE_INFINITY, fetchPlanned)
     },
   )
 }
@@ -432,12 +431,12 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         fassungen: z.boolean().default(false).describe('Frühere Fassungen je Eintrag mitliefern (Default: nein)'),
       },
     },
-    async ({ woche: kw, runden, fassungen }) => {
-      const [woche, imUmzug] = await Promise.all([
-        leseWoche(db, userId, kw, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }),
+    async ({ woche, runden, fassungen }) => {
+      const [gelesen, imUmzug] = await Promise.all([
+        leseWoche(db, userId, woche, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }),
         new Trainingsbuch(db, userId, kontext.jetzt).imUmzug(),
       ])
-      return text(mitUmzugshinweis(imUmzug, wocheAlsMarkdown(woche, { runden })))
+      return text(mitUmzugshinweis(imUmzug, wocheAlsMarkdown(gelesen, { runden })))
     },
   )
 

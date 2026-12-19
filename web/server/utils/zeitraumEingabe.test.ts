@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { DATUM_SCHEMA, imZeitraum } from './zeitraumEingabe'
+import { DATUM_SCHEMA, imZeitraum, planZeitraum } from './zeitraumEingabe'
 
 const daten = (text: string) => ({ content: [{ type: 'text' as const, text }] })
 
@@ -44,5 +44,31 @@ describe('imZeitraum', () => {
 
     expect(antwort).not.toHaveBeenCalled()
     expect(ergebnis).toMatchObject({ isError: true })
+  })
+})
+
+/**
+ * Die Default-Spanne von `get_planned_workouts` (Prompt-Audit, Q5): Das Tool ersetzt
+ * `get_upcoming_workouts`, also gilt ohne Datum heute plus sechs Tage. Fehlt nur eine
+ * Seite, ergänzt die andere sie um sieben Tage — auch nach hinten, damit ein bloßes
+ * Enddatum in der Vergangenheit kein „Startdatum liegt nach dem Enddatum“ auslöst.
+ */
+describe('planZeitraum', () => {
+  const HEUTE = '2026-12-19'
+
+  it('ohne Angabe: heute und die sechs Tage danach', () => {
+    expect(planZeitraum(undefined, undefined, HEUTE)).toEqual({ start: '2026-12-19', end: '2026-12-25' })
+  })
+
+  it('nur Start: der Start und die sechs Tage danach', () => {
+    expect(planZeitraum('2027-01-04', undefined, HEUTE)).toEqual({ start: '2027-01-04', end: '2027-01-10' })
+  })
+
+  it('nur Ende: das Ende und die sechs Tage davor, auch in der Vergangenheit', () => {
+    expect(planZeitraum(undefined, '2026-11-30', HEUTE)).toEqual({ start: '2026-11-24', end: '2026-11-30' })
+  })
+
+  it('beide: unverändert', () => {
+    expect(planZeitraum('2026-12-01', '2026-12-31', HEUTE)).toEqual({ start: '2026-12-01', end: '2026-12-31' })
   })
 })

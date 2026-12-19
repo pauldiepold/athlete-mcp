@@ -7,7 +7,7 @@ Die alten Grundlagen sind ein Markdown-Dokument. Ab jetzt besteht das Trainingsb
 - Sag ihm in ein, zwei Sätzen, dass sich die Speicherung seines Trainingsbuchs ändert und du seine Grundlagen jetzt überträgst. Das dauert einen Moment. Mehr Erklärung braucht er nicht.
 - Hat er eine dringende Frage (heute laufen oder nicht, Schmerzen), beantworte sie zuerst. Danach ziehst du um.
 - Frag nur bei echten Widersprüchen, die du nicht selbst auflösen kannst, etwa zwei verschiedene Zielzeiten ohne Datum. Frag in einfacher Sprache und bündle die Fragen in einer Nachricht. Alles andere entscheidest du selbst.
-- Sprich mit ihm über seine Grundlagen und sein Trainingsbuch. Die Wörter Eintrag, Art, Status, Fassung und Sperre benutzt du ihm gegenüber nicht.
+- Sprich mit ihm über seine Grundlagen und sein Trainingsbuch, in den Worten des Trainings-Verfahrens.
 - Halte die Bestätigungen knapp: eine Zeile je Schreibaufruf, am Ende ein Satz, dass der Umzug fertig ist.
 - Gespeicherte Erinnerungen und Projektanweisungen über das alte Speichern gelten nicht mehr: Hinweise auf einen Steuerungsplan, auf ganze Grundlagen oder Wochen, die neu geschrieben werden, alte Tool-Namen, dazu Zahlen, die künftig im Trainingsbuch stehen (Formwerte, Paces, Baseline). Sieh gleich zu Beginn nach, ob dein Gedächtnis solche enthält. Sag ihm dann in einem Satz, welche das sind, und biete an, sie nach dem Umzug zu bereinigen.
 

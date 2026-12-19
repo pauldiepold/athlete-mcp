@@ -10,6 +10,7 @@
 
 import { z } from 'zod'
 
+import { addDays } from '@shared/garmin/koerperdatenNachlauf'
 import { begrenzeZeitraum } from '@shared/garmin/zeitraumGrenze'
 import { DATUM_MUSTER, istKalenderdatum } from '@shared/kalenderdatum'
 
@@ -57,4 +58,17 @@ export async function imZeitraum<T extends TextAntwort>(
     + `${hoechstTage} Tage. Unten steht deshalb nur ${zeitraum.start} bis ${end}. `
     + `Für die Zeit davor einen weiteren Abruf mit Enddatum vor ${zeitraum.start} stellen.`
   return { ...ergebnis, content: [{ type: 'text', text: hinweis }, ...ergebnis.content] }
+}
+
+/**
+ * Der Zeitraum von `get_planned_workouts`, wenn Claude eine Seite weglässt: ohne Angabe
+ * heute und die sechs Tage danach, sonst ergänzt die fehlende Seite die gegebene um
+ * eine Woche. So erzeugt ein bloßes Enddatum nie einen Start, den Claude nicht gesetzt
+ * hat und der dann hinter dem Ende läge.
+ */
+export function planZeitraum(start: string | undefined, end: string | undefined, heute: string): { start: string, end: string } {
+  if (start && end) return { start, end }
+  if (end) return { start: addDays(end, -6), end }
+  const von = start ?? heute
+  return { start: von, end: addDays(von, 6) }
 }
