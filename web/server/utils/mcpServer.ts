@@ -157,6 +157,22 @@ function nichtVerbunden(quelle: Datenquelle, origin: string) {
   )
 }
 
+/**
+ * Der Hinweis auf einen offenen Umzug (Issue #110). Die Anleitung kommt nur über die
+ * Verfahren und `get_training_profile`; ein Chat, der mit `get_week` einsteigt oder gleich schreibt (etwa weil alte
+ * Erinnerungen das nahelegen), sähe sonst nie, dass der Umzug noch aussteht. Deshalb
+ * beginnen Woche und Schreib-Antwort damit, solange er läuft.
+ */
+export const UMZUGS_HINWEIS = 'Umzug offen: Die alten Grundlagen sind noch nicht ins Trainingsbuch übertragen. '
+  + 'Hast du die Umzugsanleitung noch nicht, ruf jetzt get_playbook auf und zieh zuerst um; '
+  + 'eine dringende Frage des Athleten beantwortest du vorher.'
+
+/** `antwort` mit dem Umzugshinweis davor, wenn `imUmzug`. */
+function mitUmzugshinweis(imUmzug: boolean, antwort: string): string {
+  if (!imUmzug) return antwort
+  return antwort ? `${UMZUGS_HINWEIS}\n\n${antwort}` : UMZUGS_HINWEIS
+}
+
 const KW_SCHEMA = z
   .string()
   .regex(/^\d{4}-W\d{2}$/, 'kw im ISO-Format YYYY-Www, z. B. 2026-W25')
@@ -432,8 +448,13 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         fassungen: z.boolean().default(false).describe('Frühere Fassungen je Eintrag mitliefern (Default: nein)'),
       },
     },
-    async ({ kw, runden, fassungen }) =>
-      text(wocheAlsMarkdown(await leseWoche(db, userId, kw, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }), { runden })),
+    async ({ kw, runden, fassungen }) => {
+      const [woche, imUmzug] = await Promise.all([
+        leseWoche(db, userId, kw, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }),
+        new Trainingsbuch(db, userId, kontext.jetzt).imUmzug(),
+      ])
+      return text(mitUmzugshinweis(imUmzug, wocheAlsMarkdown(woche, { runden })))
+    },
   )
 
   registerTrainingsbuch(server, kontext)
@@ -515,8 +536,12 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
       },
     },
     async ({ eintraege, umzug_abgeschlossen }) => {
-      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[], { umzugAbschliessen: umzug_abgeschlossen === true })
-      return { ...text(antwort), ...(fehler ? { isError: true } : {}) }
+      const b = buch()
+      const { text: antwort, fehler } = await b.schreibe(eintraege as Record<string, unknown>[], { umzugAbschliessen: umzug_abgeschlossen === true })
+      // Ein Fehler steht allein da, damit er nicht unter dem Hinweis verschwindet. Gefragt
+      // wird erst nach dem Schreiben: Ein Aufruf mit umzug_abgeschlossen trägt ihn nicht mehr.
+      if (fehler) return { ...text(antwort), isError: true }
+      return text(mitUmzugshinweis(await b.imUmzug(), antwort))
     },
   )
 

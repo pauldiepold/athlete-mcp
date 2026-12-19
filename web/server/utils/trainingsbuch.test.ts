@@ -1374,6 +1374,34 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).not.toContain('Umzug')
   })
 
+  it('Woche und Schreiben weisen auf den offenen Umzug hin, wer nicht über get_playbook einsteigt', async () => {
+    await legeLegacy(['2026-W49'])
+    const hinweis = 'Umzug offen: Die alten Grundlagen sind noch nicht ins Trainingsbuch übertragen.'
+
+    const woche50 = await woche('2026-W50')
+    const geschrieben = await schreibe([RUECKBLICK])
+
+    expect(woche50.text.startsWith(hinweis)).toBe(true)
+    expect(woche50.text).toContain('get_playbook')
+    expect(geschrieben.isError).toBe(false)
+    expect(geschrieben.text.startsWith(hinweis)).toBe(true)
+    // Ein Fehler steht allein da.
+    const fehler = await schreibe([{ art: 'regel' }])
+    expect(fehler.isError).toBe(true)
+    expect(fehler.text).not.toContain(hinweis)
+    // Eine alte Woche bleibt darunter unverändert lesbar.
+    expect((await woche('2026-W49')).text).toContain('# 2026-W49\nalt')
+
+    await schliesseAb()
+    expect((await woche('2026-W50')).text).not.toContain(hinweis)
+    expect((await schreibe([{ ...BEOBACHTUNG }])).text).not.toContain(hinweis)
+  })
+
+  it('ohne alte Grundlagen gibt es keinen Umzugshinweis', async () => {
+    expect((await schreibe([FORM])).text).not.toContain('Umzug offen')
+    expect((await woche('2026-W50')).text).not.toContain('Umzug offen')
+  })
+
   it('bleibt ohne Abschluss im Umzug, auch wenn alle Stufen geschrieben sind', async () => {
     await legeLegacy()
     await lege([{ art: 'konfiguration', titel: 'Ohne Coach', status: 'aktiv', urheber: 'athlet' }, FORM])
