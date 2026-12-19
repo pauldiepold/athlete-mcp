@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { garminAttrappe, speicherArchiv } from "./fixtures/aktivitaetAttrappen.js";
 import { AKTIVITAET_KRAFT, AKTIVITAET_LAUF } from "./fixtures/personalApiAntworten.js";
+import { GarminAbrufFehler } from "./garminClient.js";
 import { GarminKeyUngueltig } from "./garminZugang.js";
 import { importiereAktivitaeten } from "./aktivitaetImport.js";
 
@@ -170,5 +171,41 @@ describe("importiereAktivitaeten", () => {
     // Der 01.03. hat keine Aktivität, der 03.03. ist vollständig; der 02.03. nur halb.
     expect([...archiv.tage].sort()).toEqual(["2026-03-01", "2026-03-03"]);
     expect(archiv.zeilen.has(1002)).toBe(true);
+  });
+
+  it("bricht auf Wunsch bei einem 429 ab, statt die übrigen Aktivitäten in dasselbe Rate-Limit zu schicken", async () => {
+    const archiv = speicherArchiv();
+    const quelle = garminAttrappe([LAUF_TAG2, AKTIVITAET_LAUF]);
+    quelle.getAktivitaetDetail.mockRejectedValueOnce(new GarminAbrufFehler(429, "/activity-service/activity/1003"));
+
+    await expect(
+      importiereAktivitaeten({
+        quelle,
+        store: archiv,
+        userId: "paul",
+        start: "2026-03-02",
+        end: "2026-03-03",
+        abbruchBeiRateLimit: true,
+      }),
+    ).rejects.toThrow("HTTP 429");
+    expect(quelle.getAktivitaetDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it("sammelt ein 429 ohne diesen Wunsch wie jeden anderen gescheiterten Import", async () => {
+    const archiv = speicherArchiv();
+    const quelle = garminAttrappe([LAUF_TAG2, AKTIVITAET_LAUF]);
+    quelle.getAktivitaetDetail.mockRejectedValueOnce(new GarminAbrufFehler(429, "/activity-service/activity/1003"));
+
+    const bilanz = await importiereAktivitaeten({
+      quelle,
+      store: archiv,
+      userId: "paul",
+      start: "2026-03-02",
+      end: "2026-03-03",
+      logFehler: () => {},
+    });
+
+    expect(bilanz.gescheitert.map((g) => g.id)).toEqual([1003]);
+    expect(archiv.zeilen.has(1001)).toBe(true);
   });
 });

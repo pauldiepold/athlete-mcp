@@ -26,6 +26,7 @@ import { leseFitZip } from "./fitAktivitaet.js";
 import type { FitAktivitaet, Verlaeufe } from "./fitAktivitaet.js";
 import { formatAktivitaet } from "./formatAktivitaet.js";
 import type { Aktivitaet, RawAktivitaetSuche } from "./formatAktivitaet.js";
+import { istRateLimit } from "./garminClient.js";
 import type { GarminClient } from "./garminClient.js";
 import { GarminKeyUngueltig } from "./garminZugang.js";
 import { addDays } from "./koerperdatenNachlauf.js";
@@ -95,6 +96,13 @@ export interface ImportOptionen {
    * ein Tool wartet. Default: unbegrenzt (Cron und Erstbefüllung, denen niemand zusieht).
    */
   hoechstens?: number;
+  /**
+   * Bei einem 429 abbrechen (werfen), statt die übrigen Aktivitäten in dasselbe
+   * Rate-Limit zu schicken. Für die Erstbefüllung über die Queue (Issue #78): Sie
+   * wiederholt den ganzen Monat später, und was bis dahin geschrieben ist, bleibt.
+   * Default aus — Read-Through und Cron sammeln den Fehler wie jeden anderen.
+   */
+  abbruchBeiRateLimit?: boolean;
   logFehler?: (nachricht: string) => void;
 }
 
@@ -148,6 +156,7 @@ export async function importiereAktivitaeten({
   end,
   tage = alleTage(start, end),
   hoechstens = Number.POSITIVE_INFINITY,
+  abbruchBeiRateLimit = false,
   logFehler = console.error,
 }: ImportOptionen): Promise<ImportBilanz> {
   const treffer = (await quelle.sucheAktivitaeten(start, end)).filter((t) => {
@@ -197,6 +206,7 @@ export async function importiereAktivitaeten({
       importiert++;
     } catch (err) {
       if (err instanceof GarminKeyUngueltig) throw err;
+      if (abbruchBeiRateLimit && istRateLimit(err)) throw err;
       const fehler = (err as Error).message;
       gescheitert.push({ id: t.activityId, date: datum(t), fehler });
       logFehler(`Import Aktivität ${userId} ${t.activityId}: ${fehler}`);

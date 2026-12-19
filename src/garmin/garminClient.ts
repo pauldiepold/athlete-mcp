@@ -41,6 +41,27 @@ function spanne(start: string, end: string): number {
   return (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000 + 1;
 }
 
+/**
+ * Ein Abruf, den Garmin mit einem anderen Status als 2xx (und nicht 401) beantwortet
+ * hat. Der Status steht dabei, damit ein Lauf ohne Zuschauer — die Erstbefüllung über
+ * die Queue (Issue #78) — ein 429 erkennen und aufhören kann, statt die übrigen
+ * Aktivitäten in dasselbe Rate-Limit zu schicken. Die Meldung bleibt die alte.
+ */
+export class GarminAbrufFehler extends Error {
+  constructor(
+    readonly status: number,
+    pfad: string,
+  ) {
+    super(`Garmin Personal API HTTP ${status} (${pfad.split("?")[0]})`);
+    this.name = "GarminAbrufFehler";
+  }
+}
+
+/** Ob Garmin „zu viele Anfragen" gesagt hat. */
+export function istRateLimit(err: unknown): boolean {
+  return err instanceof GarminAbrufFehler && err.status === 429;
+}
+
 export class GarminClient {
   constructor(
     private readonly tokens: TokenQuelle,
@@ -148,7 +169,7 @@ export class GarminClient {
     }
 
     if (!res.ok) {
-      throw new Error(`Garmin Personal API HTTP ${res.status} (${pfad.split("?")[0]})`);
+      throw new GarminAbrufFehler(res.status, pfad);
     }
     return res;
   }

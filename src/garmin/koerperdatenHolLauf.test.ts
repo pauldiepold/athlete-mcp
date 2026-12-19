@@ -150,6 +150,9 @@ describe("holeKoerperdatenTage", () => {
 
     expect(fetchLive).toHaveBeenCalledTimes(1);
     expect(bilanz.gescheitert).toEqual(["2026-01-01", "2026-03-01"]);
+    // Damit die Erstbefüllung den Monat nicht wiederholt — ein neuer Versuch liefe in
+    // dieselbe Ablehnung (Issue #78).
+    expect(bilanz.keyAbgelehnt).toBe(true);
   });
 
   it("wirft, wenn der Client gar nicht erst entsteht", async () => {
