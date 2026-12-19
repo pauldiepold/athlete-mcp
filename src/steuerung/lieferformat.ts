@@ -44,12 +44,12 @@ function standFelder(stand: Stand): string[] {
  * Was die Kopfzeile außer den Feldern tragen kann: die Lage eines Blocks (Issue #112).
  * Wie `stand` ist sie abgeleitet und kein Feld des Schreib-Tools.
  */
-export interface Zusatz {
+export interface Kopfzusatz {
   lage?: BlockLage | null
 }
 
 /** Die Kopfzeile eines Eintrags: `id: e57 · art: regel · … · stand: 2026-12-07`. */
-export function kopfzeile(e: Eintrag, { lage }: Zusatz = {}): string {
+export function kopfzeile(e: Eintrag, { lage }: Kopfzusatz = {}): string {
   return [
     `id: ${e.id}`, `art: ${e.art}`, ...standFelder(e.stand), `stand: ${standDatum(e.zeitpunkt)}`,
     ...(lage ? [`lage: ${lage}`] : []),
@@ -73,7 +73,7 @@ export function stufeHerab(text: string): string {
 }
 
 /** Überschrift und Kopfzeile, ohne Text — die Antwort des Schreib-Tools. */
-export function kopf(e: Eintrag, zusatz: Zusatz = {}): string {
+export function kopf(e: Eintrag, zusatz: Kopfzusatz = {}): string {
   return `${'#'.repeat(EINTRAG_EBENE)} ${e.stand.titel}\n${kopfzeile(e, zusatz)}`
 }
 
@@ -97,7 +97,7 @@ function fassungsBlock(fassungen: Fassung[]): string {
  * Die Fassungen stehen nur da, wo es mehr als eine gibt: Eine einzige ist der Eintrag
  * selbst, sie zu wiederholen verdoppelte nur die Antwort (Issue #110).
  */
-export function eintragsBlock(e: Eintrag, fassungen?: Fassung[], zusatz: Zusatz = {}): string {
+export function eintragsBlock(e: Eintrag, fassungen?: Fassung[], zusatz: Kopfzusatz = {}): string {
   const teile = [kopf(e, zusatz)]
   if (e.stand.text) teile[0] += `\n${stufeHerab(e.stand.text)}`
   if (fassungen && fassungen.length > 1) teile.push(fassungsBlock(fassungen))
@@ -123,7 +123,7 @@ function ersteZeile(text: string | null): string {
  * aussagekräftig: `- Halbmarathon Berlin (e5) · 2027-04-04 · 21,1 km · Ziel 1:24:00 — …`.
  * Mit `mitArt` steht die Art neben der ID, für Listen aus mehreren Arten.
  */
-export function kompakteZeile(e: Eintrag, { lage, mitArt = false }: Zusatz & { mitArt?: boolean } = {}): string {
+export function kompakteZeile(e: Eintrag, { lage, mitArt = false }: Kopfzusatz & { mitArt?: boolean } = {}): string {
   const s = e.stand
   const teile = [`- ${s.titel} (${e.id}${mitArt ? `, ${e.art}` : ''})`]
   if (s.datum) teile.push(s.datum)

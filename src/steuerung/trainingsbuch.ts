@@ -10,13 +10,13 @@
 
 import { isoWoche } from '../garmin/isoWoche'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, artenMit, beschreibung, FELDER, gesetzt, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
+import { grundlagenMarkdown } from './grundlagenAnhang'
 import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TrainingsbuchStore } from './trainingsbuchStore'
 import { zuKlaeren } from './zuKlaeren'
-import { grundlagenMarkdown } from './grundlagenAnhang'
 
 /**
  * Die Namen der beiden Tools des Trainingsbuchs, an einer Stelle: Die Registrierung in
@@ -289,7 +289,7 @@ export class Trainingsbuch {
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
       && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
-      && imVerfahren(e.art),
+      && verfahrensform(e.art) !== false,
     )
     const sperren = eintraege.filter(e => e.stand.sperre)
     if (klaeren.length === 0 && grundlagen.length === 0 && sperren.length === 0) return null
@@ -325,7 +325,8 @@ export class Trainingsbuch {
  * Was in der kompakten Verfahrensantwort ganz steht und wo der Rest ist (Nachtrag #112 zu
  * ADR-0012). Die Arten kommen aus der Registry, nicht aus einer Liste hier.
  */
-const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da, dazu der Block, der läuft. `
+const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da, `
+  + `dazu ${artenMit(b => b.imVerfahren === 'voll-solange-laufend')}, solange er läuft. `
   + 'Alles andere steht als eine Zeile mit Titel, ID und Anfang des Texts; den ganzen Text liefert '
   + `${TOOL_SUCHEN} (etwa mit \`art\`) oder get_training_profile.`
 

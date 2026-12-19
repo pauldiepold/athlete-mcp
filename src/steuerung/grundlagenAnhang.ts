@@ -8,6 +8,10 @@
  * `get_training_profile`, das mitten im Gespräch und beim Prüfen im Umzug das Ganze
  * braucht.
  *
+ * Hier wird die Art Block beim Namen genannt: Die Lage und das „Gilt ab“ hängen am
+ * Block als Zeitraum (`von_kw`, `bis_kw`, Verweis `block`), nicht an einer Eigenschaft,
+ * die mehrere Arten teilen könnten. Was ganz steht, entscheidet dagegen die Registry.
+ *
  * Rein: kein D1, keine Uhr. Die Woche des Stichtags kommt herein.
  */
 
@@ -46,7 +50,7 @@ export function grundlagenMarkdown(grundlagen: Eintrag[], { kw, kompakt }: Anhan
 
   // Was erst in einem kommenden Block gilt, je Block in der Reihenfolge seines Beginns.
   // Kompakt steht es als Zeile da, auch eine Regel: Sie gilt noch nicht.
-  const kommendeBloecke = sortiert(grundlagen.filter(e => lage.get(e.id) === 'kommt'))
+  const kommendeBloecke = grundlagen.filter(e => lage.get(e.id) === 'kommt')
     .sort((a, b) => String(a.stand.von_kw).localeCompare(String(b.stand.von_kw)))
   const abschnitteAb = kommendeBloecke.flatMap((block) => {
     const glieder = sortiert(grundlagen.filter(e => e.stand.block === block.id))

@@ -359,7 +359,7 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    */
   regel: {
     bezeichnung: 'Regel',
-    bedeutung: 'prüfst du von selbst: Ampeln, Grenzen, Messkonventionen',
+    bedeutung: 'prüfst du ungefragt: Ampeln, Grenzen, Messkonventionen',
     gruppe: 'Regeln',
     reihenfolge: 70,
     felder: { ...GRUNDFELDER, block: 'erlaubt' },
@@ -584,11 +584,6 @@ export function inGruppen<T>(sortiert: T[], art: (t: T) => Art): { gruppe: strin
     else gruppen.push({ gruppe, glieder: [t] })
   }
   return gruppen
-}
-
-/** Darf ein Eintrag dieser Art im Anhang der Verfahren stehen? */
-export function imVerfahren(art: string): boolean {
-  return Boolean(beschreibung(art)?.imVerfahren)
 }
 
 /** Wie ein Eintrag dieser Art im Anhang der Verfahren steht; `false`, wenn gar nicht. */

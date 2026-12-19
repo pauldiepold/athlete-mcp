@@ -75,8 +75,20 @@ export function spaltenAbfrage(tabelle: SpiegelTabelle): string {
  * mit dem Release).
  */
 export function mitSpalten(tabelle: SpiegelTabelle, vorhanden: ReadonlySet<string>): SpiegelTabelle {
-  const spaeter = (tabelle.spaeter ?? []).filter((s) => vorhanden.has(s));
-  return { ...tabelle, spalten: [...tabelle.spalten, ...spaeter], spaeter: [] };
+  const { spaeter = [], ...fest } = tabelle;
+  return { ...fest, spalten: [...fest.spalten, ...spaeter.filter((s) => vorhanden.has(s))] };
+}
+
+/**
+ * Die Tabelle so, wie die Quelle sie lesen kann: Mit späteren Spalten fragt `lies` nach
+ * den Spalten der Quelle (`spaltenAbfrage`), sonst bleibt sie, wie sie ist.
+ */
+export function wieInDerQuelle(
+  tabelle: SpiegelTabelle,
+  lies: (sql: string) => readonly Record<string, unknown>[],
+): SpiegelTabelle {
+  if (!tabelle.spaeter?.length) return tabelle;
+  return mitSpalten(tabelle, new Set(lies(spaltenAbfrage(tabelle)).map((z) => String(z.name))));
 }
 
 /**

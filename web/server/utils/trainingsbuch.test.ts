@@ -228,17 +228,18 @@ afterEach(() => {
 })
 
 describe('Prüfungen der Art-Registry', () => {
-  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw, ein Rennen, Tag oder eine Meldung ohne Datum und ein Wochenkopf oder Rückblick ohne Woche werden abgelehnt', async () => {
+  it('feld.pflicht: eine neue Regel ohne Titel, Status und Urheber, ein Block ohne von_kw, ein Rennen, Tag oder eine Meldung ohne Datum, ein Rennen ohne distanz_km und ein Wochenkopf oder Rückblick ohne Woche werden abgelehnt', async () => {
     const { von_kw: _ohneVon, ...blockOhneVon } = BLOCK
     const { datum: _ohneDatum, ...rennenOhneDatum } = RENNEN
     const { datum: _tagOhneDatum, ...tagOhneDatum } = TAG
     const { datum: _meldungOhneDatum, ...meldungOhneDatum } = MELDUNG
     const { woche: _kopfOhneWoche, ...kopfOhneWoche } = WOCHENKOPF
     const { woche: _rueckblickOhneWoche, ...rueckblickOhneWoche } = RUECKBLICK
+    const { distanz_km: _ohneDistanz, ...rennenOhneDistanz } = RENNEN
 
     const antwort = await schreibe([
       { art: 'regel', text: 'nur Text' }, blockOhneVon, rennenOhneDatum,
-      tagOhneDatum, meldungOhneDatum, kopfOhneWoche, rueckblickOhneWoche,
+      tagOhneDatum, meldungOhneDatum, kopfOhneWoche, rueckblickOhneWoche, rennenOhneDistanz,
     ])
 
     expect(antwort.isError).toBe(true)
@@ -253,6 +254,8 @@ describe('Prüfungen der Art-Registry', () => {
     // Wochenkopf und Rückblick brauchen die Woche ausdrücklich.
     expect(antwort.text).toMatch(/Eintrag 6 · Feld `woche` · feld\.pflicht/)
     expect(antwort.text).toMatch(/Eintrag 7 · Feld `woche` · feld\.pflicht/)
+    // Ohne Distanz ist ein Rennen nicht einzuordnen (Issue #112).
+    expect(antwort.text).toMatch(/Eintrag 8 · Feld `distanz_km` · feld\.pflicht/)
   })
 
   it('feld.unbekannt: ein vertipptes Feld wird abgelehnt, statt still wegzufallen', async () => {
@@ -263,13 +266,14 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('`title`')
   })
 
-  it('feld.nicht-erlaubt: eine Regel mit Datum, eine Form mit Woche oder Block und ein Block mit Block werden abgelehnt', async () => {
+  it('feld.nicht-erlaubt: eine Regel mit Datum, eine Form mit Woche oder Block, ein Block mit Block und eine Regel mit Distanz, Zielzeit oder Ergebnis werden abgelehnt', async () => {
     const [block] = await lege([BLOCK])
 
     const antwort = await schreibe([
       { ...REGEL, datum: '2026-12-09' },
       { ...FORM, woche: '2026-W50', block },
       { ...BLOCK, titel: 'Spezifik', von_kw: '2027-W05', bis_kw: '2027-W10', block },
+      { ...REGEL, titel: 'Zehner', distanz_km: 10, zielzeit: '40:00', ergebnis: '39:50' },
     ])
 
     expect(antwort.isError).toBe(true)
@@ -277,9 +281,13 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toMatch(/Eintrag 2 · Feld `woche` · feld\.nicht-erlaubt/)
     expect(antwort.text).toMatch(/Eintrag 2 · Feld `block` · feld\.nicht-erlaubt/)
     expect(antwort.text).toMatch(/Eintrag 3 · Feld `block` · feld\.nicht-erlaubt/)
+    // Distanz, Zielzeit und Ergebnis trägt nur ein Rennen.
+    for (const feld of ['distanz_km', 'zielzeit', 'ergebnis']) {
+      expect(antwort.text).toMatch(new RegExp(`Eintrag 4 · Feld \`${feld}\` · feld\\.nicht-erlaubt`))
+    }
   })
 
-  it('feld.format: Status, Urheber, Woche und ein mehrzeiliger Titel außerhalb ihrer Form werden abgelehnt', async () => {
+  it('feld.format: Status, Urheber, Woche, ein mehrzeiliger Titel und Distanz, Zielzeit oder Ergebnis eines Rennens außerhalb ihrer Form werden abgelehnt', async () => {
     const antwort = await schreibe([
       { ...BEOBACHTUNG, titel: 'zwei\nZeilen', status: 'offen', urheber: 'trainer', woche: '2026-49' },
     ])
@@ -309,6 +317,18 @@ describe('Prüfungen der Art-Registry', () => {
     expect(zeitpunkt.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.format/)
     expect(zeitpunkt.text).toMatch(/Eintrag 3 · Feld `datum` · feld\.format/)
     await lege([MELDUNG, { ...MELDUNG, titel: 'Gut geschlafen', datum: '2026-12-09' }])
+
+    // Laufzeiten als H:MM:SS oder M:SS, die Distanz als Zahl über 0 (Issue #112).
+    const rennen = await schreibe([
+      { ...RENNEN, distanz_km: 0, zielzeit: '1h24', ergebnis: '84 min' },
+      { ...RENNEN, titel: 'Stadtlauf', distanz_km: -5, zielzeit: '1:60:00', ergebnis: '38:61' },
+    ])
+    for (const pos of [1, 2]) {
+      for (const feld of ['distanz_km', 'zielzeit', 'ergebnis']) {
+        expect(rennen.text).toMatch(new RegExp(`Eintrag ${pos} · Feld \`${feld}\` · feld\\.format`))
+      }
+    }
+    expect(rennen.text).toContain('H:MM:SS')
   })
 
   it('art.unbekannt: eine unbekannte Art wird abgelehnt', async () => {
@@ -570,39 +590,6 @@ describe('Rennen mit festen Feldern', () => {
     expect(antwort.text).toContain('datum: 2027-04-04 · distanz_km: 9.6 · ergebnis: 38:10')
   })
 
-  it('ein Rennen ohne distanz_km wird abgelehnt (feld.pflicht)', async () => {
-    const { distanz_km: _ohne, ...ohneDistanz } = RENNEN
-
-    const antwort = await schreibe([ohneDistanz])
-
-    expect(antwort.isError).toBe(true)
-    expect(antwort.text).toMatch(/Eintrag 1 · Feld `distanz_km` · feld\.pflicht/)
-  })
-
-  it('Distanz, Zielzeit und Ergebnis außerhalb ihrer Form werden abgelehnt (feld.format)', async () => {
-    const antwort = await schreibe([
-      { ...RENNEN, distanz_km: 0, zielzeit: '1h24', ergebnis: '84 min' },
-      { ...RENNEN, titel: 'Stadtlauf', distanz_km: -5, zielzeit: '1:60:00', ergebnis: '38:61' },
-    ])
-
-    expect(antwort.isError).toBe(true)
-    for (const pos of [1, 2]) {
-      for (const feld of ['distanz_km', 'zielzeit', 'ergebnis']) {
-        expect(antwort.text).toMatch(new RegExp(`Eintrag ${pos} · Feld \`${feld}\` · feld\\.format`))
-      }
-    }
-    expect(antwort.text).toContain('H:MM:SS')
-  })
-
-  it('Distanz, Zielzeit und Ergebnis trägt nur ein Rennen (feld.nicht-erlaubt)', async () => {
-    const antwort = await schreibe([{ ...REGEL, distanz_km: 10, zielzeit: '40:00', ergebnis: '39:50' }])
-
-    expect(antwort.isError).toBe(true)
-    for (const feld of ['distanz_km', 'zielzeit', 'ergebnis']) {
-      expect(antwort.text).toMatch(new RegExp(`Eintrag 1 · Feld \`${feld}\` · feld\\.nicht-erlaubt`))
-    }
-  })
-
   it('das Ergebnis nach dem Rennen ist eine neue Fassung mit ergebnis', async () => {
     const [rennen] = await lege([{ ...RENNEN, zielzeit: '1:24:00' }])
 
@@ -618,7 +605,7 @@ describe('Schreiben', () => {
     const beschreibung = tools.find(t => t.name === SCHREIBEN)!.description!
 
     expect(beschreibung).toContain('`form`: Leistungsstand mit Messungen und Paces, kein Thema; höchstens 1.')
-    expect(beschreibung).toContain('`regel`: prüfst du von selbst: Ampeln, Grenzen, Messkonventionen; block, sperre.')
+    expect(beschreibung).toContain('`regel`: prüfst du ungefragt: Ampeln, Grenzen, Messkonventionen; block, sperre.')
     expect(beschreibung).toContain('`rennen`: Ziel- oder Nebenrennen; datum (Pflicht), distanz_km (Pflicht), zielzeit, ergebnis.')
     // Titel, Text, Status und Urheber trägt jede Art; sie stehen einmal da, nicht je Art.
     expect(beschreibung.split('urheber').length - 1).toBeLessThanOrEqual(2)
