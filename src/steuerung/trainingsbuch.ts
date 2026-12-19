@@ -259,6 +259,7 @@ export class Trainingsbuch {
       neuesteZuerst.length > 0
         ? `Im alten Format, die neueste zuerst. Die letzten vier liest du mit get_week: ${neuesteZuerst.join(', ')}.`
         : 'Es gibt keine Wochen im alten Format.',
+      ...(angelegt.length > 0 ? ['## Vor dem Abschluss prüfen', pruefliste(angelegt)] : []),
       '## Schon angelegte Einträge',
       angelegt.length > 0
         ? `Ein früherer Chat hat schon ${angelegt.length === 1 ? 'einen Eintrag' : `${angelegt.length} Einträge`} angelegt. `
@@ -313,4 +314,24 @@ export class Trainingsbuch {
     }
     return teile.join('\n\n')
   }
+}
+
+/** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
+const SPERREN_IM_UMZUG = 7
+
+/**
+ * Die Prüfliste vor dem Abschluss des Umzugs (Nachtrag zu #110). Stufe für Stufe sieht
+ * Claude die Grundlagen nie am Stück; hier steht das Ganze darunter, deshalb hier der
+ * Prüfauftrag. Die Zahl der Sperren rechnet der Server, die Doppelungen sieht nur Claude.
+ */
+function pruefliste(angelegt: Eintrag[]): string {
+  const sperren = angelegt.filter(e => e.stand.sperre).length
+  const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens sieben.`
+  return [
+    'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe:',
+    '- **Doppelungen:** Steht eine Aussage an mehr als einer Stelle, bleibt sie an genau einer; die anderen verweisen höchstens darauf. Zahlen gehören in Form oder Baseline, Vorgaben in Regeln, ein Block trägt nur, was für ihn abweicht.',
+    '- **Sperren:** Verneint eine Sperre nur, was eine Regel oder das Profil schon positiv sagt, braucht es sie nicht: Setz bei ihr `sperre: false`.',
+    `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
+    'Korrekturen und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf.',
+  ].join('\n')
 }

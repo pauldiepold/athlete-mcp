@@ -100,7 +100,7 @@ Aus Abgeleitetem und Antworten legst du die Grundlagen mit `save_training_entrie
    - `offener_punkt`: was im Interview offen blieb.
    - `thema`: alles, was in keine dieser Arten passt, z. B. „Abwesenheiten bis zum Rennen“.
 
-**Status und Urheber.** Was der Athlet gesagt oder bestätigt hat, ist *aktiv*. Was du vorschlägst und er noch nicht angenommen hat, etwa die grobe Blockplanung, ist *vorgeschlagen*. Der Urheber ist der Athlet für seine Aussagen, Claude für Abgeleitetes und der Coach für Vorgaben aus dem Coach-Plan.
+**Status und Urheber.** Was der Athlet gesagt oder bestätigt hat, ist *aktiv*. Was du vorschlägst und er noch nicht angenommen hat, etwa die grobe Blockplanung, ist *vorgeschlagen*. Urheber ist, wer entschieden hat, nicht wer formuliert hat: der Athlet für seine Aussagen und für alles, wofür er den Rahmen vorgibt und du ihn ausarbeitest, Claude für Abgeleitetes und eigene Vorschläge, der Coach für Vorgaben aus dem Coach-Plan.
 
 Kein Roman. Was du nicht weißt, wird ein offener Punkt, keine erfundene Zahl in der Form. **Abgeleitete Werte als abgeleitet kennzeichnen** (Quelle und Zeitraum, z. B. „Umfang-Median 62 km — Garmin, letzte 8 Wochen“), bestätigte als bestätigt. Trainings-Paces aus der Fitness-Kennzahl ableiten und als Orientierung markieren. Allgemeines, das für jeden Läufer gilt, schreibst du nicht hinein, das steht in den Verfahren.
 

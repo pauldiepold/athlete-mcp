@@ -1063,6 +1063,16 @@ describe('Wochen', () => {
     expect(mit).toContain('Fassung 2 · stand: 2026-12-08 · warum: Wade zwickt')
   })
 
+  it('die neueste Fassung wiederholt den Eintrag nicht, sie trägt nur Stand und Warum', async () => {
+    const [tag] = await lege([{ ...TAG, text: '3×10 min @ 3:50' }])
+    await lege([{ id: tag, text: '3×8 min @ 3:50', warum: 'Wade zwickt' }])
+
+    const mit = (await woche('2026-W50', { fassungen: true })).text
+
+    expect(mit.split('3×8 min @ 3:50').length - 1).toBe(1)
+    expect(mit).toContain('Fassung 2 · stand: 2026-12-09 · warum: Wade zwickt · der Stand oben')
+  })
+
   it('mit fassungen: true steht der Fassungs-Block nur bei Einträgen mit mehr als einer Fassung', async () => {
     const [tag] = await lege([{ ...TAG, text: '3×10 min @ 3:50' }, WOCHENKOPF, MELDUNG])
     await lege([{ id: tag, text: '3×8 min @ 3:50', warum: 'Wade zwickt' }])
@@ -1158,8 +1168,10 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
     expect(dienstag).toContain('Coach-Plan: Schwelle 3×10 (Laufen · Schwelle): 3×10 min Schwelle')
     expect(dienstag.indexOf(`id: ${tag}`)).toBeLessThan(dienstag.indexOf('aktivitaet_id: 1002'))
     expect(dienstag).not.toContain('Soll: der Coach-Plan')
-    // Donnerstag hat keinen Tag: Dann ist der Coach-Plan das Soll.
-    expect(text).toContain('## Donnerstag, 2026-12-10\n\nCoach-Plan: Locker 10 km (Laufen · Schwelle)\nSoll: der Coach-Plan (kein eigener Tag).')
+    // Donnerstag hat keinen Tag: Dann ist der Coach-Plan das Soll. Das sagt das Verfahren,
+    // nicht jeder Tag (Issue #110, Nachtrag).
+    expect(text).toContain('## Donnerstag, 2026-12-10\n\nCoach-Plan: Locker 10 km (Laufen · Schwelle)')
+    expect(text).not.toContain('Soll: der Coach-Plan')
     // Die Körperdaten kommen kompakt, nicht als JSON.
     expect(text).not.toContain('resting_heart_rate')
   })
@@ -1299,7 +1311,7 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
     expect((await woche('2026-W50')).text).not.toContain(markierung)
   })
 
-  it('eine Legacy-Woche bekommt das Ist unter ihr Markdown', async () => {
+  it('eine Legacy-Woche ohne neue Einträge bekommt unter ihr Markdown nur die Summe, keine Tage', async () => {
     const markdown = '# KW 49\n\n## Plan\nMo Ruhe'
     await altbestand.woche('2026-W49', markdown)
     await new AktivitaetArchive(db, BUCKET).schreibe('paul', aktivitaet(900, '2026-12-01'), { original: null, detail: '{}', verlaeufe: null })
@@ -1307,7 +1319,21 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
     const text = (await woche('2026-W49')).text
 
     expect(text.startsWith(`${markdown}\n\n---\n\n# Woche 2026-W49`)).toBe(true)
-    expect(text).toContain('aktivitaet_id: 900')
+    expect(text).toContain('Summe der Woche:\nLaufen: 1')
+    expect(text).not.toContain('aktivitaet_id: 900')
+    expect(text).not.toContain('## Dienstag')
+    expect(text).toContain('get_activities')
+  })
+
+  it('eine Legacy-Woche mit neuem Eintrag bekommt wieder die Tage', async () => {
+    await altbestand.woche('2026-W50', '# KW 50')
+    await archiviere([aktivitaet(1001, '2026-12-07')])
+    await lege([{ ...BEWERTUNG, aktivitaet_id: 1001 }])
+
+    const text = (await woche('2026-W50')).text
+
+    expect(text).toContain('## Montag, 2026-12-07')
+    expect(text).toContain('aktivitaet_id: 1001')
   })
 })
 
@@ -1365,6 +1391,27 @@ describe('Umzug der alten Grundlagen', () => {
     expect(await anhang('get_playbook')).toBe(text)
   })
 
+  it('mit schon angelegten Einträgen steht vor dem Abschluss eine Prüfliste samt Zahl der Sperren', async () => {
+    await legeLegacy()
+    const sperren = Array.from({ length: 8 }, (_, i) => ({ ...REGEL, titel: `Fehler ${i + 1} nicht wiederholen`, status: 'verworfen', sperre: true }))
+    await lege([FORM, ...sperren])
+
+    const text = (await anhang())!
+
+    expect(text).toContain('## Vor dem Abschluss prüfen')
+    expect(text).toContain('8 Sperren angelegt, beim Umzug höchstens sieben')
+    expect(text).toContain('Doppelungen')
+    // Die Prüfliste steht vor dem, was sie prüft, und nach der Anleitung.
+    expect(text.indexOf('## Vor dem Abschluss prüfen')).toBeLessThan(text.indexOf('## Schon angelegte Einträge'))
+    expect(text.indexOf('## Umzugsanleitung')).toBeLessThan(text.indexOf('## Vor dem Abschluss prüfen'))
+  })
+
+  it('ohne angelegte Einträge gibt es noch nichts zu prüfen', async () => {
+    await legeLegacy()
+
+    expect(await anhang()).not.toContain('## Vor dem Abschluss prüfen')
+  })
+
   it('liefert neue Grundlagen ohne Umzugsanleitung', async () => {
     await lege([FORM])
 
@@ -1374,7 +1421,7 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).not.toContain('Umzug')
   })
 
-  it('Woche und Schreiben weisen auf den offenen Umzug hin, wer nicht über get_playbook einsteigt', async () => {
+  it('die Woche weist auf den offenen Umzug hin, wer nicht über get_playbook einsteigt; das Schreiben nicht', async () => {
     await legeLegacy(['2026-W49'])
     const hinweis = 'Umzug offen: Die alten Grundlagen sind noch nicht ins Trainingsbuch übertragen.'
 
@@ -1383,18 +1430,14 @@ describe('Umzug der alten Grundlagen', () => {
 
     expect(woche50.text.startsWith(hinweis)).toBe(true)
     expect(woche50.text).toContain('get_playbook')
+    // Während des Umzugs schreibt Claude Stufe für Stufe: Der Hinweis dort wäre siebenmal da.
     expect(geschrieben.isError).toBe(false)
-    expect(geschrieben.text.startsWith(hinweis)).toBe(true)
-    // Ein Fehler steht allein da.
-    const fehler = await schreibe([{ art: 'regel' }])
-    expect(fehler.isError).toBe(true)
-    expect(fehler.text).not.toContain(hinweis)
+    expect(geschrieben.text).not.toContain(hinweis)
     // Eine alte Woche bleibt darunter unverändert lesbar.
     expect((await woche('2026-W49')).text).toContain('# 2026-W49\nalt')
 
     await schliesseAb()
     expect((await woche('2026-W50')).text).not.toContain(hinweis)
-    expect((await schreibe([{ ...BEOBACHTUNG }])).text).not.toContain(hinweis)
   })
 
   it('ohne alte Grundlagen gibt es keinen Umzugshinweis', async () => {

@@ -457,13 +457,19 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
   const problem = w.hinweise.length > 0 || w.coachPlan.lage === 'ausgefallen' || w.coachPlan.lage === 'leer'
   if (!hatEigene(w) && w.ausFrueherenWochen.length === 0 && !hatIstOderPlan(w) && !problem) return w.legacy ?? ''
 
+  // Eine alte Woche ohne neue Einträge bringt ihre Soll/Ist-Tabelle schon mit: Die Tage
+  // darunter verdoppelten sie nur (Issue #110, Nachtrag). Die Summe bleibt.
+  const ohneTage = w.legacy !== null && !hatEigene(w)
   const ausgabe: string[] = []
   if (w.legacy) ausgabe.push(w.legacy, '---')
   ausgabe.push(
     `# Woche ${w.kw} (${w.von} bis ${w.bis})`,
-    (w.legacy ? 'Darüber steht der alte Text dieser Woche, er bleibt, wie er ist; neue Einträge kommen hier dazu. ' : '')
-    + `Die Einträge stehen im Format von ${TOOL_SCHREIBEN}; Verworfenes findet ${TOOL_SUCHEN}. `
-    + 'Je Tag stehen Coach-Plan, Körperdaten und die Aktivitäten aus Garmin daneben; unter jeder Aktivität ihre Meldungen und ihre Bewertung.',
+    ohneTage
+      ? 'Darüber steht der alte Text dieser Woche, er bleibt, wie er ist. Darunter steht nur die Summe aus Garmin; '
+        + 'die einzelnen Aktivitäten liefert get_activities. Sobald die Woche einen neuen Eintrag hat, stehen hier wieder die Tage.'
+      : (w.legacy ? 'Darüber steht der alte Text dieser Woche, er bleibt, wie er ist; neue Einträge kommen hier dazu. ' : '')
+        + `Die Einträge stehen im Format von ${TOOL_SCHREIBEN}; Verworfenes findet ${TOOL_SUCHEN}. `
+        + 'Je Tag stehen Coach-Plan, Körperdaten und die Aktivitäten aus Garmin daneben; unter jeder Aktivität ihre Meldungen und ihre Bewertung.',
   )
 
   const hinweise = [...w.hinweise, ...(w.coachPlan.lage === 'da' ? [] : [w.coachPlan.satz])]
@@ -475,10 +481,11 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
     ausgabe.push(`## ${gruppe}`, ...glieder.map(k => eintragsBlock(k.eintrag, k.fassungen)))
   }
 
-  for (const t of w.tage) {
+  for (const t of ohneTage ? [] : w.tage) {
     const zeilen = [
+      // Kein „Soll: der Coach-Plan“ je Tag: Die Standardregel steht im Verfahren, die Zeile
+      // war in einer Woche mit Coach-Plan siebenmal da (Issue #110, Nachtrag).
       ...t.coachPlan.map(coachZeile),
-      ...(t.sollAusCoachPlan ? ['Soll: der Coach-Plan (kein eigener Tag).'] : []),
       ...(t.koerperdaten ? [koerperZeile(t.koerperdaten)].filter((z): z is string => z !== null) : []),
     ]
     const bloecke: string[] = []

@@ -57,7 +57,8 @@ vorgeschlagen · aktiv · erledigt · verworfen. *Vorgeschlagen* ist, was Claude
 _Avoid_: abgeschlossen, ersetzt, zurückgezogen
 
 **Urheber**:
-Wessen Aussage oder Vorgabe ein Eintrag ist: Athlet · Coach · Claude · Dritte. Ob ein Wert gemessen, abgeleitet oder nur gesagt ist, steht im Text.
+Wessen Aussage oder Vorgabe ein Eintrag ist: Athlet · Coach · Claude · Dritte. Urheber ist, **wer entschieden hat**, nicht wer formuliert hat: Gibt der Athlet einen Rahmen vor und Claude arbeitet ihn aus, ist es der Athlet. Ob ein Wert gemessen, abgeleitet oder nur gesagt ist, steht im Text.
+_Avoid_: gemeinsam (als Urheber)
 
 **Sperre**:
 Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Höchstens zehn je Athlet, nur ihr Titel geht ins Verfahren. Der Titel muss deshalb für sich verständlich sein. Wird ein gesperrter Eintrag wieder aktiv, fällt die Sperre weg. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
@@ -98,7 +99,7 @@ _Avoid_: Subjektiv, Feedback, Notiz
 
 **Legacy**:
 Grundlagen oder Wochen im alten Markdown-Format. Legacy-Grundlagen zieht Claude einmalig in Einträge um (der **Umzug**, [ADR-0014](../../docs/adr/0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)). Alte Wochen bleiben Legacy. Die Woche, in der umgestellt wird, ist beides: Ihr altes Markdown bleibt stehen, neue Einträge kommen daneben.
-Der Umzug ist erst **abgeschlossen**, wenn Claude es im letzten Schreibaufruf ausdrücklich meldet (`umzug_abgeschlossen: true`, die Liste darf dann leer sein). Bis dahin liefern Verfahrensantwort und `get_training_profile` die Legacy-Grundlagen, die Umzugsanleitung (`verfahren/umzug.md`), die Liste der Legacy-Wochen und die schon angelegten Einträge, damit ein neuer Chat fortsetzen kann (#95). Steigt ein Chat nicht über die Verfahren ein, beginnen `get_week` und gelungene Antworten von `save_training_entries` bis zum Abschluss mit einem Umzugshinweis, der auf `get_playbook` verweist (#110). Danach sind die Legacy-Grundlagen nur noch auf Wunsch abrufbar: `get_training_profile` mit `legacy: true`.
+Der Umzug ist erst **abgeschlossen**, wenn Claude es im letzten Schreibaufruf ausdrücklich meldet (`umzug_abgeschlossen: true`, die Liste darf dann leer sein). Bis dahin liefern Verfahrensantwort und `get_training_profile` die Legacy-Grundlagen, die Umzugsanleitung (`verfahren/umzug.md`), die Liste der Legacy-Wochen und die schon angelegten Einträge, damit ein neuer Chat fortsetzen kann (#95). Steigt ein Chat nicht über die Verfahren ein, beginnt `get_week` bis zum Abschluss mit einem Umzugshinweis, der auf `get_playbook` verweist (#110); die Schreib-Antwort trägt ihn nicht, sie käme beim Umzug Stufe für Stufe. Sind schon Einträge angelegt, steht im Umzug vor ihnen eine **Prüfliste** für den Abschluss: Doppelungen, Sperren, die nur eine Regel verneinen, und die Zahl der Sperren. Danach sind die Legacy-Grundlagen nur noch auf Wunsch abrufbar: `get_training_profile` mit `legacy: true`.
 Neuer Legacy-Bestand entsteht nicht mehr: Die alten Schreib-Tools `set_training_profile` und `set_week` sind seit #97 entfernt. Neue Tools erscheinen ohne Neueinrichtung des Connectors (geprüft in #89), Hinweis-Stummel braucht es deshalb nicht.
 _Avoid_: Altdaten, Migration (es gibt kein Skript)
 

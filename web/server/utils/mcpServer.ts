@@ -159,9 +159,10 @@ function nichtVerbunden(quelle: Datenquelle, origin: string) {
 
 /**
  * Der Hinweis auf einen offenen Umzug (Issue #110). Die Anleitung kommt nur über die
- * Verfahren und `get_training_profile`; ein Chat, der mit `get_week` einsteigt oder gleich schreibt (etwa weil alte
- * Erinnerungen das nahelegen), sähe sonst nie, dass der Umzug noch aussteht. Deshalb
- * beginnen Woche und Schreib-Antwort damit, solange er läuft.
+ * Verfahren und `get_training_profile`; ein Chat, der mit `get_week` einsteigt, sähe sonst
+ * nie, dass der Umzug noch aussteht. Deshalb beginnt die Woche damit, solange er läuft.
+ * Die Schreib-Antwort trägt ihn nicht: Beim Umzug schreibt Claude Stufe für Stufe, der
+ * Hinweis stünde dort bei jedem Aufruf (Nachtrag aus der zweiten Abnahme).
  */
 export const UMZUGS_HINWEIS = 'Umzug offen: Die alten Grundlagen sind noch nicht ins Trainingsbuch übertragen. '
   + 'Hast du die Umzugsanleitung noch nicht, ruf jetzt get_playbook auf und zieh zuerst um; '
@@ -425,7 +426,10 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       title: 'Woche lesen',
       annotations: LESEN_EXTERN,
       description:
-        'Liefert eine Woche des Trainingsbuchs in einem Aufruf: Wochenkopf (sein Status ist '
+        'Zu Beginn eines Trainingsgesprächs zuerst get_playbook aufrufen: Es bringt die '
+        + 'Arbeitsweise und die Grundlagen des Athleten, ohne die du die Woche weder bewertest noch '
+        + 'ins Trainingsbuch schreibst. '
+        + 'Liefert eine Woche des Trainingsbuchs in einem Aufruf: Wochenkopf (sein Status ist '
         + 'der Status der Woche), Rückblick und je Datum den Coach-Plan aus Final Surge, die '
         + 'Körperdaten kompakt (Ruhepuls, HRV, Schlaf, Stress, Body Battery), den Tag (das '
         + 'vereinbarte Soll; fehlt er, ist der Coach-Plan das Soll) und die Aktivitäten aus '
@@ -437,8 +441,8 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         + 'besprochen“ markiert. Aktivitäten kommen archive-first, heute und gestern immer '
         + 'live; get_activities ist für die Woche nicht nötig. '
         + `Einträge stehen im Format von ${TOOL_SCHREIBEN}, Verworfenes findet ${TOOL_SUCHEN}. `
-        + 'Eine Woche im alten Format kommt als ihr Markdown, unverändert, darunter das Ist und '
-        + 'neue Einträge. Ist Final Surge verbunden und für die Woche nichts eingetragen, sagt die '
+        + 'Eine Woche im alten Format kommt als ihr Markdown, unverändert, darunter die Summe; '
+        + 'die Tage mit Ist kommen erst dazu, wenn die Woche einen neuen Eintrag hat. Ist Final Surge verbunden und für die Woche nichts eingetragen, sagt die '
         + 'Woche das. Leer, wenn es zu der Woche sonst nichts gibt. Mit `runden: true` kommen die '
         + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen der Einträge, die mehr als eine haben, samt '
         + `Warum (z. B. was vor einer Einheit vereinbart war). ${BUCH_BEGRIFFE}`,
@@ -481,7 +485,7 @@ const EINTRAG_SCHEMA = z.looseObject({
   titel: eintragsFeld(z.string(), 'Eine Zeile, für sich verständlich. Beim Anlegen Pflicht.'),
   text: eintragsFeld(z.string(), 'Der Inhalt als Markdown.'),
   status: eintragsFeld(z.string().meta({ enum: [...STATUS] }), 'Beim Anlegen Pflicht. vorgeschlagen = von dir angeregt, noch nicht angenommen.'),
-  urheber: eintragsFeld(z.string().meta({ enum: [...URHEBER] }), 'Wessen Aussage oder Vorgabe. Beim Anlegen Pflicht.'),
+  urheber: eintragsFeld(z.string().meta({ enum: [...URHEBER] }), 'Wer entschieden hat, nicht wer formuliert hat: Gibt der Athlet den Rahmen vor und Claude arbeitet ihn aus, ist es der Athlet. Beim Anlegen Pflicht.'),
   woche: eintragsFeld(z.string().meta({ pattern: KW_MUSTER.source }), `Kalenderwoche YYYY-Www. Ohne Woche gehört der Eintrag zu den Grundlagen. Bei ${artenMit(b => b.wocheAusDatum === true)} setzt der Server sie aus dem Datum.`),
   datum: eintragsFeld(z.string(), `Datum YYYY-MM-DD; bei ${artenMit(b => b.datumMitUhrzeit === true)} der Zeitpunkt YYYY-MM-DDTHH:MM (Ortszeit).`),
   aktivitaet_id: eintragsFeld(z.number().int(), 'Die Id einer Aktivität aus get_activities.'),
@@ -536,12 +540,8 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
       },
     },
     async ({ eintraege, umzug_abgeschlossen }) => {
-      const b = buch()
-      const { text: antwort, fehler } = await b.schreibe(eintraege as Record<string, unknown>[], { umzugAbschliessen: umzug_abgeschlossen === true })
-      // Ein Fehler steht allein da, damit er nicht unter dem Hinweis verschwindet. Gefragt
-      // wird erst nach dem Schreiben: Ein Aufruf mit umzug_abgeschlossen trägt ihn nicht mehr.
-      if (fehler) return { ...text(antwort), isError: true }
-      return text(mitUmzugshinweis(await b.imUmzug(), antwort))
+      const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[], { umzugAbschliessen: umzug_abgeschlossen === true })
+      return { ...text(antwort), ...(fehler ? { isError: true } : {}) }
     },
   )
 

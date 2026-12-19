@@ -65,9 +65,16 @@ export function kopf(e: Eintrag): string {
   return `${'#'.repeat(EINTRAG_EBENE)} ${e.stand.titel}\n${kopfzeile(e)}`
 }
 
-/** Die Fassungen eines Eintrags, die älteste zuerst, je mit Stand, Warum und Text. */
+/**
+ * Die Fassungen eines Eintrags, die älteste zuerst, je mit Stand, Warum und Text. Die
+ * neueste ist der Eintrag darüber: Sie trägt nur Stand und Warum, denn ihr Warum sagt,
+ * weshalb er zuletzt geändert wurde (Issue #110, Nachtrag).
+ */
 function fassungsBlock(fassungen: Fassung[]): string {
-  const bloecke = fassungen.map((f) => {
+  const bloecke = fassungen.map((f, i) => {
+    if (i === fassungen.length - 1) {
+      return [`Fassung ${f.nr}`, `stand: ${standDatum(f.zeitpunkt)}`, ...(f.warum ? [`warum: ${f.warum}`] : []), 'der Stand oben'].join(' · ')
+    }
     const zeile = [
       `Fassung ${f.nr}`,
       `stand: ${standDatum(f.zeitpunkt)}`,
