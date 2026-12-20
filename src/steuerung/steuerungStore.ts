@@ -1,8 +1,11 @@
 /**
- * Tiefes Modul: D1-gestützter Steuerungs-Store — das erste eigene Write-Modell
- * des Workers (kein externer Connector). Versteckt das Schema und legt rohes
- * Markdown per user_id ab: ein Steuerungsplan + ein Eintrag pro ISO-Woche.
- * Single-Writer (nur der Agent) → Whole-Object-Overwrite, keine Schutzlogik.
+ * Tiefes Modul: D1-gestützter Store für das **Legacy-Markdown** des Steuerungs-Kontexts —
+ * die Grundlagen („Steuerungsplan“) und die Wochen im alten Format, je rohes Markdown per
+ * user_id. Das war das erste eigene Write-Modell des Workers (ADR-0002); seit ADR-0010
+ * liegt das Trainingsbuch in Einträgen mit Fassungen (`TrainingsbuchStore`), und seit #97
+ * schreibt kein Tool mehr hierher. Der Store ist heute ein **Lesestore** für den Altbestand
+ * (Umzug, ADR-0014, und alte Wochen). `setPlan` und `setWoche` bleiben nur für Tests, die
+ * Altbestand aufbauen. Beim Schreiben galt Single-Writer → Whole-Object-Overwrite.
  *
  * get-Methoden liefern bei Nichtexistenz leer ("" bzw. []), damit der Agent den
  * "noch nichts da → anlegen"-Fall ohne Error-Handling erkennt. `kw` wird streng

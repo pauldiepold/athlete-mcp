@@ -6,7 +6,7 @@
  *   pnpm backfill:koerperdaten -- --user <name>[,<name>…] --start YYYY-MM-DD
  *                                 --end YYYY-MM-DD [--delay <ms>] [--yes]
  *
- * Wozu: Der Cron schaut nur 14 Tage zurück (ADR-0003), die Erstbefüllung 30 Tage, und
+ * Wozu: Der Cron schaut nur 14 Tage zurück (ADR-0003), die Erstbefüllung ein Jahr, und
  * der Read-through füllt nur, wonach jemand fragt. Was davor liegt oder länger
  * gescheitert ist, schließt ein bewusster Lauf von Hand.
  *

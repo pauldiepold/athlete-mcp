@@ -448,7 +448,7 @@ describe('Tools ohne eingerichtete Verbindung', () => {
 
   it('bleiben alle registriert — ohne SSE gäbe es kein Nachreichen', async () => {
     // Eine später hergestellte Verbindung würde in Claudes gecachter Werkzeugliste nie
-    // auftauchen; der Athlet müsste seinen Connector neu einrichten.
+    // auftauchen, erst ein neuer Chat lädt die Liste neu (Issue #89).
     const { tools } = await (await verbinde(kontextOhneVerbindungen())).listTools()
 
     expect(tools.map((t) => t.name)).toEqual(ERWARTETE_TOOLS.map((t) => t.name))

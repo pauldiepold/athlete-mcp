@@ -379,15 +379,15 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
   )
 }
 
-/** Steuerungs-Kontext: eigenes Write-Modell in D1 (Steuerungsplan + Wochen). */
+/** Steuerungs-Kontext: das Trainingsbuch in D1 (Grundlagen und Wochen), geschrieben nur über Claude (ADR-0011). */
 function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   const { userId, db } = kontext
 
-  // Liefert die Grundlagen wie die Verfahren (Spec #94), anders als `get_playbook` alle ganz;
-  // im Umzug nur die Prüfansicht (Prüfliste und angelegte Einträge, dritte Abnahme zu #110)
-  // (Nachtrag #112 zu ADR-0012). Leer, wenn das Buch leer ist — das
-  // „leer heißt Einstieg“ der Verfahrenstexte. Mit `legacy: true` die alten Grundlagen,
-  // auch nach dem Umzug (#95); ein eigenes Tool dafür gibt es nicht.
+  // Die Grundlagen des Athleten, anders als im Anhang von `get_playbook` (Nachtrag #112
+  // zu ADR-0012) alle ganz. Im Umzug nur die Prüfansicht: Prüfliste und angelegte Einträge
+  // (dritte Abnahme zu #110). Leer, wenn das Buch leer ist: Das ist das „leer heißt
+  // Einstieg“ der Verfahrenstexte. Mit `legacy: true` kommen die alten Grundlagen, auch
+  // nach dem Umzug (#95); ein eigenes Tool dafür gibt es nicht.
   server.registerTool(
     'get_training_foundations',
     {
@@ -419,8 +419,8 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
     },
   )
 
-  // Seit #91 kennen beide Tools alte und neue Wochen. Die Zusammensetzung steht in
-  // `@shared/steuerung/woche` und ist dieselbe, die das Web zeigt (#92).
+  // Beide Tools kennen Wochen im alten Format (Legacy) und Wochen mit Einträgen (#91). Die
+  // Zusammensetzung steht in `@shared/steuerung/woche` und ist dieselbe, die das Web zeigt (#92).
   server.registerTool(
     'list_weeks',
     {
