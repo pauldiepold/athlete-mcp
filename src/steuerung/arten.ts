@@ -778,7 +778,7 @@ export const PRUEFUNGEN = {
   'sperre.nur-verworfen': 'Eine Sperre an einem Eintrag, der nicht verworfen ist.',
   // Höchstens `HOECHSTENS_SPERREN`: Nur ihr Titel geht ins Verfahren, und eine lange Liste wird nicht
   // mehr befolgt (#71). Claude schlägt dem Athleten dann vor, welche wegfällt.
-  'sperre.hoechstens': 'Mehr Sperren als erlaubt (`HOECHSTENS_SPERREN`).',
+  'sperre.hoechstens': `Mehr als ${HOECHSTENS_SPERREN} Sperren.`,
 } as const
 export type PruefName = keyof typeof PRUEFUNGEN
 

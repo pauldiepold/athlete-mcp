@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Trainingsbuch } from '@shared/steuerung/trainingsbuch'
 import { leseGrundlagen, wochenkoepfe } from '@shared/steuerung/grundlagen'
@@ -136,4 +136,37 @@ describe('wochenZeilen', () => {
   it('liefert für keine gefragte Woche eine leere Auskunft', async () => {
     expect((await wochenZeilen(db, 'paul', [])).size).toBe(0)
   })
+})
+
+describe('Woche: hatInhalt', () => {
+  const quellen = {
+    ist: async () => ({ aktivitaeten: [], offeneTageAnzahl: 0, hinweise: [], koerperdaten: [] }),
+    coachPlan: async () => ({ lage: 'nicht-verbunden' as const }),
+  } as unknown as import('@shared/steuerung/woche').WochenQuellen
+
+  it('ist falsch für eine leere Woche und wahr mit einem Wochenkopf', async () => {
+    const { leseWoche } = await import('@shared/steuerung/woche')
+    expect((await leseWoche(db, 'paul', '2026-W50', { quellen })).hatInhalt).toBe(false)
+
+    await schreibe([KOPF])
+
+    expect((await leseWoche(db, 'paul', '2026-W50', { quellen })).hatInhalt).toBe(true)
+  })
+})
+
+describe('Web-Routen: ungültige Kalenderwoche', () => {
+  // Die Routen nutzen Nitros Auto-Importe; hier als Globals nachgebaut.
+  for (const route of ['woche', 'auszug']) {
+    it(`${route}/[kw] antwortet bei 2026-W99, 2026-W00 und 2027-W53 mit 400`, async () => {
+      vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
+      vi.stubGlobal('getRouterParam', (e: { kw: string }) => e.kw)
+      vi.stubGlobal('createError', (o: { statusCode: number }) => Object.assign(new Error('fehler'), o))
+      const handler = (await import(`../api/steuerung/${route}/[kw].get.ts`)).default as (e: { kw: string }) => Promise<unknown>
+
+      for (const kw of ['2026-W99', '2026-W00', '2027-W53']) {
+        await expect(handler({ kw }), kw).rejects.toMatchObject({ statusCode: 400 })
+      }
+      vi.unstubAllGlobals()
+    })
+  }
 })

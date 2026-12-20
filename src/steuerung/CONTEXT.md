@@ -61,7 +61,7 @@ Wessen Aussage oder Vorgabe ein Eintrag ist: Athlet · Coach · Claude · Dritte
 _Avoid_: gemeinsam (als Urheber)
 
 **Sperre**:
-Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Deckt eine Regel oder das Profil den Fehler schon positiv ab, braucht es keine Sperre, außer er ist trotz der Regel wiederholt passiert (mindestens zweimal). Höchstens `HOECHSTENS_SPERREN` (zehn) je Athlet, nur ihr Titel geht ins Verfahren. Der Titel muss deshalb für sich verständlich sein. Wird ein gesperrter Eintrag wieder aktiv, fällt die Sperre weg. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
+Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Deckt eine Regel oder das Profil den Fehler schon positiv ab, braucht es keine Sperre, außer er ist trotz der Regel wiederholt passiert (mindestens zweimal). Höchstens `HOECHSTENS_SPERREN` je Athlet (derzeit zehn), nur ihr Titel geht ins Verfahren. Der Titel muss deshalb für sich verständlich sein. Wird ein gesperrter Eintrag wieder aktiv, fällt die Sperre weg. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
 _Avoid_: Verbotsliste
 
 **Block**:
