@@ -646,6 +646,19 @@ const VERWEISE: Partial<Record<Feld, Art>> = { block: 'block', zielrennen: 'renn
  */
 export const HOECHSTENS_SPERREN = 10
 
+/** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
+export const SPERREN_IM_UMZUG = 7
+
+/**
+ * Setzt die Grenzen der Sperren in einen Verfahrenstext ein, wie `{BETREIBER}` den Namen:
+ * `{HOECHSTENS_SPERREN}` und `{SPERREN_IM_UMZUG}`. So steht jede Zahl nur hier.
+ */
+export function mitSperrenGrenzen(text: string): string {
+  return text
+    .replaceAll('{HOECHSTENS_SPERREN}', String(HOECHSTENS_SPERREN))
+    .replaceAll('{SPERREN_IM_UMZUG}', String(SPERREN_IM_UMZUG))
+}
+
 /** Worüber `hoechstens` zählt: das Feld, das die Einträge gruppiert, und der Satzteil dazu. */
 const ZAEHLT_JE: Record<NonNullable<ArtBeschreibung['hoechstensJe']>, { feld: Feld, text: string }> = {
   woche: { feld: 'woche', text: ' je Woche' },
@@ -763,9 +776,9 @@ export const PRUEFUNGEN = {
   // Eine Sperre markiert einen widerlegten Fehler (Glossar *Sperre*). An einem geltenden
   // Eintrag hieße sie, Claude solle etwas nicht tun, das gerade gilt.
   'sperre.nur-verworfen': 'Eine Sperre an einem Eintrag, der nicht verworfen ist.',
-  // Höchstens zehn: Nur ihr Titel geht ins Verfahren, und eine lange Liste wird nicht
+  // Höchstens `HOECHSTENS_SPERREN`: Nur ihr Titel geht ins Verfahren, und eine lange Liste wird nicht
   // mehr befolgt (#71). Claude schlägt dem Athleten dann vor, welche wegfällt.
-  'sperre.hoechstens-zehn': 'Mehr als zehn Sperren.',
+  'sperre.hoechstens': 'Mehr Sperren als erlaubt (`HOECHSTENS_SPERREN`).',
 } as const
 export type PruefName = keyof typeof PRUEFUNGEN
 
@@ -1150,7 +1163,7 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     })
   }
 
-  // sperre.hoechstens-zehn: gezählt über den Endzustand, gemeldet an jedem Eintrag, der
+  // sperre.hoechstens: gezählt über den Endzustand, gemeldet an jedem Eintrag, der
   // in diesem Aufruf neu gesperrt wird.
   const sperren = ende.filter(e => e.sperre === true).length
   if (sperren > HOECHSTENS_SPERREN) {
@@ -1159,7 +1172,7 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
         verstoesse.push({
           ...an(v),
           feld: 'sperre',
-          pruefung: 'sperre.hoechstens-zehn',
+          pruefung: 'sperre.hoechstens',
           satz: `Höchstens ${HOECHSTENS_SPERREN} Sperren; nach diesem Aufruf wären es ${sperren}. Schlag dem Athleten vor, welche Sperre wegfällt (\`sperre: false\`), und schick dann beides zusammen.`,
         })
       }

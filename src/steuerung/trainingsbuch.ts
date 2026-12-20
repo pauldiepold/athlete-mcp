@@ -11,7 +11,7 @@
 import { isoWoche } from '../garmin/isoWoche'
 import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, mitSperrenGrenzen, pruefeAufruf, SPERREN_IM_UMZUG, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { terminVorbei } from './lage'
 import { grundlagenMarkdown } from './grundlagenAnhang'
@@ -259,7 +259,7 @@ export class Trainingsbuch {
    * Prüfliste, die Einträge, die ein früherer Chat schon angelegt hat — alle ohne Woche,
    * auch verworfene, damit ein fortgesetzter Umzug sieht, welche Stufe fertig ist —, und
    * am Ende die alten Grundlagen. In der Anleitung stehen Platzhalter für Betreiber und
-   * Produkt, damit sie nicht an zwei Stellen gepflegt werden.
+   * Produkt und die Grenzen der Sperren, damit sie nicht an zwei Stellen gepflegt werden.
    */
   private async umzugsAnhang(umzugsanleitung: string): Promise<string> {
     const [legacy, wochen, eintraege] = await Promise.all([
@@ -274,7 +274,7 @@ export class Trainingsbuch {
       'Die Grundlagen dieses Athleten stehen noch im alten Format. Bevor du mit ihnen weiterarbeitest, '
       + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Das hat Vorrang: Eine Frage des '
       + 'Athleten beantwortest du vorher kurz und nur lesend, geschrieben wird erst nach dem Abschluss.',
-      umzugsanleitung.trim().replaceAll('{BETREIBER}', BETREIBER_NAME).replaceAll('{PRODUKT}', PRODUKTNAME),
+      mitSperrenGrenzen(umzugsanleitung.trim().replaceAll('{BETREIBER}', BETREIBER_NAME).replaceAll('{PRODUKT}', PRODUKTNAME)),
       '## Alte Wochen',
       neuesteZuerst.length > 0
         ? `Im alten Format, die neueste zuerst: ${neuesteZuerst.join(', ')}. Welche du liest, sagt Schritt 2 der Vorbereitung.`
@@ -374,9 +374,6 @@ const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da,
 function eintraegeAmStueck(angelegt: Eintrag[]): string {
   return gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
 }
-
-/** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
-const SPERREN_IM_UMZUG = 7
 
 /**
  * Die Prüfliste vor dem Abschluss des Umzugs (Nachtrag zu #110). Stufe für Stufe sieht

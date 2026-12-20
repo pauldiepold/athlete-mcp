@@ -10,7 +10,7 @@ import type { Aktivitaet } from '@shared/garmin/formatAktivitaet'
 import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
-import { PRUEFUNGEN } from '@shared/steuerung/arten'
+import { HOECHSTENS_SPERREN, PRUEFUNGEN, SPERREN_IM_UMZUG } from '@shared/steuerung/arten'
 import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steuerung/trainingsbuch'
 
@@ -293,7 +293,7 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toMatch(/Eintrag 5 · Feld `aufgeraeumt` · feld\.nicht-erlaubt/)
   })
 
-  it('feld.format: eine Kalenderwoche, die es nicht gibt, wird abgelehnt (W99, W00, W53 in einem Jahr mit 52 Wochen)', async () => {
+  it('Kalenderwoche streng: eine Woche, die es nicht gibt, wird als feld.format abgelehnt (W99, W00, W53 in einem Jahr mit 52 Wochen)', async () => {
     const antwort = await schreibe([
       { ...WOCHENKOPF, woche: '2026-W99' },
       { ...WOCHENKOPF, woche: '2026-W00' },
@@ -544,8 +544,8 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('sperre.nur-verworfen')
   })
 
-  it('sperre.hoechstens-zehn: eine elfte Sperre wird abgelehnt', async () => {
-    const zehn = Array.from({ length: 10 }, (_, i) => ({
+  it('sperre.hoechstens: eine Sperre über der Grenze wird abgelehnt', async () => {
+    const zehn = Array.from({ length: HOECHSTENS_SPERREN }, (_, i) => ({
       art: 'beobachtung', titel: `Fehler ${i + 1}`, status: 'verworfen', urheber: 'claude', sperre: true,
     }))
     await lege(zehn)
@@ -553,7 +553,7 @@ describe('Prüfungen der Art-Registry', () => {
     const antwort = await schreibe([{ ...REGEL, status: 'verworfen', sperre: true }])
 
     expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('sperre.hoechstens-zehn')
+    expect(antwort.text).toContain('sperre.hoechstens')
     expect((await suche({ art: 'regel' })).text).not.toContain(REGEL.titel)
   })
 
@@ -823,6 +823,13 @@ describe('Suchen und Lieferformat', () => {
 describe('Verfahren tragen die Grundlagen', () => {
   const verfahren = async (name: string) =>
     alsAntwort(await claude.callTool({ name, arguments: {} }))
+
+  it('get_playbook setzt die Grenze der Sperren ein, statt den Platzhalter zu zeigen', async () => {
+    const { text } = await verfahren('get_playbook')
+
+    expect(text).toContain(`Sind es ${HOECHSTENS_SPERREN}, fragst du`)
+    expect(text).not.toMatch(/\{[A-Z_]+\}/)
+  })
 
   for (const name of ['get_playbook']) {
     it(`${name} zeigt eine geänderte Regel in ihrer neuen Fassung`, async () => {
@@ -1731,6 +1738,9 @@ describe('Umzug der alten Grundlagen', () => {
 
     expect(text).toMatch(/^# Trainingsbuch: Umzug der Grundlagen/)
     expect(text).toContain('## Umzugsanleitung')
+    // Die Grenze der Sperren kommt aus der Konstante, kein Platzhalter bleibt stehen.
+    expect(text).toContain(`höchstens ${SPERREN_IM_UMZUG}**`)
+    expect(text).not.toMatch(/\{[A-Z_]+\}/)
     expect(text).toContain('umzug_abgeschlossen: true')
     expect(text).toContain('2026-W49, 2026-W48, 2026-W47')
     expect(text).toContain('## Schon angelegte Einträge')
