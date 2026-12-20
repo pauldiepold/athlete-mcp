@@ -293,6 +293,20 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toMatch(/Eintrag 5 · Feld `aufgeraeumt` · feld\.nicht-erlaubt/)
   })
 
+  it('feld.format: eine Kalenderwoche, die es nicht gibt, wird abgelehnt (W99, W00, W53 in einem Jahr mit 52 Wochen)', async () => {
+    const antwort = await schreibe([
+      { ...WOCHENKOPF, woche: '2026-W99' },
+      { ...WOCHENKOPF, woche: '2026-W00' },
+      { ...WOCHENKOPF, woche: '2027-W53' },
+      { ...BLOCK, von_kw: '2026-W99', bis_kw: '2025-W53' },
+    ])
+
+    expect(antwort.isError).toBe(true)
+    for (const n of [1, 2, 3]) expect(antwort.text).toMatch(new RegExp(`Eintrag ${n} · Feld \`woche\` · feld\\.format`))
+    expect(antwort.text).toMatch(/Eintrag 4 · Feld `von_kw` · feld\.format/)
+    expect(antwort.text).toMatch(/Eintrag 4 · Feld `bis_kw` · feld\.format/)
+  })
+
   it('feld.format: Status, Urheber, Woche, ein mehrzeiliger Titel, Distanz, Zielzeit oder Ergebnis eines Rennens und der Tag des Aufräumens außerhalb ihrer Form werden abgelehnt', async () => {
     const antwort = await schreibe([
       { ...BEOBACHTUNG, titel: 'zwei\nZeilen', status: 'offen', urheber: 'trainer', woche: '2026-49' },

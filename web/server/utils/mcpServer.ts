@@ -27,7 +27,8 @@ import { markiereUnvollstaendige } from '@shared/garmin/unvollstaendigeWochen'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
-import { ARTEN, artenMit, beschreibeArten, HOECHSTENS_SPERREN, KW_MUSTER, STATUS, URHEBER } from '@shared/steuerung/arten'
+import { istKalenderwoche, KW_MUSTER } from '@shared/garmin/isoWoche'
+import { ARTEN, artenMit, beschreibeArten, HOECHSTENS_SPERREN, STATUS, URHEBER } from '@shared/steuerung/arten'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/trainingsbuch'
 import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woche'
@@ -215,7 +216,7 @@ function strikt<S extends z.ZodRawShape>(shape: S) {
 
 const KW_SCHEMA = z
   .string()
-  .regex(/^\d{4}-W\d{2}$/, 'Woche im ISO-Format YYYY-Www, z. B. 2026-W25')
+  .refine(istKalenderwoche, 'Woche im ISO-Format YYYY-Www, die es gibt, z. B. 2026-W25')
   .describe('Kalenderwoche im ISO-Format YYYY-Www (z. B. 2026-W25)')
 
 /** Final-Surge-Kontext: per-user Zugangsdaten + gecachte Session aus dem KV. */

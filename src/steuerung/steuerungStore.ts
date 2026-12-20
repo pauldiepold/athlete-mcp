@@ -9,17 +9,17 @@
  *
  * get-Methoden liefern bei Nichtexistenz leer ("" bzw. []), damit der Agent den
  * "noch nichts da → anlegen"-Fall ohne Error-Handling erkennt. `kw` wird streng
- * validiert (^\d{4}-W\d{2}$), weil der Wert als Primary-Key in die Sortierung von
+ * validiert (`istKalenderwoche`: Form und Existenz), weil der Wert als Primary-Key in die Sortierung von
  * listWochen eingeht — ein abweichendes Format verteilte Wochen still inkonsistent.
  *
  * Schema: migrations/0002_steuerung.sql. Siehe ADR-0002 (steuerung-eigenes-write-modell-in-d1).
  */
 
-const KW_PATTERN = /^\d{4}-W\d{2}$/;
+import { istKalenderwoche } from "../garmin/isoWoche.js";
 
-/** True, wenn `kw` dem sortierbaren ISO-Format YYYY-Www entspricht. */
+/** True, wenn `kw` eine Kalenderwoche im sortierbaren ISO-Format YYYY-Www ist, die es gibt. */
 export function isValidKw(kw: string): boolean {
-  return KW_PATTERN.test(kw);
+  return istKalenderwoche(kw);
 }
 
 /** Wirft bei abweichendem `kw`-Format (Invariante der listWochen-Sortierung). */

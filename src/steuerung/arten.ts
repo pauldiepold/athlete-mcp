@@ -19,7 +19,7 @@
  * (`CONTEXT.md`), wann Claude sie schreibt, im Verfahren.
  */
 
-import { isoWoche } from '../garmin/isoWoche'
+import { isoWoche, istKalenderwoche } from '../garmin/isoWoche'
 
 /**
  * Alle Arten, die das Schreib-Tool im Schema anbietet: die Kern-Arten der Grundlagen,
@@ -806,13 +806,10 @@ export function artDes(v: Pick<Vorhaben, 'bisher' | 'eingabe'>): unknown {
   return v.bisher?.art ?? v.eingabe.art
 }
 
-/** Die Form einer Kalenderwoche, `YYYY-Www` mit W01 bis W53. Auch für das Eingabeschema. */
-export const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
-
-/** Die Form einer Kalenderwoche, für `woche`, `von_kw` und `bis_kw`. */
+/** Die Kalenderwoche für `woche`, `von_kw` und `bis_kw`: streng, dieselbe Prüfung wie überall (`istKalenderwoche`). */
 const KALENDERWOCHE = {
-  gilt: (w: unknown) => typeof w === 'string' && KW_MUSTER.test(w),
-  satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
+  gilt: (w: unknown) => istKalenderwoche(w),
+  satz: 'Die Kalenderwoche hat die Form YYYY-Www und muss es geben, z. B. 2026-W50.',
 }
 
 /**

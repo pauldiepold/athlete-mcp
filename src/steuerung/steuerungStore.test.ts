@@ -70,6 +70,12 @@ describe("isValidKw / assertValidKw", () => {
     expect(isValidKw("2026-W53")).toBe(true);
   });
 
+  it("lehnt Wochen ab, die es nicht gibt", () => {
+    for (const bad of ["2026-W99", "2026-W00", "2027-W53"]) {
+      expect(isValidKw(bad)).toBe(false);
+    }
+  });
+
   it("lehnt abweichende Formate ab", () => {
     for (const bad of ["2026-25", "KW25", "2026-W5", "2026-w25", "26-W25", ""]) {
       expect(isValidKw(bad)).toBe(false);
