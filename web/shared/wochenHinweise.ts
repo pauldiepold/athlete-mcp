@@ -14,18 +14,18 @@ export interface WochenAusfaelle {
 }
 
 export function wochenHinweiseFuerAthleten({ hinweise, coachPlan }: WochenAusfaelle): string[] {
-  const sätze: string[] = []
+  const saetze: string[] = []
   if (hinweise.length > 0) {
-    sätze.push(
+    saetze.push(
       'Von Garmin fehlen gerade Daten: Garmin hat nicht rechtzeitig geantwortet oder die Woche ist noch '
       + 'nicht vollständig geholt. Was fehlt, kommt nach — schau in einer Stunde noch einmal rein.',
     )
   }
   if (coachPlan.lage === 'ausgefallen') {
-    sätze.push(
+    saetze.push(
       'Der Coach-Plan fehlt gerade, weil Final Surge nicht geantwortet hat. Der Rest der Woche ist '
       + 'vollständig; versuch es später noch einmal.',
     )
   }
-  return sätze
+  return saetze
 }
