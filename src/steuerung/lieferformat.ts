@@ -19,7 +19,7 @@ import { zahl } from '../zahl'
 import { datumInBerlin } from '../zeitzone'
 import { FELDER, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung, Stand, Status } from './arten'
-import type { Lage } from './blockLage'
+import type { Lage } from './lage'
 
 /** Ebene der Eintrags-Überschrift; Überschriften im Text kommen darunter. */
 const EINTRAG_EBENE = 3
@@ -117,6 +117,12 @@ function ersteZeile(text: string | null): string {
   return zeile.length > KOMPAKT_HOECHSTENS_ZEICHEN ? `${zeile.slice(0, KOMPAKT_HOECHSTENS_ZEICHEN - 1).trimEnd()}…` : zeile
 }
 
+/** Das Datum eines Eintrags, bei einem mehrtägigen Termin `datum–bis`; `null` ohne Datum. */
+export function zeitraumText({ datum, bis }: Pick<Stand, 'datum' | 'bis'>): string | null {
+  if (!datum) return null
+  return bis && bis !== datum ? `${datum}–${bis}` : datum
+}
+
 /**
  * Ein Eintrag als eine Zeile (Issue #112): Titel, ID, die Felder, die ohne Text etwas
  * sagen (Datum, bei einem Termin bis zum letzten Tag, Wochen eines Blocks und die Lage, Distanz, Zielzeit, Ergebnis), ein
@@ -127,7 +133,7 @@ function ersteZeile(text: string | null): string {
 export function kompakteZeile(e: Eintrag, { lage, mitArt = false }: Kopfzusatz & { mitArt?: boolean } = {}): string {
   const s = e.stand
   const teile = [`- ${s.titel} (${e.id}${mitArt ? `, ${e.art}` : ''})`]
-  if (s.datum) teile.push(s.bis && s.bis !== s.datum ? `${s.datum}–${s.bis}` : s.datum)
+  if (s.datum) teile.push(zeitraumText(s)!)
   if (s.von_kw && s.bis_kw) teile.push(`${s.von_kw}–${s.bis_kw}`)
   if (lage) teile.push(lage)
   if (s.distanz_km !== null) teile.push(`${zahl(s.distanz_km)} km`)

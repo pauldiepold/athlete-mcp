@@ -22,8 +22,10 @@
  * Aktivitäten gibt (#110). Die SQL dazu steht im Garmin-Kontext, nicht hier.
  *
  * Welche Art wo steht, sagt die Art-Registry (`inDerWoche`, `inSpaeterenWochen`,
- * `bespricht`); hier steht keine Liste von Arten. Die Kalenderrechnung steht nur in
- * `isoWoche.ts`.
+ * `bespricht`, `zeitraumInTagen`); hier steht keine Liste von Arten. Einzige Ausnahme ist
+ * der Block in der Zeile unter der Überschrift: Seine Lage hängt an seinen Kalenderwochen,
+ * wie in `grundlagenAnhang.ts`. Die Kalenderrechnung steht nur in `isoWoche.ts`, die Lage
+ * von Block und Termin in `lage.ts`.
  */
 
 import type { PlannedWorkout } from '../finalsurge/formatWorkout'
@@ -38,10 +40,10 @@ import { trainingsUmfang } from '../garmin/trainingsUmfang'
 import { unvollstaendigMarke } from '../garmin/unvollstaendigeWochen'
 import { kmText, zahl } from '../zahl'
 import type { WochenUmfang } from '../garmin/trainingsUmfang'
-import { beschreibung, inGruppen, lieferGruppe } from './arten'
+import { beschreibung, geltend, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
-import { blockLage } from './blockLage'
-import { eintragsBlock, gruppiert } from './lieferformat'
+import { blockLage, terminBeruehrt } from './lage'
+import { eintragsBlock, gruppiert, zeitraumText } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN } from './trainingsbuch'
 import { TrainingsbuchStore } from './trainingsbuchStore'
@@ -167,7 +169,7 @@ export interface Woche {
   hinweise: string[]
   /** Der Block, der in dieser Woche läuft (aktiv oder vorgeschlagen), mit ihrer Nummer darin. */
   block: LaufenderBlock | null
-  /** Termine, die einen Tag dieser Woche berühren, nicht verworfen, nach Beginn. */
+  /** Termine, die einen Tag dieser Woche berühren, aktiv oder vorgeschlagen, nach Beginn. */
   termine: Eintrag[]
 }
 
@@ -180,14 +182,11 @@ export interface LaufenderBlock {
 
 /**
  * Der Block, in dessen von_kw–bis_kw die Woche `kw` liegt, wie die Grundlagen ihn zeigen:
- * aktiv oder vorgeschlagen. Die Art Block steht hier beim Namen, wie in
- * `grundlagenAnhang.ts`: Die Lage hängt an ihren Kalenderwochen. Blöcke überschneiden sich
+ * aktiv oder vorgeschlagen. Blöcke überschneiden sich
  * nicht (`block.ueberschneidung`); gäbe es doch zwei, gilt der zuerst angelegte.
  */
 function laufenderBlock(eintraege: Eintrag[], kw: string): LaufenderBlock | null {
-  const block = eintraege.find(e => e.art === 'block'
-    && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
-    && blockLage(e.stand, kw) === 'läuft')
+  const block = eintraege.find(e => e.art === 'block' && geltend(e) && blockLage(e.stand, kw) === 'läuft')
   if (!block) return null
   const von = block.stand.von_kw!
   return { eintrag: block, nr: wochenAbstand(von, kw) + 1, wochen: wochenAbstand(von, block.stand.bis_kw!) + 1 }
@@ -337,8 +336,7 @@ export async function leseWoche(
     hinweise: [...new Set(ist.hinweise)],
     block: laufenderBlock(eintraege, kw),
     termine: eintraege
-      .filter(e => beschreibung(e.art)?.zeitraumInTagen && e.stand.status !== 'verworfen' && e.stand.datum !== null
-        && e.stand.datum <= bis && (e.stand.bis ?? e.stand.datum) >= von)
+      .filter(e => beschreibung(e.art)?.zeitraumInTagen && geltend(e) && terminBeruehrt(e.stand, von, bis))
       .sort((a, b) => a.stand.datum!.localeCompare(b.stand.datum!) || a.nr - b.nr),
   }
 }
@@ -465,7 +463,7 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
   const status = (e: Eintrag) => (e.stand.status === 'aktiv' ? '' : ` · ${e.stand.status}`)
   const kopfZeilen = [
     ...(w.block ? [`Block: ${w.block.eintrag.stand.titel} (${w.block.eintrag.id}) · Woche ${w.block.nr} von ${w.block.wochen}${status(w.block.eintrag)}`] : []),
-    ...w.termine.map(t => `Termin: ${t.stand.titel} (${t.id}) · ${t.stand.datum}${t.stand.bis && t.stand.bis !== t.stand.datum ? `–${t.stand.bis}` : ''}${status(t)}`),
+    ...w.termine.map(t => `Termin: ${t.stand.titel} (${t.id}) · ${zeitraumText(t.stand)}${status(t)}`),
   ]
   ausgabe.push([`# Woche ${w.kw} (${w.von} bis ${w.bis})`, ...kopfZeilen].join('\n'), einleitung)
 

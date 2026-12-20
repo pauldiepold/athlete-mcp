@@ -489,16 +489,12 @@ describe('Prüfungen der Art-Registry', () => {
   })
 
   it('termin.datum-nicht-nach-bis: ein Termin, der nach seinem letzten Tag beginnt, wird abgelehnt', async () => {
-    const { datum: _ohneDatum, ...ohneDatum } = TERMIN
-    const antwort = await schreibe([{ ...TERMIN, bis: '2026-12-20' }, ohneDatum, { ...TERMIN, titel: 'Camp', bis: '02.01.2027' }])
+    const antwort = await schreibe([{ ...TERMIN, bis: '2026-12-20' }])
 
     expect(antwort.isError).toBe(true)
     expect(antwort.text).toMatch(/Eintrag 1 · Feld `bis` · termin\.datum-nicht-nach-bis/)
-    expect(antwort.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.pflicht/)
-    expect(antwort.text).toMatch(/Eintrag 3 · Feld `bis` · feld\.format/)
-    // Ein eintägiger Termin lässt bis weg; zwei Urlaube mit gleichem Titel sind kein Duplikat.
-    expect((await schreibe([TERMIN, { ...TERMIN, datum: '2027-03-01', bis: null }])).text)
-      .toContain('art: termin · status: aktiv · urheber: athlet · datum: 2026-12-26 · bis: 2027-01-02')
+    // Ein Termin an einem Tag hat bis gleich datum.
+    await lege([{ ...TERMIN, bis: '2026-12-26' }])
   })
 
   it('block.von-nicht-nach-bis: ein Block, der nach seinem Ende beginnt, wird abgelehnt', async () => {
@@ -599,6 +595,18 @@ describe('Prüfungen der Art-Registry', () => {
       const tests = quelle.split(`it('${name}: `).length - 1
       expect(tests, name).toBe(1)
     }
+  })
+})
+
+describe('Termin', () => {
+  it('braucht ein Datum, bis ist ein Kalendertag oder fehlt bei einem Tag; zwei Urlaube mit gleichem Titel sind kein Duplikat', async () => {
+    const { datum: _ohneDatum, ...ohneDatum } = TERMIN
+    const antwort = await schreibe([ohneDatum, { ...TERMIN, titel: 'Camp', bis: '02.01.2027' }])
+
+    expect(antwort.text).toMatch(/Eintrag 1 · Feld `datum` · feld\.pflicht/)
+    expect(antwort.text).toMatch(/Eintrag 2 · Feld `bis` · feld\.format/)
+    expect((await schreibe([TERMIN, { ...TERMIN, datum: '2027-03-01', bis: null }])).text)
+      .toContain('art: termin · status: aktiv · urheber: athlet · datum: 2026-12-26 · bis: 2027-01-02')
   })
 })
 

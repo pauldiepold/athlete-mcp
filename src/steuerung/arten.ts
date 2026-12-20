@@ -186,7 +186,7 @@ export interface ArtBeschreibung {
   wocheAusDatum?: boolean
   /**
    * Der Eintrag ist ein Zeitraum in Tagen, `datum` bis `bis` (fehlt `bis`: ein Tag). Seine
-   * Lage (läuft, kommt, vorbei) wird daraus abgeleitet (`terminLage`): Vorbei fällt er ohne
+   * Lage (läuft, kommt, vorbei) wird daraus abgeleitet (`lage.ts`): Vorbei fällt er ohne
    * Zutun aus dem Anhang der Verfahren, und `get_week` zeigt ihn im Kopf jeder Woche, die
    * er berührt.
    */
@@ -569,6 +569,11 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
     sperrbar: false,
     imVerfahren: 'kompakt',
   },
+}
+
+/** Gilt der Eintrag, wie die Grundlagen ihn zeigen: aktiv oder vorgeschlagen? */
+export function geltend(e: Eintrag): boolean {
+  return e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen'
 }
 
 /** Ist das eine Art aus dem Enum? */

@@ -11,9 +11,9 @@
 import { isoWoche } from '../garmin/isoWoche'
 import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, artenMit, beschreibung, FELDER, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
-import { terminLage } from './blockLage'
+import { terminVorbei } from './lage'
 import { grundlagenMarkdown } from './grundlagenAnhang'
 import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
@@ -321,9 +321,9 @@ export class Trainingsbuch {
     // Ein vergangener Termin fällt ohne Zutun heraus, wie Erledigtes (Glossar *Termin*).
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
-      && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
+      && geltend(e)
       && verfahrensform(e.art) !== false
-      && !(beschreibung(e.art)?.zeitraumInTagen && terminLage(e.stand, heute) === 'vorbei'),
+      && !terminVorbei(e, heute),
     )
     // Gemessen wird immer die kompakte Form, wie sie in get_playbook steht: auch
     // get_training_foundations nennt so dieselbe Länge (Glossar *Aufräumen*).

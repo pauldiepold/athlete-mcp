@@ -20,8 +20,8 @@
 import { beschreibung, inGruppen, lieferGruppe, verfahrensform } from './arten'
 import type { Eintrag } from './arten'
 import { isoWoche } from '../garmin/isoWoche'
-import { blockLage, terminLage } from './blockLage'
-import type { Lage } from './blockLage'
+import { blockLage, terminLage } from './lage'
+import type { Lage } from './lage'
 import { eintragsBlock, kompakteZeile, sortiert, untereinander } from './lieferformat'
 
 export interface Anhangsform {
@@ -55,7 +55,7 @@ export function grundlagenMarkdown(grundlagen: Eintrag[], { heute, kompakt }: An
 
   // Was erst in einem kommenden Block gilt, je Block in der Reihenfolge seines Beginns.
   // Kompakt steht es als Zeile da, auch eine Regel: Sie gilt noch nicht.
-  const kommendeBloecke = grundlagen.filter(e => lage.get(e.id) === 'kommt')
+  const kommendeBloecke = grundlagen.filter(e => e.art === 'block' && lage.get(e.id) === 'kommt')
     .sort((a, b) => String(a.stand.von_kw).localeCompare(String(b.stand.von_kw)))
   const abschnitteAb = kommendeBloecke.flatMap((block) => {
     const glieder = sortiert(grundlagen.filter(e => e.stand.block === block.id))

@@ -13,7 +13,7 @@
 
 import { isoWoche, tageVor } from '../garmin/isoWoche'
 import { ARTEN_BESCHRIEBEN } from './arten'
-import { blockLage } from './blockLage'
+import { blockLage } from './lage'
 import type { Eintrag, Fassung, ZuKlaerenHinweis } from './arten'
 import { standDatum } from './lieferformat'
 import { zahl } from '../zahl'
