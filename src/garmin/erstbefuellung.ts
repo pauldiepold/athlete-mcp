@@ -411,7 +411,8 @@ export interface StartOptionen {
  * drückt. Was im Zweifel passiert, ist eine doppelte Nachricht je Monat, und die holt
  * nichts doppelt: Der Consumer läuft sequentiell und fragt vor jedem Abruf das stark
  * konsistente D1, was noch fehlt. Sobald der jüngere Auftrag im KV zu sehen ist,
- * überspringt der Consumer die Nachrichten des älteren ganz. Ein abgebrochener Lauf
+ * überspringt der Consumer die Nachrichten des älteren, **soweit der jüngere dieselben
+ * Monate enthält** — ein schmaler Auftrag für einen anderen Monat löst sie nicht ab. Ein abgebrochener Lauf
  * sperrt nicht; ein neuer Anstoß reiht dann nur die Monate ein, in denen noch etwas
  * fehlt.
  *
@@ -576,9 +577,10 @@ export interface MonatsOptionen {
  * `retry` oder eine Folgenachricht um.
  *
  * Der Ablauf:
- * 1. **Überholt oder schon erledigt?** Steht im KV ein jüngerer Auftrag, gehört die
- *    Nachricht zu einem abgelösten Lauf; der neue hat seine eigene, falls der Monat
- *    noch etwas braucht. Hat der Monat in diesem Lauf schon einen Abschluss, war die
+ * 1. **Überholt oder schon erledigt?** Steht im KV ein jüngerer Auftrag, **der den Monat
+ *    enthält**, gehört die Nachricht zu einem abgelösten Lauf; der neue hat seine
+ *    eigene, falls der Monat noch etwas braucht. Enthält er den Monat nicht (schmaler
+ *    Auftrag des Lesepfads für andere Monate), holt niemand sonst ihn: weiter. Hat der Monat in diesem Lauf schon einen Abschluss, war die
  *    Nachricht doppelt zugestellt. Beides: bestätigen, nichts schreiben.
  * 2. **Was fehlt** (`offeneTage`) — die Idempotenz. Fehlt nichts, wird Garmin gar
  *    nicht gefragt.
@@ -615,7 +617,9 @@ export async function holeErstbefuellungsMonat({
     leseAuftrag(kv, userId),
     kv.get(monatsKey(userId, monat)),
   ]);
-  if (auftragRoh && auftragRoh.begonnen > lauf) {
+  // Nur überholt, wenn der jüngere Auftrag den Monat selbst enthält: Schmale Aufträge des
+  // Lesepfads (ein einzelner Monat) lösen die Monate der übrigen nicht ab.
+  if (auftragRoh && auftragRoh.begonnen > lauf && auftragRoh.monate.includes(monat)) {
     log(`${etikett}: überholt von einem jüngeren Auftrag`);
     return { art: "fertig" };
   }

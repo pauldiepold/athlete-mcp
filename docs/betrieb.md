@@ -312,6 +312,10 @@ npx wrangler queues create athlete-mcp-erstbefuellung-dlq
 - Ohne die Queue scheitert der Deploy (Binding auf eine nicht vorhandene Queue).
 - Der Deploy-Token braucht dafür zusätzlich **Konto · Queues · Bearbeiten** (Tabelle
   oben).
+- `retry_delay` ist an beiden Consumern auf 300 s gesetzt: Stürzt ein Lauf ab (OOM,
+  CPU, Wall-Timeout), wiederholt die Queue ihn frühestens nach fünf Minuten statt
+  elfmal ohne Pause. Die Pausen nach gemeldeten Fehlern (1 Minute, verdoppelt) kommen
+  aus dem Consumer selbst.
 - Die Dead-Letter-Queue liest niemand: Was dort landet, hat KV oder D1 elfmal nicht
   erreicht. Der Lauf gilt nach sechs Stunden ohne Bewegung als abgebrochen, der Athlet
   setzt ihn per Knopf fort.

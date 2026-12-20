@@ -603,6 +603,19 @@ describe("holeErstbefuellungsMonat", () => {
     expect(kv.schreibvorgaenge).toEqual([]);
   });
 
+  it("holt den Monat, wenn der jüngere Auftrag ihn nicht enthält (zwei schmale Aufträge)", async () => {
+    // Zwei Lesezugriffe für verschiedene Monate im KV-Cachefenster: Der jüngere Auftrag
+    // gehört dem September, den Oktober holt sonst niemand.
+    const kv = fakeKv({
+      [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-12-01T00:00:00.000Z", monate: ["2026-09"] }),
+    });
+    const { optionen } = monat({ kv });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "fertig" });
+    expect(optionen.buildClient).toHaveBeenCalled();
+    expect(standVon(kv).status).toBe("fertig");
+  });
+
   it("bearbeitet eine Nachricht, deren Auftrag im KV noch nicht zu sehen ist", async () => {
     // Eingereiht wird vor dem Schreiben des Auftrags, und KV ist eventually consistent.
     const kv = fakeKv({ [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-01-01T00:00:00.000Z", monate: [] }) });

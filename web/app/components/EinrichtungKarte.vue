@@ -224,7 +224,7 @@ const fortschritt = computed(() =>
         <p>
           Schick diesen Satz in Claude, sobald der Connector steht. Claude fragt dich
           nach deinem Zielrennen und deiner Form und legt daraus dein Trainingsbuch an
-          — hier im Browser kannst du es danach lesen und ändern.
+          — hier im Browser kannst du es danach lesen; ändern lässt es sich im Gespräch mit Claude.
         </p>
 
         <KopierZeile :text="STARTSATZ" label="Startsatz kopieren" />
