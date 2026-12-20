@@ -4,8 +4,8 @@
  * user_id. Das war das erste eigene Write-Modell des Workers (ADR-0002); seit ADR-0010
  * liegt das Trainingsbuch in Einträgen mit Fassungen (`TrainingsbuchStore`), und seit #97
  * schreibt kein Tool mehr hierher. Der Store ist heute ein **Lesestore** für den Altbestand
- * (Umzug, ADR-0014, und alte Wochen). `setPlan` und `setWoche` bleiben nur für Tests, die
- * Altbestand aufbauen. Beim Schreiben galt Single-Writer → Whole-Object-Overwrite.
+ * (Umzug, ADR-0014, und alte Wochen). Die Schreibwege gibt es nur noch als Test-Fixture
+ * (`test/legacyStore.ts`).
  *
  * get-Methoden liefern bei Nichtexistenz leer ("" bzw. []), damit der Agent den
  * "noch nichts da → anlegen"-Fall ohne Error-Handling erkennt. `kw` wird streng
@@ -43,17 +43,6 @@ export class SteuerungStore {
     return row?.content ?? "";
   }
 
-  /** Schreibt/überschreibt den gesamten Steuerungsplan (Upsert auf user_id). */
-  async setPlan(userId: string, content: string): Promise<void> {
-    await this.db
-      .prepare(
-        "INSERT INTO steuerungsplan (user_id, content) VALUES (?, ?) " +
-          "ON CONFLICT(user_id) DO UPDATE SET content = excluded.content",
-      )
-      .bind(userId, content)
-      .run();
-  }
-
   /** Vorhandene Wochen-Keys des Nutzers, aufsteigend ([] wenn keine). */
   async listWochen(userId: string): Promise<string[]> {
     const { results } = await this.db
@@ -73,17 +62,5 @@ export class SteuerungStore {
       .bind(userId, kw)
       .first<{ content: string }>();
     return row?.content ?? "";
-  }
-
-  /** Schreibt/überschreibt eine Woche komplett (Upsert auf (user_id, kw)). */
-  async setWoche(userId: string, kw: string, content: string): Promise<void> {
-    assertValidKw(kw);
-    await this.db
-      .prepare(
-        "INSERT INTO steuerung_woche (user_id, kw, content) VALUES (?, ?, ?) " +
-          "ON CONFLICT(user_id, kw) DO UPDATE SET content = excluded.content",
-      )
-      .bind(userId, kw, content)
-      .run();
   }
 }

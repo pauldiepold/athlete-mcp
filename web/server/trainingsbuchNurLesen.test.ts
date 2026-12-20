@@ -33,9 +33,9 @@ describe('Trainingsbuch im Browser nur lesen', () => {
   })
 
   it('ruft in keiner Route einen Schreibweg des Trainingsbuchs auf', () => {
-    // Die Schreibwege: das alte Markdown (`setPlan`, `setWoche`), Einträge über das
+    // Die Schreibwege: das alte Markdown (`schreibeLegacyPlan`, `schreibeLegacyWoche` aus den Test-Fixtures), Einträge über das
     // Trainingsbuch (`schreibe`) oder direkt über den Store (`speichere`).
-    const schreibwege = /\b(setPlan|setWoche|speichere)\s*\(|\.schreibe\s*\(/
+    const schreibwege = /\b(schreibeLegacyPlan|schreibeLegacyWoche|speichere)\s*\(|\.schreibe\s*\(/
 
     const treffer = alle.filter(d => schreibwege.test(readFileSync(d, 'utf8'))).map(d => relative(SERVER, d))
 

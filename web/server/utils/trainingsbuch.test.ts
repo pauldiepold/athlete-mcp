@@ -11,12 +11,12 @@ import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
 import { HOECHSTENS_SPERREN, PRUEFUNGEN, SPERREN_IM_UMZUG } from '@shared/steuerung/arten'
-import { SteuerungStore } from '@shared/steuerung/steuerungStore'
 import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steuerung/trainingsbuch'
 
 import uebernommenerLauf from '../../../test/fixtures/uebernommener-lauf.json'
 import coachEinheitAbsolviert from '../../../test/fixtures/coach-einheit-absolviert.json'
 import grundlagenNachUmzug from '../../../test/fixtures/grundlagen-nach-umzug.json'
+import { schreibeLegacyPlan, schreibeLegacyWoche } from '../../../test/legacyStore'
 import { d1Sqlite } from '../../test/d1Sqlite'
 import { buildMcpServer, VERFAHRENS_ZEILE } from './mcpServer'
 import type { McpKontext } from './mcpServer'
@@ -212,8 +212,8 @@ async function archiviere(aktivitaeten: Aktivitaet[], koerperdaten: Koerperdaten
  * Umstieg mit den alten Schreib-Tools entstanden sind (seit #97 entfallen).
  */
 const altbestand = {
-  grundlagen: (content: string) => new SteuerungStore(db).setPlan('paul', content),
-  woche: (kw: string, content: string) => new SteuerungStore(db).setWoche('paul', kw, content),
+  grundlagen: (content: string) => schreibeLegacyPlan(db, 'paul', content),
+  woche: (kw: string, content: string) => schreibeLegacyWoche(db, 'paul', kw, content),
 }
 
 beforeEach(async () => {
