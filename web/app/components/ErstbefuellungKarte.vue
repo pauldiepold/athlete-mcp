@@ -45,7 +45,7 @@ const text = computed(() => {
     // im Zustand `keine-daten`, und `unvollstaendig` über einem leeren Archiv hieße
     // dasselbe wie `leer-geliefert`: Geschrieben wurde nichts.
     default:
-      return 'Für das letzte Jahr hat Garmin keine Körperdaten geliefert. Wenn deine Uhr '
+      return 'Für das letzte Jahr hat Garmin weder Körperdaten noch Aktivitäten geliefert. Wenn deine Uhr '
         + 'seitdem synchronisiert hat, lohnt ein neuer Versuch.'
   }
 })

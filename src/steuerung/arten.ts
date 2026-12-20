@@ -25,7 +25,8 @@ import { isoWoche } from '../garmin/isoWoche'
  * Alle Arten, die das Schreib-Tool im Schema anbietet: die Kern-Arten der Grundlagen,
  * die der Woche und `thema` für alles außerhalb des Kerns. Das Enum ist von Anfang an
  * vollständig, damit sich das Tool-Schema nicht mit jedem Ticket ändert — eine
- * geänderte Werkzeugliste sieht ein Athlet erst nach Neueinrichtung des Connectors.
+ * geänderte Werkzeugliste sieht ein Athlet erst in einem neuen Chat (der Connector
+ * muss dafür nicht neu eingerichtet werden, CONTEXT-MAP, Issue #89).
  * Seit #96 ist jede Art in `ARTEN_BESCHRIEBEN` beschrieben; der Typ erzwingt das.
  */
 export const ARTEN = [

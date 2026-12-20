@@ -306,7 +306,7 @@ async function stosseNachladenAn(kontext: McpKontext, offeneTage: string[]): Pro
  * `get_activities` und `get_training_volume` (Issue #77). Beobachtet die Verbindung wie
  * die Körperdaten (`garminLiveBeobachter`). `unvollstaendig` heißt: Das Import-Budget
  * reichte nicht für alle Aktivitäten des Zeitraums; `wochen` sind dann die einzelnen Wochen
- * mit offenen Tagen, `offeneTage` deren Zahl in Tagen, und der Hinweis dazu steht schon in
+ * mit offenen Tagen, `offeneTageAnzahl` deren Zahl in Tagen, und der Hinweis dazu steht schon in
  * `hinweise` — samt dem Nachladen im Hintergrund, soweit es angestoßen wurde.
  */
 export async function garminAktivitaetenZeitraum(

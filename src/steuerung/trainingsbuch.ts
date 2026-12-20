@@ -22,9 +22,10 @@ import { zuKlaeren } from './zuKlaeren'
 
 /**
  * Die Namen der beiden Tools des Trainingsbuchs, an einer Stelle: Die Registrierung in
- * `mcpServer.ts` nimmt sie von hier, und die Texte für Claude nennen sie. Sie können sich
- * nach dem Review noch ändern; eine Umbenennung nach dem prod-Release kostet jeden
- * Athleten eine Neueinrichtung des Connectors.
+ * `mcpServer.ts` nimmt sie von hier, und die Texte für Claude nennen sie. Eine Umbenennung
+ * ist billig: Ein neuer Chat lädt die Werkzeugliste neu, der Connector muss nicht neu
+ * eingerichtet werden (CONTEXT-MAP, Issue #89). Laufende Chats und Texte, die den alten
+ * Namen nennen (Verfahren, Erinnerungen der Athleten), bleiben aber beim alten.
  */
 export const TOOL_SCHREIBEN = 'save_training_entries'
 export const TOOL_SUCHEN = 'search_training_entries'

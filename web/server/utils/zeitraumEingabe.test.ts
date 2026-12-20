@@ -49,7 +49,7 @@ describe('imZeitraum', () => {
 
 /**
  * Die Default-Spanne von `get_planned_workouts` (Prompt-Audit, Q5): Das Tool ersetzt
- * `get_upcoming_workouts`, also gilt ohne Datum heute plus sechs Tage. Fehlt nur eine
+ * dem früheren `get_upcoming_workouts` (entfallen), also gilt ohne Datum heute plus sechs Tage. Fehlt nur eine
  * Seite, ergänzt die andere sie um sieben Tage — auch nach hinten, damit ein bloßes
  * Enddatum in der Vergangenheit kein „Startdatum liegt nach dem Enddatum“ auslöst.
  */

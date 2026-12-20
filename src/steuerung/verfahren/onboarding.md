@@ -38,7 +38,7 @@ Ableiten und in Zahlen fassen:
 - **Formbild:** bestes jüngeres Rennen bzw. Benchmark-Workout → Fitness-Kennzahl → Trainings-Paces (MP, Schwelle, VO2/5K). Als *abgeleitet* markieren, nicht als gemessen.
 - **Erholung:** typische HF bei Easy-Pace als grobe Referenz, falls Zonen gepflegt sind.
 
-⚠️ **Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace und Kadenz liefert `get_activities` schon als `M:SS/km` und `spm` (beide Beine, ~160–185) — so tauchen sie auch in der Ausgabe auf, m/s und km/h nie.
+**Fallen:** Titel sind Athleten-Prosa, kein Datenfeld — ein „Rennen" im Titel ist erst dann ein Rennen, wenn er es bestätigt. Manuell nachgetragene Aktivitäten können falsche Distanzen tragen. Pace und Kadenz liefert `get_activities` schon als `M:SS/km` und `spm` (beide Beine, ~160–185) — so tauchen sie auch in der Ausgabe auf, m/s und km/h nie.
 
 **Validieren statt fragen.** Leg ihm das abgeleitete Bild als kurze Liste hin und lass es bestätigen oder korrigieren — das ist eine Frage, nicht sechs:
 
