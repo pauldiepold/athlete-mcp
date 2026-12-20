@@ -97,6 +97,8 @@ export class Trainingsbuch {
     private readonly jetzt: () => Date = () => new Date(),
     // Ohne Archiv liegt keine Aktivität darin: Eine Bewertung wird dann abgelehnt.
     private readonly aktivitaetDatum: AktivitaetDatum = async () => null,
+    // Wer in *Vertretung* schreibt; jede Fassung dieses Buchs trägt ihn dann.
+    private readonly vertreter: string | null = null,
   ) {
     this.store = new TrainingsbuchStore(db)
     this.legacy = new SteuerungStore(db)
@@ -155,7 +157,7 @@ export class Trainingsbuch {
     const neueIds = await this.store.speichere(this.userId, {
       neu: neu.map(v => ({ art: artDes(v) as Art, stand: v.nachher as unknown as Stand, warum: warum(v) })),
       fassungen: vorhaben.filter(v => v.bisher).map(v => ({ id: v.bisher!.id, stand: v.nachher as unknown as Stand, warum: warum(v)! })),
-    }, zeitpunkt, { umzugAbschliessen })
+    }, zeitpunkt, { umzugAbschliessen, vertreter: this.vertreter })
 
     // Die Antwort in der Reihenfolge der Liste, mit den neuen IDs.
     const ids = new Map(neu.map((v, i) => [v, neueIds[i]!]))

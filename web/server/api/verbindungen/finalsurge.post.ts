@@ -20,7 +20,7 @@ const KOERPER = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId, env } = await resolveAthlet(event)
+  const { userId, env } = await resolveAthletZumSchreiben(event)
 
   const eingabe = KOERPER.safeParse(await readBody(event))
   if (!eingabe.success) {

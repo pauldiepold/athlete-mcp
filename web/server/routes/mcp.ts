@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const { userId, env } = resolveMcpAthlet(event)
+  const { userId, env, vertretung } = await resolveMcpAthlet(event)
 
   const server = buildMcpServer({
     userId,
@@ -47,6 +47,7 @@ export default defineEventHandler(async (event) => {
     bucket: env.ACTIVITY_BUCKET,
     erstbefuellungQueue: env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>,
     origin: requestOrigin(event),
+    vertretung,
   })
 
   const transport = new WebStandardStreamableHTTPServerTransport({

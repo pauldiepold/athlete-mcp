@@ -40,10 +40,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Erst hier die Session — wer zustimmt, muss angemeldet sein. `resolveAthlet` wirft
-  // 401; die Fläche schickt daraufhin zur Anmeldung und kommt mit derselben Query
-  // zurück.
-  const { userId, env } = await resolveAthlet(event)
+  // Erst hier die Session — wer zustimmt, muss angemeldet sein. `resolveEigenesKonto`
+  // wirft 401; die Fläche schickt daraufhin zur Anmeldung und kommt mit derselben Query
+  // zurück. Ausdrücklich das *eigene* Konto, auch während einer Vertretung: Der Grant
+  // überdauert sie, und ein Connector auf ein fremdes Konto bliebe dann für immer.
+  const { userId, env } = await resolveEigenesKonto(event)
 
   const { redirectTo } = await oauthHelpers(event).completeAuthorization({
     request: anfrage,

@@ -135,6 +135,12 @@ export interface Fassung {
   zeitpunkt: string
   warum: string | null
   stand: Stand
+  /**
+   * Der Operator, der diese Fassung in *Vertretung* geschrieben hat; `null`, wenn der
+   * Athlet selbst am Chat saß. Gehört an die Fassung, nicht an den Stand: Er wird in die
+   * nächste Fassung nicht übernommen.
+   */
+  vertreter: string | null
 }
 
 /** Wie ein Feld bei einer Art vorkommt. Fehlt es in `felder`, ist es verboten. */

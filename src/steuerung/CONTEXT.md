@@ -49,7 +49,7 @@ Ein Eintrag außerhalb der Kern-Arten, mit einem Titel von Claude, z. B. „Ern�
 _Avoid_: freier Abschnitt (bis Issue #94 so genannt), Abschnitt, Sonstiges
 
 **Fassung**:
-Ein Stand eines Eintrags. Jede Änderung legt eine neue Fassung an, die neueste gilt, ältere bleiben abrufbar. Ab der zweiten Fassung trägt jede ein **Warum**. Das *Änderungslog* ist die Liste aller Fassungen und wird nicht mehr geschrieben.
+Ein Stand eines Eintrags. Jede Änderung legt eine neue Fassung an, die neueste gilt, ältere bleiben abrufbar. Ab der zweiten Fassung trägt jede ein **Warum**. Wurde sie in einer *Vertretung* geschrieben ([CONTEXT-MAP](../../CONTEXT-MAP.md)), trägt sie den Vertreter; das sagt, wer am Chat saß, nicht wer entschieden hat (das ist der *Urheber*). Das *Änderungslog* ist die Liste aller Fassungen und wird nicht mehr geschrieben.
 _Avoid_: Version (im Gespräch erlaubt), Verlauf (ist die Messkurve einer Aktivität), Revision
 
 **Status**:

@@ -43,6 +43,7 @@ import { heuteInBerlin } from '@shared/zeitzone'
 import { coachPlanZeitraum } from './coachPlan'
 import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort, verfahrenVorspann } from './garminToolAntwort'
 import { wochenQuellen } from './wochenQuellen'
+import type { McpVertretung } from './athlet'
 import { DATUM_SCHEMA, imZeitraum, planZeitraum } from './zeitraumEingabe'
 
 /**
@@ -94,6 +95,11 @@ export interface McpKontext {
    * `wochenQuellen`; Tests setzen kurze, um einen Timeout ohne Warten zu prüfen.
    */
   zeitlimits?: { garminMs?: number, finalSurgeMs?: number }
+  /**
+   * Die laufende *Vertretung*, falls der Operator gerade für einen anderen Athleten
+   * arbeitet. `userId` ist dann schon der vertretene Athlet; hier steht, wer vertritt.
+   */
+  vertretung?: McpVertretung | null
 }
 
 const PLAN_HINT =
@@ -534,10 +540,10 @@ const BUCH_BEGRIFFE =
  * (ADR-0015); Schema-Enum und der Teil der Beschreibung, der Felder je Art nennt, lesen
  * daraus.
  */
-function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }: McpKontext): void {
+function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt, vertretung }: McpKontext): void {
   // Das Archiv der Aktivitäten liefert das Datum einer Bewertung (ADR-0013).
   const aktivitaetDatum = async (id: number) => (await new AktivitaetArchive(db, bucket).read(userId, id))?.date ?? null
-  const buch = () => new Trainingsbuch(db, userId, jetzt, aktivitaetDatum)
+  const buch = () => new Trainingsbuch(db, userId, jetzt, aktivitaetDatum, vertretung?.vertreter ?? null)
 
   server.registerTool(
     TOOL_SCHREIBEN,
@@ -725,6 +731,35 @@ function registerVerfahren(server: McpServer, kontext: McpKontext): void {
 }
 
 /**
+ * Der Satz, der während einer *Vertretung* vor **jeder** Tool-Antwort steht, auch vor
+ * Fehlern und leeren Antworten. Claude sitzt dann im Chat des Operators und kennt aus
+ * seinem Gedächtnis dessen Training; ohne diesen Satz hielte es das Buch für seines,
+ * trüge seine Fakten hinein und spräche ihn als den Athleten an. Ein Zustand, keine
+ * Person: Er variiert das Verhalten, wie es ein Verfahren darf (ADR-0008).
+ */
+export function vertretungsSatz({ vertreterName, athletName }: McpVertretung): string {
+  return `Vertretung: Du arbeitest im Trainingsbuch und mit den Daten von ${athletName}. `
+    + `Im Chat sitzt ${vertreterName} und vertritt ${athletName}; ${athletName} selbst ist nicht dabei. `
+    + `Was du aus deinem Gedächtnis über Training weißt, betrifft ${vertreterName} und gehört nicht in dieses Buch. `
+    + `Wo das Verfahren den Athleten fragt, fragst du ${vertreterName}; die Antworten gelten für ${athletName}.`
+}
+
+/**
+ * `server.registerTool` so umgebogen, dass jede Antwort mit `zeile` beginnt. Am Server
+ * statt an jedem Tool, weil die Vertretung für alle gilt und ein später hinzukommendes
+ * Tool sie sonst still nicht kennte.
+ */
+function jedeAntwortMit(server: McpServer, zeile: string): void {
+  type Handler = (...args: unknown[]) => Promise<{ content: { type: 'text', text: string }[] }>
+  const registriere = server.registerTool.bind(server) as (name: string, config: unknown, handler: Handler) => unknown
+  ;(server as unknown as { registerTool: typeof registriere }).registerTool = (name, config, handler) =>
+    registriere(name, config, async (...args) => {
+      const ergebnis = await handler(...args)
+      return { ...ergebnis, content: [{ type: 'text' as const, text: zeile }, ...ergebnis.content] }
+    })
+}
+
+/**
  * Der fertig registrierte MCP-Server für genau einen Request eines Athleten.
  *
  * Ohne `instructions`: Das Feld gibt es im Protokoll, aber claude.ai legt es dem
@@ -738,6 +773,8 @@ export function buildMcpServer(kontext: McpKontext): McpServer {
     { name: PRODUKTNAME, version: '1.0.0' },
     { capabilities: { tools: {} } },
   )
+
+  if (kontext.vertretung) jedeAntwortMit(server, vertretungsSatz(kontext.vertretung))
 
   registerFinalSurge(server, kontext)
   registerGarmin(server, kontext)
