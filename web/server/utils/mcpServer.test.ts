@@ -6,7 +6,7 @@ import { PRODUKTNAME } from '@shared/produkt'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 
 import { d1Sqlite } from '../../test/d1Sqlite'
-import { buildMcpServer } from './mcpServer'
+import { buildMcpServer, VERFAHRENS_ZEILE } from './mcpServer'
 import type { McpKontext } from './mcpServer'
 
 /**
@@ -120,10 +120,13 @@ function kontextMit(kv: Record<string, string>, archiv: { date: string }[]): Mcp
   }
 }
 
-/** Die Textblöcke einer Tool-Antwort, zusammengezogen. */
+/**
+ * Die Textblöcke einer Tool-Antwort, zusammengezogen, ohne die `VERFAHRENS_ZEILE` davor:
+ * Die prüft ein eigener Test, die übrigen prüfen den Inhalt.
+ */
 function textVon(ergebnis: unknown): string {
   const { content } = ergebnis as { content: { type: string; text?: string }[] }
-  return content.map((block) => block.text ?? '').join('\n')
+  return content.filter((block) => block.text !== VERFAHRENS_ZEILE).map((block) => block.text ?? '').join('\n')
 }
 
 describe('buildMcpServer', () => {
@@ -814,5 +817,31 @@ describe('Aktivitäts-Tools', () => {
 
     expect(ergebnis.isError).toBeFalsy()
     expect(textVon(ergebnis)).toContain('get_activities')
+  })
+})
+
+describe('Strikte Eingabeschemas', () => {
+  it('meldet einen unbekannten Parameter beim Namen, statt ihn still zu verwerfen', async () => {
+    // Dritte Abnahme zu #110: Nach der Umbenennung `kw` → `woche` kam mit einem alten
+    // Schema nur „Invalid input at woche".
+    const client = await verbinde()
+
+    let meldung: string
+    try {
+      meldung = textVon(await client.callTool({ name: 'get_week', arguments: { kw: '2026-W50' } }))
+    } catch (err) {
+      meldung = String(err)
+    }
+
+    expect(meldung).toContain('kw')
+    expect(meldung).toMatch(/unrecognized|unbekannt/i)
+  })
+
+  it('kennzeichnet jedes Eingabeschema als geschlossen', async () => {
+    const { tools } = await (await verbinde()).listTools()
+
+    for (const tool of tools) {
+      expect((tool.inputSchema as { additionalProperties?: unknown }).additionalProperties, tool.name).toBe(false)
+    }
   })
 })

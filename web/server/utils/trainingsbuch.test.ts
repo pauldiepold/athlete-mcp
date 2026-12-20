@@ -18,7 +18,7 @@ import uebernommenerLauf from '../../../test/fixtures/uebernommener-lauf.json'
 import coachEinheitAbsolviert from '../../../test/fixtures/coach-einheit-absolviert.json'
 import grundlagenNachUmzug from '../../../test/fixtures/grundlagen-nach-umzug.json'
 import { d1Sqlite } from '../../test/d1Sqlite'
-import { buildMcpServer } from './mcpServer'
+import { buildMcpServer, VERFAHRENS_ZEILE } from './mcpServer'
 import type { McpKontext } from './mcpServer'
 
 /**
@@ -113,9 +113,10 @@ async function verbinde(k: McpKontext) {
 
 interface Antwort { text: string, isError: boolean }
 
+/** Eine Tool-Antwort als ein Text, ohne die `VERFAHRENS_ZEILE` davor (eigener Test unter „Verfahrenszeile"). */
 function alsAntwort(ergebnis: unknown): Antwort {
   const { content, isError } = ergebnis as { content: { text?: string }[], isError?: boolean }
-  return { text: content.map(b => b.text ?? '').join('\n'), isError: isError === true }
+  return { text: content.filter(b => b.text !== VERFAHRENS_ZEILE).map(b => b.text ?? '').join('\n'), isError: isError === true }
 }
 
 let db: D1Database
@@ -1584,8 +1585,45 @@ describe('Umzug der alten Grundlagen', () => {
     expect(text).toContain('## Alte Grundlagen')
     expect(text).toContain('Herbstmarathon unter 3:00.')
     expect(text).not.toContain('# Trainingsbuch: Grundlagen dieses Athleten')
-    expect((await rufe('get_training_foundations')).text).toBe(text)
     expect(await anhang('get_playbook')).toBe(text)
+  })
+
+  it('setzt Betreiber und Produkt in die Anleitung ein', async () => {
+    await legeLegacy()
+
+    const text = (await anhang())!
+
+    expect(text).toContain('Paul hat den Trainermodus grundlegend umgebaut')
+    expect(text).not.toMatch(/\{BETREIBER\}|\{PRODUKT\}/)
+  })
+
+  it('get_training_foundations liefert im Umzug nur Prüfliste und angelegte Einträge, ohne Anleitung und alte Grundlagen', async () => {
+    // Dritte Abnahme zu #110: Der Prüfschritt bekam vorher Anleitung und alte Grundlagen ein
+    // zweites Mal, rund 50 KB, und die Prüfliste stand mitten drin.
+    await legeLegacy(['2026-W49'])
+    await lege([FORM, { ...REGEL, status: 'verworfen', sperre: true }])
+
+    const { content } = await claude.callTool({ name: 'get_training_foundations', arguments: {} }) as { content: { text: string }[] }
+    const text = content.map(b => b.text).join('\n')
+
+    expect(content).toHaveLength(1)
+    expect(text).toMatch(/^# Trainingsbuch: Umzug prüfen/)
+    expect(text).toContain('Eine Sperre angelegt, beim Umzug höchstens 7.')
+    expect(text).toContain('#### Form\nid: e1 · art: form')
+    expect(text.indexOf('## Vor dem Abschluss prüfen')).toBeLessThan(text.indexOf('## Angelegte Einträge'))
+    expect(text).not.toContain('## Umzugsanleitung')
+    expect(text).not.toContain('Herbstmarathon unter 3:00.')
+    expect(text).not.toContain('2026-W49')
+    expect(text).not.toContain(VERFAHRENS_ZEILE)
+  })
+
+  it('get_training_foundations sagt im Umzug ohne Einträge, dass er bei Stufe 1 beginnt, und ist damit nicht leer', async () => {
+    await legeLegacy()
+
+    const text = (await rufe('get_training_foundations')).text
+
+    expect(text).toMatch(/^# Trainingsbuch: Umzug prüfen/)
+    expect(text).toContain('Stufe 1')
   })
 
   it('mit schon angelegten Einträgen steht vor dem Abschluss eine Prüfliste samt Zahl der Sperren', async () => {
@@ -1697,5 +1735,56 @@ describe('Umzug der alten Grundlagen', () => {
 
     expect(legacy.isError).toBe(false)
     expect(legacy.text).toContain('keine Grundlagen im alten Format')
+  })
+})
+
+describe('Verfahrenszeile', () => {
+  /** Die Text-Blöcke einer Antwort, ungefiltert. */
+  async function bloecke(name: string, argumente: Record<string, unknown> = {}): Promise<string[]> {
+    const { content } = await claude.callTool({ name, arguments: argumente }) as { content: { text: string }[] }
+    return content.map(b => b.text)
+  }
+
+  it('steht als erster Block über jeder Lese-Antwort, mit der ein Trainingsgespräch beginnen kann', async () => {
+    // Dritte Abnahme zu #110: Der Server weiß nicht, ob der Chat get_playbook geladen hat,
+    // deshalb steht die Zeile immer da.
+    await lege([FORM, WOCHENKOPF])
+    const aufrufe: [string, Record<string, unknown>][] = [
+      ['get_week', { woche: '2026-W50' }],
+      ['get_planned_workouts', {}],
+      ['get_body_metrics', { start_date: '2026-12-08' }],
+      ['get_activities', { start_date: '2026-12-07', end_date: '2026-12-09' }],
+      ['get_activity', { id: 4711 }],
+      ['get_training_volume', { start_date: '2026-12-07', end_date: '2026-12-09' }],
+      ['get_training_foundations', {}],
+    ]
+
+    for (const [name, argumente] of aufrufe) {
+      const antwort = await bloecke(name, argumente)
+      expect(antwort[0], name).toBe(VERFAHRENS_ZEILE)
+      expect(antwort.length, name).toBeGreaterThan(1)
+    }
+  })
+
+  it('fehlt dort, wo das Verfahren schon geladen ist oder geschrieben wird', async () => {
+    await lege([FORM])
+
+    for (const name of ['get_playbook', 'get_playbook_onboarding', 'list_weeks', 'get_web_links', SUCHEN]) {
+      expect(await bloecke(name), name).not.toContain(VERFAHRENS_ZEILE)
+    }
+    expect(await bloecke(SCHREIBEN, { eintraege: [BEOBACHTUNG] })).not.toContain(VERFAHRENS_ZEILE)
+  })
+
+  it('fehlt bei einem leeren Trainingsbuch: Leer heißt für den Einstieg „neu"', async () => {
+    expect(await bloecke('get_training_foundations')).toEqual([''])
+  })
+
+  it('im Umzug steht über der Woche der Umzugshinweis statt der Zeile, auch über einer leeren Woche', async () => {
+    await altbestand.grundlagen('# Grundlagen\nalt')
+
+    const antwort = await bloecke('get_week', { woche: '2027-W10' })
+
+    expect(antwort[0]).toMatch(/^Umzug offen:/)
+    expect(antwort).not.toContain(VERFAHRENS_ZEILE)
   })
 })

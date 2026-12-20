@@ -16,3 +16,11 @@
  * MCP-Servers — der Name, den Claude in seiner Connector-Liste zeigt.
  */
 export const PRODUKTNAME = 'Trainermodus'
+
+/**
+ * Der Vorname des Operators, wie der Athlet ihn kennt (Nachtrag zu #110). In
+ * Nutzerflächen heißt der Operator sonst „die Person, die dich eingeladen hat"; der
+ * Umzug ist die Ausnahme: Dort erklärt Claude, dass jemand den Trainermodus umgebaut
+ * hat, und ein Name macht aus einer Systemmeldung eine Nachricht, der man folgt.
+ */
+export const BETREIBER_NAME = 'Paul'

@@ -9,6 +9,7 @@
  */
 
 import { isoWoche } from '../garmin/isoWoche'
+import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
 import { artDes, artenMit, beschreibung, FELDER, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
@@ -227,21 +228,36 @@ export class Trainingsbuch {
   }
 
   /**
-   * Der Anhang der Verfahren für Woche und Saison. Im Umzug: die Umzugsanleitung, die
-   * alten Wochen, die schon angelegten Einträge und die alten Grundlagen
-   * (`umzugsAnhang`). Sonst die geltenden Grundlagen (`grundlagenAnhang`). `null`, wenn
-   * es nichts anzuhängen gibt. `get_training_foundations` liefert denselben Aufbau mit
-   * `kompakt: false`: alle Grundlagen ganz (Nachtrag #112 zu ADR-0012).
+   * Der Anhang von `get_playbook`. Im Umzug: die Umzugsanleitung, die alten Wochen, die
+   * schon angelegten Einträge und die alten Grundlagen (`umzugsAnhang`). Sonst die
+   * geltenden Grundlagen, kompakt (`grundlagenAnhang`, Nachtrag #112 zu ADR-0012).
+   * `null`, wenn es nichts anzuhängen gibt.
    */
-  async verfahrensAnhang(umzugsanleitung: string, { kompakt = true }: { kompakt?: boolean } = {}): Promise<string | null> {
-    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang(kompakt)
+  async verfahrensAnhang(umzugsanleitung: string): Promise<string | null> {
+    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang(true)
+  }
+
+  /**
+   * Was `get_training_foundations` liefert. Nach dem Umzug die geltenden Grundlagen, alle
+   * ganz. Im Umzug nur, was der Prüfschritt braucht (`umzugsPruefung`): Anleitung und
+   * alte Grundlagen hat Claude dann schon aus `get_playbook`, sie noch einmal zu
+   * schicken, kostete in der dritten Abnahme rund 50 KB und versteckte die Prüfliste.
+   * `umzug` sagt dem Tool, welche Form es ist; `text` ist nach dem Umzug `null`, wenn es
+   * keine geltenden Grundlagen gibt.
+   */
+  async grundlagenGanz(): Promise<{ umzug: true, text: string } | { umzug: false, text: string | null }> {
+    return (await this.imUmzug())
+      ? { umzug: true, text: await this.umzugsPruefung() }
+      : { umzug: false, text: await this.grundlagenAnhang(false) }
   }
 
   /**
    * Der Anhang im Umzug (Spec #94, Issue #95): zuerst, was zu tun ist, dann die Anleitung,
-   * die alten Wochen (neueste zuerst; die letzten vier liest Claude mit), die Einträge, die
-   * ein früherer Chat schon angelegt hat — alle ohne Woche, auch verworfene, damit ein
-   * fortgesetzter Umzug sieht, welche Stufe fertig ist —, und am Ende die alten Grundlagen.
+   * die alten Wochen (neueste zuerst; welche Claude liest, sagt die Anleitung), die
+   * Prüfliste, die Einträge, die ein früherer Chat schon angelegt hat — alle ohne Woche,
+   * auch verworfene, damit ein fortgesetzter Umzug sieht, welche Stufe fertig ist —, und
+   * am Ende die alten Grundlagen. In der Anleitung stehen Platzhalter für Betreiber und
+   * Produkt, damit sie nicht an zwei Stellen gepflegt werden.
    */
   private async umzugsAnhang(umzugsanleitung: string): Promise<string> {
     const [legacy, wochen, eintraege] = await Promise.all([
@@ -254,22 +270,38 @@ export class Trainingsbuch {
     return [
       '# Trainingsbuch: Umzug der Grundlagen',
       'Die Grundlagen dieses Athleten stehen noch im alten Format. Bevor du mit ihnen weiterarbeitest, '
-      + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Eine dringende Frage des Athleten '
-      + 'beantwortest du vorher.',
-      umzugsanleitung.trim(),
+      + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Das hat Vorrang: Eine Frage des '
+      + 'Athleten beantwortest du vorher kurz und nur lesend, geschrieben wird erst nach dem Abschluss.',
+      umzugsanleitung.trim().replaceAll('{BETREIBER}', BETREIBER_NAME).replaceAll('{PRODUKT}', PRODUKTNAME),
       '## Alte Wochen',
       neuesteZuerst.length > 0
-        ? `Im alten Format, die neueste zuerst. Die letzten vier liest du mit get_week: ${neuesteZuerst.join(', ')}.`
+        ? `Im alten Format, die neueste zuerst: ${neuesteZuerst.join(', ')}. Welche du liest, sagt Schritt 2 der Vorbereitung.`
         : 'Es gibt keine Wochen im alten Format.',
       ...(angelegt.length > 0 ? ['## Vor dem Abschluss prüfen', pruefliste(angelegt)] : []),
       '## Schon angelegte Einträge',
       angelegt.length > 0
         ? `Ein früherer Chat hat schon ${angelegt.length === 1 ? 'einen Eintrag' : `${angelegt.length} Einträge`} angelegt. `
           + 'Mach bei der ersten Stufe weiter, die hier noch fehlt; Vorhandenes änderst du über die ID.\n\n'
-          + gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
+          + eintraegeAmStueck(angelegt)
         : 'Noch keine. Der Umzug beginnt mit Stufe 1.',
       '## Alte Grundlagen',
       stufeHerab(legacy.trim()),
+    ].join('\n\n')
+  }
+
+  /**
+   * Der Prüfschritt des Umzugs (Stufe 7 in `umzug.md`): die Prüfliste und darunter alle
+   * angelegten Einträge am Stück, sonst nichts.
+   */
+  private async umzugsPruefung(): Promise<string> {
+    const angelegt = (await this.store.eintraege(this.userId)).filter(e => e.stand.woche === null)
+    return [
+      '# Trainingsbuch: Umzug prüfen',
+      'Der Umzug läuft noch. Hier stehen nur die Prüfliste und die angelegten Einträge; die Anleitung '
+      + 'bringt get_playbook, die alten Grundlagen get_training_foundations mit `legacy: true`.',
+      ...(angelegt.length > 0
+        ? ['## Vor dem Abschluss prüfen', pruefliste(angelegt), '## Angelegte Einträge', eintraegeAmStueck(angelegt)]
+        : ['Noch ist kein Eintrag angelegt. Der Umzug beginnt mit Stufe 1.']),
     ].join('\n\n')
   }
 
@@ -330,6 +362,11 @@ const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da,
   + 'Alles andere steht als eine Zeile mit Titel, ID und Anfang des Texts; den ganzen Text liefert '
   + `${TOOL_SUCHEN} (etwa mit \`art\`) oder get_training_foundations.`
 
+/** Die angelegten Einträge des Umzugs nach Gruppen, eine Ebene tiefer als ihre Überschrift. */
+function eintraegeAmStueck(angelegt: Eintrag[]): string {
+  return gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
+}
+
 /** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
 const SPERREN_IM_UMZUG = 7
 
@@ -342,7 +379,7 @@ function pruefliste(angelegt: Eintrag[]): string {
   const sperren = angelegt.filter(e => e.stand.sperre).length
   const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
   return [
-    'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Anleitung oben:',
+    'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Umzugsanleitung:',
     '- **Doppelungen** nach „Jede Aussage nur einmal“.',
     '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt.',
     `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
