@@ -53,6 +53,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm typecheck
+      - name: Typecheck web/ (Nuxt)
+        run: pnpm run typecheck
+        working-directory: web
+      - name: ESLint web/
+        run: pnpm run lint
+        working-directory: web
       - run: pnpm test
 
   deploy-dev:

@@ -12,7 +12,8 @@
     "deploy:prod": "nuxt build && wrangler deploy --env production",
     "dev:cron": "nuxt build && wrangler dev --test-scheduled",
     "spiegel:dev": "pnpm --dir .. run spiegel:dev",
-    "typecheck": "nuxt typecheck",
+    "typecheck": "node scripts/nitro-typ-stub.mjs && nuxt typecheck",
+    "lint": "eslint app server shared",
     "test": "vitest run",
     "cf-typegen": "wrangler types ./shared/worker-configuration.d.ts",
     "postinstall": "nuxt prepare && wrangler types ./shared/worker-configuration.d.ts"

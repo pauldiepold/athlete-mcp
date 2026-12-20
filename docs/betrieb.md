@@ -37,8 +37,17 @@ ausdrückliche `--env production`.
 | „Run workflow", `ziel=dev`, beliebiger Branch | ✔ | ✔ | – |
 | „Run workflow", `ziel=production`, Branch `main` | ✔ | – | ✔ nach Freigabe |
 
-- **`pruefen`:** `pnpm install` in Root und `web/`, `pnpm typecheck`, `pnpm test`
-  (Vitest über `src/` und `web/`). Ein Deploy-Job läuft nur, wenn `pruefen` grün ist.
+- **`pruefen`:** `pnpm install` in Root und `web/`, dann
+  - `pnpm typecheck` im Root (`tsc` über `src` und `test`),
+  - `pnpm run typecheck` in `web/` (`nuxt typecheck` über App, Server-Routen, Shared und
+    Worker-Einstieg). Der Worker-Einstieg importiert `.output/server/index.mjs`, das erst
+    `nuxt build` erzeugt; für den Typcheck legt `web/scripts/nitro-typ-stub.mjs` daneben
+    einen Typ-Stub (`index.d.mts`) an, falls kein Build existiert. Gebaut wird im
+    PR-Lauf nicht,
+  - `pnpm run lint` in `web/` (ESLint über `web/app`, `web/server`, `web/shared`),
+  - `pnpm test` (Vitest über `src/` und `web/`).
+
+  Ein Deploy-Job läuft nur, wenn `pruefen` grün ist.
 - **Deploy-Job:** erst `wrangler d1 migrations apply ATHLETE_DB --remote` gegen die
   D1 der Zielumgebung, dann `pnpm run deploy:dev` bzw. `deploy:prod` in `web/`
   (`nuxt build && wrangler deploy`). Worker-Secrets fasst der Deploy nicht an.
