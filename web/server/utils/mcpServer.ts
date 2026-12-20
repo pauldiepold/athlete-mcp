@@ -27,7 +27,8 @@ import { markiereUnvollstaendige } from '@shared/garmin/unvollstaendigeWochen'
 import { HOECHSTSPANNE_TAGE } from '@shared/garmin/zeitraumGrenze'
 import { verlaufAusduennen } from '@shared/garmin/verlaufAusduennen'
 import { PRODUKTNAME } from '@shared/produkt'
-import { ARTEN, artenMit, beschreibeArten, HOECHSTENS_SPERREN, KW_MUSTER, STATUS, URHEBER } from '@shared/steuerung/arten'
+import { istKalenderwoche, KW_MUSTER } from '@shared/garmin/isoWoche'
+import { ARTEN, artenMit, beschreibeArten, HOECHSTENS_SPERREN, mitSperrenGrenzen, STATUS, URHEBER } from '@shared/steuerung/arten'
 import { STARTSATZ } from '@shared/steuerung/startsatz'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN, Trainingsbuch } from '@shared/steuerung/trainingsbuch'
 import { leseWoche, listeWochen, wocheAlsMarkdown } from '@shared/steuerung/woche'
@@ -215,7 +216,7 @@ function strikt<S extends z.ZodRawShape>(shape: S) {
 
 const KW_SCHEMA = z
   .string()
-  .regex(/^\d{4}-W\d{2}$/, 'Woche im ISO-Format YYYY-Www, z. B. 2026-W25')
+  .refine(istKalenderwoche, 'Woche im ISO-Format YYYY-Www, die es gibt, z. B. 2026-W25')
   .describe('Kalenderwoche im ISO-Format YYYY-Www (z. B. 2026-W25)')
 
 /** Final-Surge-Kontext: per-user Zugangsdaten + gecachte Session aus dem KV. */
@@ -551,7 +552,7 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + 'Felder und ein kurzes `warum`; alles andere bleibt wie in der letzten Fassung, ein '
         + 'ausdrückliches null leert ein Feld. Gelöscht wird nichts: Falsches wird verworfen '
         + '(status verworfen, mit warum). Eine Sperre gibt es nur an verworfenen Einträgen, '
-        + 'höchstens zehn. Ein fehlerhafter Aufruf nennt alle Verstöße mit Eintrag, Feld und '
+        + `höchstens ${HOECHSTENS_SPERREN}. Ein fehlerhafter Aufruf nennt alle Verstöße mit Eintrag, Feld und `
         + 'Prüfung; die Antwort auf einen gelungenen zeigt die gespeicherten Einträge mit ihren '
         + `IDs. ${beschreibeArten()} ${BUCH_BEGRIFFE}`,
       inputSchema: strikt({
@@ -713,7 +714,7 @@ function registerVerfahren(server: McpServer, kontext: McpKontext): void {
     { title: 'Arbeitsweise', annotations: LESEN_INTERN, description: VERFAHREN_BESCHREIBUNG, inputSchema: strikt({}) },
     async () => {
       const [vorspann, anhang] = await Promise.all([verfahrenVorspann(kontext), grundlagenAnhang(kontext)])
-      return { content: [...vorspann, verfahrenTraining, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
+      return { content: [...vorspann, mitSperrenGrenzen(verfahrenTraining), ...anhang].map(t => ({ type: 'text' as const, text: t })) }
     },
   )
 

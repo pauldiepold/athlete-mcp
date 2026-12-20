@@ -39,7 +39,7 @@ export function grundlagenMarkdown(grundlagen: Eintrag[], { heute, kompakt }: An
   const kw = isoWoche(heute)
   const lage = new Map<string, Lage | null>([
     ...grundlagen.filter(e => e.art === 'block').map(e => [e.id, blockLage(e.stand, kw)] as const),
-    ...grundlagen.filter(e => beschreibung(e.art)?.zeitraumInTagen).map(e => [e.id, terminLage(e.stand, heute)] as const),
+    ...grundlagen.filter(e => beschreibung(e.art).zeitraumInTagen).map(e => [e.id, terminLage(e.stand, heute)] as const),
   ])
   const kommend = (e: Eintrag) => e.stand.block !== null && lage.get(e.stand.block) === 'kommt'
 

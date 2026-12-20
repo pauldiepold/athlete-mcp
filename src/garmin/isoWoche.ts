@@ -46,8 +46,28 @@ export function isoWoche(datum: string): string {
   return `${jahr}-W${String(woche).padStart(2, "0")}`;
 }
 
-/** `YYYY-Www` — das Format, das `SteuerungStore` verlangt (`isValidKw`). */
-const KW_PATTERN = /^(\d{4})-W(\d{2})$/;
+/**
+ * Die Form einer Kalenderwoche, `YYYY-Www` mit W01 bis W53. Nur die Form: ob es die Woche
+ * im Jahr gibt, entscheidet `istKalenderwoche`. Gedacht für das JSON-Schema der Tools.
+ */
+export const KW_MUSTER = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/;
+
+/** Die Nummer der letzten ISO-Woche des Jahres: 52 oder 53. Der 28. Dezember liegt immer in ihr. */
+function letzteWoche(jahr: number): number {
+  return Number(isoWoche(`${String(jahr).padStart(4, "0")}-12-28`).slice(-2));
+}
+
+/**
+ * Ob `kw` eine Kalenderwoche ist, die es gibt: `YYYY-Www`, W01 bis W52, und W53 nur in
+ * Jahren mit 53 ISO-Wochen. **Die** Prüfung für Schema, Store, Web-Routen und Registry,
+ * damit keine zweite Form daneben entsteht — vorher nahm das Schema `2026-W99` an, und
+ * der Wochen-Key landete still in einer Woche des Folgejahres.
+ */
+export function istKalenderwoche(kw: unknown): kw is string {
+  if (typeof kw !== "string") return false;
+  const match = KW_MUSTER.exec(kw);
+  return match !== null && Number(match[2]) <= letzteWoche(Number(match[1]));
+}
 
 /**
  * Die sieben Kalendertage der Woche `kw`, Montag bis Sonntag — die Umkehrung
@@ -59,9 +79,9 @@ const KW_PATTERN = /^(\d{4})-W(\d{2})$/;
  * Wirft bei einem `kw`, das nicht dem Format `YYYY-Www` entspricht.
  */
 export function wochenZeitraum(kw: string): { von: string; bis: string } {
-  const match = KW_PATTERN.exec(kw);
-  if (!match) {
-    throw new Error(`Ungültiger Wochen-Key "${kw}": erwartet YYYY-Www.`);
+  const match = KW_MUSTER.exec(kw);
+  if (!istKalenderwoche(kw) || !match) {
+    throw new Error(`Ungültiger Wochen-Key "${kw}": erwartet YYYY-Www, eine Woche, die es gibt.`);
   }
 
   const jahr = Number(match[1]);

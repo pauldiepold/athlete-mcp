@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { WochenEintrag } from '@shared/steuerung/woche'
+import type { EintragMitFassungen } from '@shared/steuerung/woche'
 import { datumDeutsch, STATUS_ETIKETT, URHEBER_TEXT } from '~/utils/trainingsbuchAnzeige'
 
 // Ein Eintrag des Trainingsbuchs, nur zum Lesen (Issue #92): Titel, Etikett, wer es
 // gesagt hat, der Text und auf Klick die früheren Stände mit ihrem Warum. Am Nutzer
 // heißen Fassungen „frühere Stände“ (Sprache am Nutzer, src/steuerung/CONTEXT.md).
 const props = defineProps<{
-  eintrag: WochenEintrag
+  eintrag: EintragMitFassungen
   /** Uhrzeit statt Titelzeile voranstellen (Meldungen unter einer Aktivität). */
   mitUhrzeit?: boolean
 }>()

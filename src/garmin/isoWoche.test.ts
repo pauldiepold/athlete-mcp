@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isValidKw } from "../steuerung/steuerungStore.js";
-import { isoWoche, tageVor, wochenAbstand, wochenTage, wochenZeitraum } from "./isoWoche.js";
+import { isoWoche, istKalenderwoche, tageVor, wochenAbstand, wochenTage, wochenZeitraum } from "./isoWoche.js";
 
 /** Jeder Kalendertag von `von` bis `bis` (inklusive). */
 function tageVon(von: string, bis: string): string[] {
@@ -185,5 +185,47 @@ describe("wochenAbstand", () => {
     // 2026 hat eine W53: W50, 51, 52, 53, dann 2027-W01.
     expect(wochenAbstand("2026-W50", "2027-W01")).toBe(4);
     expect(wochenAbstand("2027-W01", "2026-W50")).toBe(-4);
+  });
+});
+
+describe("istKalenderwoche", () => {
+  it("nimmt Wochen an, die es im Jahr gibt", () => {
+    expect(istKalenderwoche("2026-W01")).toBe(true);
+    expect(istKalenderwoche("2026-W25")).toBe(true);
+    expect(istKalenderwoche("2026-W52")).toBe(true);
+  });
+
+  it("lehnt Woche 00 und Wochen über 53 ab", () => {
+    expect(istKalenderwoche("2026-W00")).toBe(false);
+    expect(istKalenderwoche("2026-W54")).toBe(false);
+    expect(istKalenderwoche("2026-W99")).toBe(false);
+  });
+
+  // 2026 hat 53 ISO-Wochen (der 1. Januar ist ein Donnerstag), 2025 und 2027 haben 52.
+  it("nimmt W53 nur in Jahren mit 53 Wochen an", () => {
+    expect(istKalenderwoche("2026-W53")).toBe(true);
+    expect(istKalenderwoche("2020-W53")).toBe(true);
+    expect(istKalenderwoche("2025-W53")).toBe(false);
+    expect(istKalenderwoche("2027-W53")).toBe(false);
+  });
+
+  it("lehnt abweichende Formen ab", () => {
+    for (const bad of ["2026-25", "KW25", "2026-W5", "2026-w25", "26-W25", "", "2026-W25 "]) {
+      expect(istKalenderwoche(bad)).toBe(false);
+    }
+  });
+
+  it("stimmt mit isoWoche überein: jede errechnete Woche ist gültig", () => {
+    for (const tag of tageVon("2019-12-01", "2027-01-31")) {
+      expect(istKalenderwoche(isoWoche(tag))).toBe(true);
+    }
+  });
+});
+
+describe("wochenZeitraum bei ungültiger Woche", () => {
+  it("wirft bei W99, W00 und W53 in einem Jahr mit 52 Wochen", () => {
+    expect(() => wochenZeitraum("2026-W99")).toThrow();
+    expect(() => wochenZeitraum("2026-W00")).toThrow();
+    expect(() => wochenZeitraum("2027-W53")).toThrow();
   });
 });
