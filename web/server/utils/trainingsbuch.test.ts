@@ -10,13 +10,13 @@ import type { Aktivitaet } from '@shared/garmin/formatAktivitaet'
 import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
 import { synthetischesFitZip } from '@shared/garmin/fixtures/synthetischesFit'
-import { PRUEFUNGEN } from '@shared/steuerung/arten'
-import { SteuerungStore } from '@shared/steuerung/steuerungStore'
+import { HOECHSTENS_SPERREN, PRUEFUNGEN, SPERREN_IM_UMZUG } from '@shared/steuerung/arten'
 import { TOOL_SCHREIBEN as SCHREIBEN, TOOL_SUCHEN as SUCHEN } from '@shared/steuerung/trainingsbuch'
 
 import uebernommenerLauf from '../../../test/fixtures/uebernommener-lauf.json'
 import coachEinheitAbsolviert from '../../../test/fixtures/coach-einheit-absolviert.json'
 import grundlagenNachUmzug from '../../../test/fixtures/grundlagen-nach-umzug.json'
+import { schreibeLegacyPlan, schreibeLegacyWoche } from '../../../test/legacyStore'
 import { d1Sqlite } from '../../test/d1Sqlite'
 import { buildMcpServer, VERFAHRENS_ZEILE } from './mcpServer'
 import type { McpKontext } from './mcpServer'
@@ -212,8 +212,8 @@ async function archiviere(aktivitaeten: Aktivitaet[], koerperdaten: Koerperdaten
  * Umstieg mit den alten Schreib-Tools entstanden sind (seit #97 entfallen).
  */
 const altbestand = {
-  grundlagen: (content: string) => new SteuerungStore(db).setPlan('paul', content),
-  woche: (kw: string, content: string) => new SteuerungStore(db).setWoche('paul', kw, content),
+  grundlagen: (content: string) => schreibeLegacyPlan(db, 'paul', content),
+  woche: (kw: string, content: string) => schreibeLegacyWoche(db, 'paul', kw, content),
 }
 
 beforeEach(async () => {
@@ -291,6 +291,20 @@ describe('Prüfungen der Art-Registry', () => {
     }
     // Den Tag des Aufräumens trägt nur die Konfiguration.
     expect(antwort.text).toMatch(/Eintrag 5 · Feld `aufgeraeumt` · feld\.nicht-erlaubt/)
+  })
+
+  it('Kalenderwoche streng: eine Woche, die es nicht gibt, wird als feld.format abgelehnt (W99, W00, W53 in einem Jahr mit 52 Wochen)', async () => {
+    const antwort = await schreibe([
+      { ...WOCHENKOPF, woche: '2026-W99' },
+      { ...WOCHENKOPF, woche: '2026-W00' },
+      { ...WOCHENKOPF, woche: '2027-W53' },
+      { ...BLOCK, von_kw: '2026-W99', bis_kw: '2025-W53' },
+    ])
+
+    expect(antwort.isError).toBe(true)
+    for (const n of [1, 2, 3]) expect(antwort.text).toMatch(new RegExp(`Eintrag ${n} · Feld \`woche\` · feld\\.format`))
+    expect(antwort.text).toMatch(/Eintrag 4 · Feld `von_kw` · feld\.format/)
+    expect(antwort.text).toMatch(/Eintrag 4 · Feld `bis_kw` · feld\.format/)
   })
 
   it('feld.format: Status, Urheber, Woche, ein mehrzeiliger Titel, Distanz, Zielzeit oder Ergebnis eines Rennens und der Tag des Aufräumens außerhalb ihrer Form werden abgelehnt', async () => {
@@ -530,8 +544,8 @@ describe('Prüfungen der Art-Registry', () => {
     expect(antwort.text).toContain('sperre.nur-verworfen')
   })
 
-  it('sperre.hoechstens-zehn: eine elfte Sperre wird abgelehnt', async () => {
-    const zehn = Array.from({ length: 10 }, (_, i) => ({
+  it('sperre.hoechstens: eine Sperre über der Grenze wird abgelehnt', async () => {
+    const zehn = Array.from({ length: HOECHSTENS_SPERREN }, (_, i) => ({
       art: 'beobachtung', titel: `Fehler ${i + 1}`, status: 'verworfen', urheber: 'claude', sperre: true,
     }))
     await lege(zehn)
@@ -539,7 +553,7 @@ describe('Prüfungen der Art-Registry', () => {
     const antwort = await schreibe([{ ...REGEL, status: 'verworfen', sperre: true }])
 
     expect(antwort.isError).toBe(true)
-    expect(antwort.text).toContain('sperre.hoechstens-zehn')
+    expect(antwort.text).toContain('sperre.hoechstens')
     expect((await suche({ art: 'regel' })).text).not.toContain(REGEL.titel)
   })
 
@@ -809,6 +823,13 @@ describe('Suchen und Lieferformat', () => {
 describe('Verfahren tragen die Grundlagen', () => {
   const verfahren = async (name: string) =>
     alsAntwort(await claude.callTool({ name, arguments: {} }))
+
+  it('get_playbook setzt die Grenze der Sperren ein, statt den Platzhalter zu zeigen', async () => {
+    const { text } = await verfahren('get_playbook')
+
+    expect(text).toContain(`Sind es ${HOECHSTENS_SPERREN}, fragst du`)
+    expect(text).not.toMatch(/\{[A-Z_]+\}/)
+  })
 
   for (const name of ['get_playbook']) {
     it(`${name} zeigt eine geänderte Regel in ihrer neuen Fassung`, async () => {
@@ -1717,6 +1738,9 @@ describe('Umzug der alten Grundlagen', () => {
 
     expect(text).toMatch(/^# Trainingsbuch: Umzug der Grundlagen/)
     expect(text).toContain('## Umzugsanleitung')
+    // Die Grenze der Sperren kommt aus der Konstante, kein Platzhalter bleibt stehen.
+    expect(text).toContain(`höchstens ${SPERREN_IM_UMZUG}**`)
+    expect(text).not.toMatch(/\{[A-Z_]+\}/)
     expect(text).toContain('umzug_abgeschlossen: true')
     expect(text).toContain('2026-W49, 2026-W48, 2026-W47')
     expect(text).toContain('## Schon angelegte Einträge')

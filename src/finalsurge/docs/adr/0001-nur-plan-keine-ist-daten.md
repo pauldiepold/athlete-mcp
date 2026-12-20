@@ -14,7 +14,7 @@ Seit [src/garmin/ADR-0004](../../../garmin/docs/adr/0004-garmin-personal-api-akt
 
 Final Surge übernimmt die gelaufenen Einheiten aus Garmin in die `WorkoutList`. Steht dem Lauf keine Coach-Vorgabe gegenüber, kommt er als eigener Eintrag des Athleten durch: ohne Name, ohne Beschreibung. Bis #110 machte `get_week` daraus „Coach-Plan: Workout (Laufen)“ samt „Soll: der Coach-Plan“, und Claude bewertete gegen einen Plan, den es nie gab.
 
-**Entscheidung:** Ein Eintrag mit `external_data_source` (z. B. `Garmin Connect Sync: … -- Garmin Forerunner 970`) und ohne `coach_assigned` ist ein übernommenes Ist und fällt aus dem Coach-Plan, in `get_week` wie in `get_planned_workouts` und `get_upcoming_workouts` (`istUebernommenesIst`, `coachPlanAus` in `formatWorkout.ts`). Damit fehlt auch das „Soll: der Coach-Plan“ an solchen Tagen.
+**Entscheidung:** Ein Eintrag mit `external_data_source` (z. B. `Garmin Connect Sync: … -- Garmin Forerunner 970`) und ohne `coach_assigned` ist ein übernommenes Ist und fällt aus dem Coach-Plan, in `get_week` wie in `get_planned_workouts` und dem damaligen `get_upcoming_workouts` (seit dem Prompt-Audit entfallen, `get_planned_workouts` deckt es ab; `istUebernommenesIst`, `coachPlanAus` in `formatWorkout.ts`). Damit fehlt auch das „Soll: der Coach-Plan“ an solchen Tagen.
 
 **Warum diese Felder und nicht „kein Name, keine Beschreibung“:** Die Rohdaten (`archive/workoutlist-5w.json`, 50 Einträge, fünf Wochen) zeigen drei Sorten:
 

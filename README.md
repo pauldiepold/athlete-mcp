@@ -66,7 +66,7 @@ Das alte Onboarding-CLI samt Garmin-Seed-Login ist mit dem SSO-Code entfallen.
 
 ## Körperdaten-Backfill
 
-Der nächtliche Cron schaut 14 Tage zurück, die Erstbefüllung 30 Tage. Was davor
+Der nächtliche Cron schaut 14 Tage zurück, die Erstbefüllung ein Jahr. Was davor
 liegt oder länger gescheitert ist, füllt ein lokales CLI — es setzt ein angemeldetes
 `npx wrangler login` voraus, spricht KV und D1 der in `web/wrangler.jsonc`
 konfigurierten Umgebung an und braucht einen gültigen Personal API Key des Athleten

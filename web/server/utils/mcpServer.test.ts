@@ -448,7 +448,7 @@ describe('Tools ohne eingerichtete Verbindung', () => {
 
   it('bleiben alle registriert — ohne SSE gäbe es kein Nachreichen', async () => {
     // Eine später hergestellte Verbindung würde in Claudes gecachter Werkzeugliste nie
-    // auftauchen; der Athlet müsste seinen Connector neu einrichten.
+    // auftauchen, erst ein neuer Chat lädt die Liste neu (Issue #89).
     const { tools } = await (await verbinde(kontextOhneVerbindungen())).listTools()
 
     expect(tools.map((t) => t.name)).toEqual(ERWARTETE_TOOLS.map((t) => t.name))
@@ -879,6 +879,22 @@ describe('Strikte Eingabeschemas', () => {
 
     expect(meldung).toContain('kw')
     expect(meldung).toMatch(/unrecognized|unbekannt/i)
+  })
+
+  it('lehnt eine Woche ab, die es nicht gibt, und nennt das Format', async () => {
+    const client = await verbinde()
+
+    for (const woche of ['2026-W99', '2026-W00', '2027-W53']) {
+      let meldung: string
+      try {
+        const ergebnis = await client.callTool({ name: 'get_week', arguments: { woche } })
+        expect(ergebnis.isError, woche).toBe(true)
+        meldung = textVon(ergebnis)
+      } catch (err) {
+        meldung = String(err)
+      }
+      expect(meldung, woche).toContain('YYYY-Www')
+    }
   })
 
   it('kennzeichnet jedes Eingabeschema als geschlossen', async () => {

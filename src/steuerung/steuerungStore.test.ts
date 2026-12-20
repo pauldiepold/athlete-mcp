@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { schreibeLegacyPlan, schreibeLegacyWoche } from "../../test/legacyStore.js";
 import { SteuerungStore, isValidKw, assertValidKw } from "./steuerungStore.js";
 
 /**
@@ -70,6 +71,12 @@ describe("isValidKw / assertValidKw", () => {
     expect(isValidKw("2026-W53")).toBe(true);
   });
 
+  it("lehnt Wochen ab, die es nicht gibt", () => {
+    for (const bad of ["2026-W99", "2026-W00", "2027-W53"]) {
+      expect(isValidKw(bad)).toBe(false);
+    }
+  });
+
   it("lehnt abweichende Formate ab", () => {
     for (const bad of ["2026-25", "KW25", "2026-W5", "2026-w25", "26-W25", ""]) {
       expect(isValidKw(bad)).toBe(false);
@@ -83,45 +90,51 @@ describe("isValidKw / assertValidKw", () => {
 
 describe("SteuerungStore", () => {
   it("liefert leeren Plan, wenn keiner gesetzt ist", async () => {
-    const store = new SteuerungStore(fakeDb());
+    const db = fakeDb();
+    const store = new SteuerungStore(db);
     expect(await store.getPlan("paul")).toBe("");
   });
 
   it("setzt und überschreibt den Plan", async () => {
-    const store = new SteuerungStore(fakeDb());
-    await store.setPlan("paul", "# Plan v1");
+    const db = fakeDb();
+    const store = new SteuerungStore(db);
+    await schreibeLegacyPlan(db, "paul", "# Plan v1");
     expect(await store.getPlan("paul")).toBe("# Plan v1");
-    await store.setPlan("paul", "# Plan v2");
+    await schreibeLegacyPlan(db, "paul", "# Plan v2");
     expect(await store.getPlan("paul")).toBe("# Plan v2");
   });
 
   it("trennt Pläne nach user_id", async () => {
-    const store = new SteuerungStore(fakeDb());
-    await store.setPlan("paul", "# Paul");
+    const db = fakeDb();
+    const store = new SteuerungStore(db);
+    await schreibeLegacyPlan(db, "paul", "# Paul");
     expect(await store.getPlan("jonathan")).toBe("");
   });
 
   it("liefert leere Wochenliste und leere Einzelwoche initial", async () => {
-    const store = new SteuerungStore(fakeDb());
+    const db = fakeDb();
+    const store = new SteuerungStore(db);
     expect(await store.listWochen("paul")).toEqual([]);
     expect(await store.getWoche("paul", "2026-W25")).toBe("");
   });
 
   it("setzt, überschreibt und listet Wochen sortiert", async () => {
-    const store = new SteuerungStore(fakeDb());
-    await store.setWoche("paul", "2026-W26", "# W26");
-    await store.setWoche("paul", "2026-W25", "# W25");
+    const db = fakeDb();
+    const store = new SteuerungStore(db);
+    await schreibeLegacyWoche(db, "paul", "2026-W26", "# W26");
+    await schreibeLegacyWoche(db, "paul", "2026-W25", "# W25");
     expect(await store.listWochen("paul")).toEqual(["2026-W25", "2026-W26"]);
     expect(await store.getWoche("paul", "2026-W25")).toBe("# W25");
 
-    await store.setWoche("paul", "2026-W25", "# W25 korrigiert");
+    await schreibeLegacyWoche(db, "paul", "2026-W25", "# W25 korrigiert");
     expect(await store.getWoche("paul", "2026-W25")).toBe("# W25 korrigiert");
     expect(await store.listWochen("paul")).toEqual(["2026-W25", "2026-W26"]);
   });
 
   it("weist malformte kw in get/set ab", async () => {
-    const store = new SteuerungStore(fakeDb());
-    await expect(store.setWoche("paul", "2026-25", "x")).rejects.toThrow(/YYYY-Www/);
+    const db = fakeDb();
+    const store = new SteuerungStore(db);
+    await expect(schreibeLegacyWoche(db, "paul", "2026-25", "x")).rejects.toThrow(/YYYY-Www/);
     await expect(store.getWoche("paul", "KW25")).rejects.toThrow(/YYYY-Www/);
   });
 });
