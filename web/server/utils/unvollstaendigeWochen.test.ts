@@ -26,6 +26,8 @@ const JETZT = new Date('2026-12-09T10:00:00Z')
 let garminSuche: Record<string, unknown>[] = []
 let db: D1Database
 let kvWerte: Map<string, string>
+/** Wie oft ein Schlüssel einzeln gelesen wurde (Bulk-Gets zählen nicht). */
+let kvLesevorgaenge: Map<string, number>
 let gesendet: ErstbefuellungNachricht[]
 
 function netz(eingabe: string | URL | Request): Promise<Response> {
@@ -43,6 +45,7 @@ function speicherKv(): KVNamespace {
   return {
     async get(key: string | string[]) {
       if (Array.isArray(key)) return new Map(key.map(k => [k, kvWerte.get(k) ?? null]))
+      kvLesevorgaenge.set(key, (kvLesevorgaenge.get(key) ?? 0) + 1)
       return kvWerte.get(key) ?? null
     },
     async put(key: string, wert: string) { kvWerte.set(key, wert) },
@@ -109,6 +112,7 @@ beforeEach(() => {
   garminSuche = []
   kvWerte = new Map([['user:paul:garmin', GUELTIGER_KEY]])
   gesendet = []
+  kvLesevorgaenge = new Map()
   vi.stubGlobal('fetch', vi.fn(netz))
   db = d1Sqlite()
 })
@@ -153,6 +157,16 @@ describe('get_training_volume mit offenen Tagen', () => {
     // Der zweite Aufruf holt die sechs übrigen selbst — und reiht trotzdem nichts nach.
     expect(gesendet).toHaveLength(1)
     expect(kvWerte.has(erstbefuellungKey('paul'))).toBe(true)
+  })
+
+  it('liest den Zustand der Erstbefüllung je Aufruf nur einmal', async () => {
+    garminSuche = suchtreffer('2026-06-15', VIELE)
+    const client = await verbinde(kontext())
+
+    await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })
+
+    expect(gesendet).toHaveLength(1)
+    expect(kvLesevorgaenge.get(erstbefuellungKey('paul'))).toBe(1)
   })
 
   it('markiert nichts und stößt nichts an, wenn der Zeitraum vollständig ist', async () => {

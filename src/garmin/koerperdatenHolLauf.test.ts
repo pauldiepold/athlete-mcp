@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { Koerperdaten } from "./formatKoerperdaten.js";
+import { GarminAbrufFehler } from "./garminClient.js";
 import type { GarminClient } from "./garminClient.js";
 import { GARMIN_KEY_ABGELEHNT, GarminKeyUngueltig } from "./garminZugang.js";
 import { holeKoerperdatenTage } from "./koerperdatenHolLauf.js";
@@ -153,6 +154,20 @@ describe("holeKoerperdatenTage", () => {
     // Damit die Erstbefüllung den Monat nicht wiederholt — ein neuer Versuch liefe in
     // dieselbe Ablehnung (Issue #78).
     expect(bilanz.keyAbgelehnt).toBe(true);
+  });
+
+  it("meldet ein 429 in der Bilanz, ein anderer Fehler setzt es nicht", async () => {
+    const limit = await lauf({
+      tage: ["2026-01-01"],
+      fetchLive: scheitertBei("2026-01-01", new GarminAbrufFehler(429, "/pfad")),
+    });
+    const stoerung = await lauf({
+      tage: ["2026-01-01"],
+      fetchLive: scheitertBei("2026-01-01", new GarminAbrufFehler(500, "/pfad")),
+    });
+
+    expect(limit.rateLimit).toBe(true);
+    expect(stoerung.rateLimit).toBeUndefined();
   });
 
   it("wirft, wenn der Client gar nicht erst entsteht", async () => {
