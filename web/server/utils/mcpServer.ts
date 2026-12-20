@@ -164,19 +164,50 @@ function nichtVerbunden(quelle: Datenquelle, origin: string) {
 
 /**
  * Der Hinweis auf einen offenen Umzug (Issue #110). Die Anleitung kommt nur über die
- * Verfahren und `get_training_foundations`; ein Chat, der mit `get_week` einsteigt, sähe sonst
- * nie, dass der Umzug noch aussteht. Deshalb beginnt die Woche damit, solange er läuft.
- * Die Schreib-Antwort trägt ihn nicht: Beim Umzug schreibt Claude Stufe für Stufe, der
- * Hinweis stünde dort bei jedem Aufruf (Nachtrag aus der zweiten Abnahme).
+ * Verfahren; ein Chat, der mit `get_week` einsteigt, sähe sonst nie, dass der Umzug noch
+ * aussteht. Deshalb beginnt die Woche damit, solange er läuft, und zwar statt der
+ * `VERFAHRENS_ZEILE`: Beide schicken zu `get_playbook`. Die Schreib-Antwort trägt ihn
+ * nicht: Beim Umzug schreibt Claude Stufe für Stufe, der Hinweis stünde dort bei jedem
+ * Aufruf (Nachtrag aus der zweiten Abnahme).
  */
 export const UMZUGS_HINWEIS = 'Umzug offen: Die alten Grundlagen sind noch nicht ins Trainingsbuch übertragen. '
-  + 'Hast du die Umzugsanleitung noch nicht, ruf jetzt get_playbook auf und zieh zuerst um; '
-  + 'eine dringende Frage des Athleten beantwortest du vorher.'
+  + 'Hast du die Umzugsanleitung noch nicht, ruf jetzt get_playbook auf. Der Umzug hat Vorrang: '
+  + 'Eine Frage des Athleten beantwortest du vorher kurz und nur lesend.'
 
-/** `antwort` mit dem Umzugshinweis davor, wenn `imUmzug`. */
-function mitUmzugshinweis(imUmzug: boolean, antwort: string): string {
-  if (!imUmzug) return antwort
-  return antwort ? `${UMZUGS_HINWEIS}\n\n${antwort}` : UMZUGS_HINWEIS
+/**
+ * Die eine Zeile, die jede Lese-Antwort trägt, mit der ein Trainingsgespräch beginnen
+ * kann (dritte Abnahme zu #110). Der Server ist zustandslos und weiß nicht, ob der Chat
+ * `get_playbook` schon geladen hat; die Beschreibung von `get_week` sagt es zwar, ist
+ * beim Aufruf aber schon vorbei. Die Zeile steht deshalb in der Antwort, jedes Mal, auch
+ * wenn das Verfahren längst geladen ist. So kurz wie möglich, weil sie sich wiederholt.
+ */
+export const VERFAHRENS_ZEILE = 'get_playbook in diesem Chat noch nicht aufgerufen? Dann zuerst das, bevor du bewertest oder ins Trainingsbuch schreibst.'
+
+/**
+ * `ergebnis` mit `zeile` als eigenem Text-Block davor. Fehler und leere Antworten
+ * bleiben, wie sie sind: Ein Fehler soll als solcher dastehen, und „leer" ist für
+ * `get_training_foundations` ein Signal (leeres Buch heißt Einstieg).
+ */
+function mitZeile<T extends { content: { type: 'text', text: string }[], isError?: boolean }>(zeile: string, ergebnis: T): T {
+  if (ergebnis.isError || ergebnis.content.every(b => b.text === '')) return ergebnis
+  return { ...ergebnis, content: [{ type: 'text' as const, text: zeile }, ...ergebnis.content] }
+}
+
+/** Ein Handler, dessen Antwort die `VERFAHRENS_ZEILE` trägt. */
+function mitVerfahrenszeile<A extends unknown[], T extends { content: { type: 'text', text: string }[], isError?: boolean }>(
+  handler: (...args: A) => T | Promise<T>,
+): (...args: A) => Promise<T> {
+  return async (...args) => mitZeile(VERFAHRENS_ZEILE, await handler(...args))
+}
+
+/**
+ * Jedes Eingabeschema strikt (dritte Abnahme zu #110): Ein unbekannter Parameter, etwa
+ * `kw` aus einem zwischengespeicherten alten Schema, wird beim Namen gemeldet, statt dass
+ * Zod ihn still verwirft und nur das fehlende Pflichtfeld nennt. Die Einträge des
+ * Schreib-Tools bleiben dabei bewusst `looseObject` (siehe `EINTRAG_SCHEMA`).
+ */
+function strikt<S extends z.ZodRawShape>(shape: S) {
+  return z.strictObject(shape)
 }
 
 const KW_SCHEMA = z
@@ -199,15 +230,15 @@ function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
       title: 'Coach-Plan',
       annotations: LESEN_EXTERN,
       description: `Geplante Workouts eines Datumsbereichs; ohne Angabe heute und die sechs Tage danach, mit nur einem Datum die Woche ab dem Start oder bis zum Ende. ${PLAN_HINT}`,
-      inputSchema: {
+      inputSchema: strikt({
         start_date: DATUM_SCHEMA.optional().describe('Startdatum YYYY-MM-DD (inklusive), Default heute'),
         end_date: DATUM_SCHEMA.optional().describe('Enddatum YYYY-MM-DD (inklusive), Default Startdatum plus sechs Tage'),
-      },
+      }),
     },
-    ({ start_date, end_date }) => {
+    mitVerfahrenszeile(({ start_date, end_date }) => {
       const { start, end } = planZeitraum(start_date, end_date, heuteInBerlin())
       return imZeitraum(start, end, Number.POSITIVE_INFINITY, fetchPlanned)
-    },
+    }),
   )
 }
 
@@ -225,13 +256,13 @@ function registerGarmin(server: McpServer, kontext: McpKontext): void {
       title: 'Körperdaten',
       annotations: LESEN_EXTERN,
       description: `Körperdaten eines Tages oder Datumsbereichs (archive-first; heute und gestern immer live). ${BODY_HINT}`,
-      inputSchema: {
+      inputSchema: strikt({
         start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
         end_date: DATUM_SCHEMA.optional().describe('Enddatum YYYY-MM-DD (inklusive), Default Startdatum'),
-      },
+      }),
     },
-    ({ start_date, end_date }) =>
-      imZeitraum(start_date, end_date ?? start_date, HOECHSTSPANNE_TAGE.koerperdaten, fetchRange),
+    mitVerfahrenszeile(({ start_date, end_date }) =>
+      imZeitraum(start_date, end_date ?? start_date, HOECHSTSPANNE_TAGE.koerperdaten, fetchRange)),
   )
 }
 
@@ -256,16 +287,16 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
         + 'das ist der Normalfall für Soll/Ist, Wochen-km und die Bewertung von '
         + 'Schlüsseleinheiten. Verläufe (HF, Pace, Höhe über die Zeit) liefert bei Bedarf '
         + `get_activity. ${AKTIVITAET_HINT}`,
-      inputSchema: {
+      inputSchema: strikt({
         start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
         end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
-      },
+      }),
     },
-    ({ start_date, end_date }) =>
+    mitVerfahrenszeile(({ start_date, end_date }) =>
       imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.aktivitaeten, async (start, end) => {
         const { hinweise, aktivitaeten } = await leseZeitraum(start, end)
         return antwort(hinweise, aktivitaeten)
-      }),
+      })),
   )
 
   server.registerTool(
@@ -281,7 +312,7 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
         + '`resolution` Punkte ausgedünnt (gemittelt). Für den genauen Blick auf eine '
         + 'Schlüsseleinheit: HF-Drift, Pace-Einbruch, Anstiege. '
         + `${AKTIVITAET_HINT}`,
-      inputSchema: {
+      inputSchema: strikt({
         id: z.number().int().describe('Die Id der Aktivität aus get_activities'),
         streams: z.boolean().default(false).describe('Verläufe mitliefern (Default: nein)'),
         resolution: z
@@ -291,9 +322,9 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
           .max(5000)
           .default(500)
           .describe('Höchstens so viele Punkte je Verlauf (Default 500)'),
-      },
+      }),
     },
-    async ({ id, streams, resolution }) => {
+    mitVerfahrenszeile(async ({ id, streams, resolution }) => {
       const archiv = new AktivitaetArchive(db, bucket)
       const aktivitaet = await archiv.read(userId, id)
       if (!aktivitaet) {
@@ -310,7 +341,7 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
         verlaeufe ? [] : ['Zu dieser Aktivität gibt es keine Verläufe (die Uhr hat keine aufgezeichnet).'],
         { ...aktivitaet, streams: verlaeufe ? verlaufAusduennen(verlaeufe, resolution) : null },
       )
-    },
+    }),
   )
 
   server.registerTool(
@@ -325,12 +356,12 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
         + 'Sonst wird nichts berechnet — keine Belastungsmodelle; die '
         + 'Deutung bleibt beim Gespräch. Für Trends über Wochen und Monate. '
         + 'Grundlage sind dieselben Aktivitäten wie bei get_activities.',
-      inputSchema: {
+      inputSchema: strikt({
         start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
         end_date: DATUM_SCHEMA.describe('Enddatum YYYY-MM-DD (inklusive)'),
-      },
+      }),
     },
-    ({ start_date, end_date }) => imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.umfang, async (start, end) => {
+    mitVerfahrenszeile(({ start_date, end_date }) => imZeitraum(start_date, end_date, HOECHSTSPANNE_TAGE.umfang, async (start, end) => {
       const { hinweise, aktivitaeten, unvollstaendig, wochen } = await leseZeitraum(start, end)
       // Summen sehen vollständig aus, auch wenn sie es nicht sind — deshalb hier ein
       // Satz mehr als bei get_activities, wo eine fehlende Einheit auffällt.
@@ -340,7 +371,7 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
           : hinweise,
         markiereUnvollstaendige(trainingsUmfang(aktivitaeten), wochen),
       )
-    }),
+    })),
   )
 }
 
@@ -348,8 +379,8 @@ function registerAktivitaeten(server: McpServer, kontext: McpKontext): void {
 function registerSteuerung(server: McpServer, kontext: McpKontext): void {
   const { userId, db } = kontext
 
-  // Liefert denselben Anhang wie die Verfahren (Spec #94): im Umzug die Anleitung samt
-  // alten Grundlagen, danach die geltenden Einträge, anders als `get_playbook` alle ganz
+  // Liefert die Grundlagen wie die Verfahren (Spec #94), anders als `get_playbook` alle ganz;
+  // im Umzug nur die Prüfansicht (Prüfliste und angelegte Einträge, dritte Abnahme zu #110)
   // (Nachtrag #112 zu ADR-0012). Leer, wenn das Buch leer ist — das
   // „leer heißt Einstieg“ der Verfahrenstexte. Mit `legacy: true` die alten Grundlagen,
   // auch nach dem Umzug (#95); ein eigenes Tool dafür gibt es nicht.
@@ -361,25 +392,26 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
       description:
         'Liefert die Grundlagen des Athleten neu wie im Anhang von get_playbook, aber alle '
         + 'ganz statt teils als Zeile (Zu klären, die geltenden Einträge ohne Woche, '
-        + 'die Titel der Sperren; solange die Grundlagen noch im alten Format stehen, die '
-        + 'Anleitung zum Umzug). Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
+        + 'die Titel der Sperren). Solange der Umzug der alten Grundlagen läuft, nur die Prüfliste '
+        + 'und die schon angelegten Einträge. Nur aufrufen, wenn sich mitten im Gespräch etwas geändert '
         + 'hat oder du das Ganze brauchst; zu Gesprächsbeginn reicht das Verfahren. Mit `legacy: true` kommen die alten '
         + 'Grundlagen als Markdown, auch nach dem Umzug. Leer, wenn das Trainingsbuch noch '
         + `keine Grundlagen hat. ${STEUERUNG_HINT}`,
-      inputSchema: {
+      inputSchema: strikt({
         legacy: z.boolean().default(false).describe('Die alten Grundlagen im früheren Format liefern (Default: nein)'),
-      },
+      }),
     },
     async ({ legacy }) => {
       const buch = new Trainingsbuch(db, userId, kontext.jetzt)
       if (legacy) {
-        return text(await buch.legacyGrundlagen() || 'Dieser Athlet hat keine Grundlagen im alten Format.')
+        return mitZeile(VERFAHRENS_ZEILE, text(await buch.legacyGrundlagen() || 'Dieser Athlet hat keine Grundlagen im alten Format.'))
       }
-      const anhang = await buch.verfahrensAnhang(umzugsanleitung, { kompakt: false })
-      if (anhang) return text(anhang)
-      return text((await buch.hatGrundlagen())
+      const grundlagen = await buch.grundlagenGanz()
+      // Im Umzug die Prüfansicht ohne Zeile: Sie schickt selbst zu get_playbook.
+      if (grundlagen.umzug) return text(grundlagen.text)
+      return mitZeile(VERFAHRENS_ZEILE, text(grundlagen.text ?? ((await buch.hatGrundlagen())
         ? `Das Trainingsbuch hat gerade keine geltenden Grundlagen. Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`
-        : '')
+        : '')))
     },
   )
 
@@ -394,7 +426,7 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         'Listet die Wochen des Trainingsbuchs als JSON-Array von Wochen-Keys (kw, YYYY-Www, '
         + 'aufsteigend; leer, wenn es keine gibt): Wochen im alten Format, Wochen mit '
         + 'Einträgen und Wochen mit Aktivitäten aus Garmin, jede einmal. Lesen mit get_week.',
-      inputSchema: {},
+      inputSchema: strikt({}),
     },
     async () => text(JSON.stringify(await listeWochen(db, userId))),
   )
@@ -425,18 +457,22 @@ function registerSteuerung(server: McpServer, kontext: McpKontext): void {
         + 'Woche das. Leer, wenn es zu der Woche sonst nichts gibt. Mit `runden: true` kommen die '
         + 'Runden je Aktivität mit, mit `fassungen: true` die früheren Fassungen der Einträge, die mehr als eine haben, samt '
         + 'Warum, die neueste nur als Zeile mit ihrem Warum (z. B. was vor einer Einheit vereinbart war).',
-      inputSchema: {
+      inputSchema: strikt({
         woche: KW_SCHEMA,
         runden: z.boolean().default(false).describe('Runden je Aktivität mitliefern (Default: nein)'),
         fassungen: z.boolean().default(false).describe('Frühere Fassungen je Eintrag mitliefern (Default: nein)'),
-      },
+      }),
     },
     async ({ woche, runden, fassungen }) => {
       const [gelesen, imUmzug] = await Promise.all([
         leseWoche(db, userId, woche, { quellen: wochenQuellen(kontext, kontext.zeitlimits), fassungen }),
         new Trainingsbuch(db, userId, kontext.jetzt).imUmzug(),
       ])
-      return text(mitUmzugshinweis(imUmzug, wocheAlsMarkdown(gelesen, { runden })))
+      const antwort = text(wocheAlsMarkdown(gelesen, { runden }))
+      // Im Umzug steht der Hinweis auch über einer leeren Woche: Er ist das Wichtigste.
+      return imUmzug
+        ? { content: [{ type: 'text' as const, text: UMZUGS_HINWEIS }, ...antwort.content.filter(b => b.text !== '')] }
+        : mitZeile(VERFAHRENS_ZEILE, antwort)
     },
   )
 
@@ -512,13 +548,13 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + 'höchstens zehn. Ein fehlerhafter Aufruf nennt alle Verstöße mit Eintrag, Feld und '
         + 'Prüfung; die Antwort auf einen gelungenen zeigt die gespeicherten Einträge mit ihren '
         + `IDs. ${beschreibeArten()} ${BUCH_BEGRIFFE}`,
-      inputSchema: {
+      inputSchema: strikt({
         eintraege: z.array(EINTRAG_SCHEMA).describe('Die Einträge dieses Aufrufs, neue und geänderte gemischt'),
         umzug_abgeschlossen: z.boolean().optional().describe(
           'Nur im letzten Schreibaufruf des Umzugs: true schließt den Umzug der alten Grundlagen ab. '
           + 'Danach liefern die Verfahren die neuen Grundlagen. Die Liste darf dann leer sein.',
         ),
-      },
+      }),
     },
     async ({ eintraege, umzug_abgeschlossen }) => {
       const { text: antwort, fehler } = await buch().schreibe(eintraege as Record<string, unknown>[], { umzugAbschliessen: umzug_abgeschlossen === true })
@@ -538,14 +574,14 @@ function registerTrainingsbuch(server: McpServer, { userId, db, bucket, jetzt }:
         + `steht im selben Format, das ${TOOL_SCHREIBEN} annimmt. Die geltenden Grundlagen `
         + 'liefert get_playbook schon mit, teils als Zeile; suche für den ganzen Text, Erledigtes, '
         + 'Verworfenes, Einträge einer Woche und frühere Fassungen.',
-      inputSchema: {
+      inputSchema: strikt({
         art: z.enum(ARTEN).optional().describe('Nur Einträge dieser Art'),
         status: z.enum(STATUS).optional().describe('Nur Einträge mit diesem Status'),
         woche: KW_SCHEMA.optional(),
         block: z.string().regex(/^e\d+$/, 'ID eines Eintrags, z. B. e12').optional().describe('Nur Einträge, die für diesen Block gelten (ID)'),
         seit: DATUM_SCHEMA.optional().describe('Nur Einträge mit einer Fassung an diesem Tag oder später (YYYY-MM-DD)'),
         fassungen: z.boolean().default(false).describe('Alle Fassungen je Eintrag mitliefern (Default: nein)'),
-      },
+      }),
     },
     async filter => text(await buch().suche(filter)),
   )
@@ -582,7 +618,7 @@ function registerDashboard(server: McpServer, { origin }: McpKontext): void {
         + '`steuerung` (das Trainingsbuch: Grundlagen + Wochen), '
         + '`tagVorlage` (Tages-Detail; `YYYY-MM-DD` durch das Datum ersetzen) und '
         + `\`einrichtung\` (Einstellungen: Profil + Verbindungen). ${DASHBOARD_HINT}`,
-      inputSchema: {},
+      inputSchema: strikt({}),
     },
     () => text(JSON.stringify(buildDashboardLinks(origin), null, 2)),
   )
@@ -668,7 +704,7 @@ async function grundlagenAnhang({ db, userId, jetzt }: McpKontext): Promise<stri
 function registerVerfahren(server: McpServer, kontext: McpKontext): void {
   server.registerTool(
     'get_playbook',
-    { title: 'Arbeitsweise', annotations: LESEN_INTERN, description: VERFAHREN_BESCHREIBUNG, inputSchema: {} },
+    { title: 'Arbeitsweise', annotations: LESEN_INTERN, description: VERFAHREN_BESCHREIBUNG, inputSchema: strikt({}) },
     async () => {
       const [vorspann, anhang] = await Promise.all([verfahrenVorspann(kontext), grundlagenAnhang(kontext)])
       return { content: [...vorspann, verfahrenTraining, ...anhang].map(t => ({ type: 'text' as const, text: t })) }
@@ -677,7 +713,7 @@ function registerVerfahren(server: McpServer, kontext: McpKontext): void {
 
   server.registerTool(
     'get_playbook_onboarding',
-    { title: 'Arbeitsweise: Einstieg', annotations: LESEN_INTERN, description: VERFAHREN_ONBOARDING_BESCHREIBUNG, inputSchema: {} },
+    { title: 'Arbeitsweise: Einstieg', annotations: LESEN_INTERN, description: VERFAHREN_ONBOARDING_BESCHREIBUNG, inputSchema: strikt({}) },
     () => text(verfahrenOnboarding),
   )
 }

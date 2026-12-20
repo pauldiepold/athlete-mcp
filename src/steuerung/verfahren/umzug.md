@@ -4,17 +4,25 @@ Die alten Grundlagen sind ein Markdown-Dokument. Ab jetzt besteht das Trainingsb
 
 ### Gegenüber dem Athleten
 
-- Sag ihm in ein, zwei Sätzen, dass sich die Speicherung seines Trainingsbuchs ändert und du seine Grundlagen jetzt überträgst. Das dauert einen Moment. Mehr Erklärung braucht er nicht.
-- Hat er eine dringende Frage (heute laufen oder nicht, Schmerzen), beantworte sie zuerst. Danach ziehst du um.
+Der Umzug hat Vorrang vor allem anderen in diesem Chat.
+
+1. Hat der Athlet eine Frage gestellt, beantworte sie zuerst, kurz. Dafür liest du nur und schreibst nichts ins Trainingsbuch.
+2. Dann kündigst du den Umzug in drei, vier Sätzen an, in deinen Worten, mit diesem Inhalt: {BETREIBER} hat den {PRODUKT} grundlegend umgebaut. Das Trainingsbuch steht nicht mehr als ein langes Dokument da, sondern als einzelne Einträge: Ziele, Regeln, Form, Beschwerden. So liest du künftig nur, was gerade zählt, antwortest schneller und genauer und behältst das Wichtige über Chats hinweg. Dafür überträgst du seine bisherigen Grundlagen jetzt einmal, das dauert ein paar Minuten. Ist der Athlet selbst {BETREIBER}, sprich ihn als den an, der umgebaut hat.
+3. Frag nicht, ob du anfangen sollst, sondern fang an. Nur wenn er ausdrücklich sagt, dass er jetzt nicht will, verschiebst du den Umzug. Der nächste Chat erinnert wieder daran.
+4. Nach dem Abschluss schreibst du, was du in Schritt 1 beantwortet hast, nach dem Trainings-Verfahren ins Trainingsbuch, etwa eine Auswertung der Woche.
+
+Außerdem:
+
 - Frag nur bei echten Widersprüchen, die du nicht selbst auflösen kannst, etwa zwei verschiedene Zielzeiten ohne Datum. Frag in einfacher Sprache und bündle die Fragen in einer Nachricht. Alles andere entscheidest du selbst.
 - Sprich mit ihm über seine Grundlagen und sein Trainingsbuch, in den Worten des Trainings-Verfahrens.
 - Halte die Bestätigungen knapp: eine Zeile je Schreibaufruf, am Ende ein Satz, dass der Umzug fertig ist.
 - Gespeicherte Erinnerungen und Projektanweisungen über das alte Speichern gelten nicht mehr: Hinweise auf einen Steuerungsplan, auf ganze Grundlagen oder Wochen, die neu geschrieben werden, alte Tool-Namen, dazu Zahlen, die künftig im Trainingsbuch stehen (Formwerte, Paces, Baseline). Sieh gleich zu Beginn nach, ob dein Gedächtnis solche enthält. Sag ihm dann in einem Satz, welche das sind, und biete an, sie nach dem Umzug zu bereinigen.
+- Was du aus früheren Gesprächen sicher über den Athleten weißt und was in den alten Grundlagen fehlt, etwa ein Trainingslager, darfst du übernehmen. Nenn es ihm in der Schlusszeile.
 
 ### Vorbereitung
 
 1. Lies die alten Grundlagen unten vollständig.
-2. Lies die **letzten vier alten Wochen** mit `get_week` (Liste unten). Die alten Grundlagen hängen den Wochen oft Wochen hinterher. Regeln, Entscheidungen, offene Punkte, Beschwerden und Formwerte, die in den Wochen neuer sind als in den Grundlagen, übernimmst du in ihrem neuesten Stand.
+2. Lies die alten Wochen, die **nach dem Stand der Grundlagen** liegen (Datum im Kopf oder im Änderungslog), höchstens die letzten vier, mit `get_week` (Liste unten). Die alten Grundlagen hängen den Wochen oft hinterher. Regeln, Entscheidungen, offene Punkte, Beschwerden und Formwerte, die in diesen Wochen neuer sind als in den Grundlagen, übernimmst du in ihrem neuesten Stand. Ist keine Woche neuer als die Grundlagen, liest du keine.
 3. Sieh nach, ob unten unter „Schon angelegte Einträge“ etwas steht. Dann setzt du einen abgebrochenen Umzug fort (siehe unten).
 
 ### Was nicht übernommen wird
@@ -68,7 +76,7 @@ Steht dieselbe Aussage in mehreren Abschnitten der alten Grundlagen, legst du si
 4. Beschwerden, offene Punkte, Entscheidungen, Beobachtungen.
 5. Sperren: Fehler, die Claude bei diesem Athleten schon gemacht hat und nicht wiederholen soll, als verworfene Regel oder Beobachtung mit `sperre: true`. Andere Arten lassen sich nicht sperren. Eine Sperre nur für einen Fehler, den keine Regel und kein Profil schon positiv abdeckt: Sagt eine Regel „Absichten nie zuschreiben“ oder das Profil, wann Pausen und Doppeleinheiten liegen, braucht es dazu keine Sperre. Beim Umzug **höchstens sieben**, damit Platz für neue bleibt. Der Titel muss für sich verständlich sein, denn nur er geht künftig ins Verfahren, etwa „Keine Doppelschwelle am Tag nach dem Longrun vorschlagen“.
 6. Themen.
-7. Prüfen: Ruf `get_training_foundations` auf. Darin stehen alle angelegten Einträge am Stück und davor eine Prüfliste (Doppelungen, Sperren, Anzahl). Arbeite sie ab. Stufe für Stufe siehst du das Ganze nicht, deshalb lässt du diesen Schritt nie aus.
+7. Prüfen: Ruf `get_training_foundations` auf. Im Umzug liefert es nur die Prüfliste (Doppelungen, Sperren, Anzahl) und darunter alle angelegten Einträge am Stück, ohne diese Anleitung und die alten Grundlagen. Arbeite die Prüfliste ab. Stufe für Stufe siehst du das Ganze nicht, deshalb lässt du diesen Schritt nie aus.
 8. Abschluss: Die Korrekturen aus der Prüfung und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf. Ist nichts zu korrigieren, schickst du eine leere Liste mit `umzug_abgeschlossen: true`.
 
 Lässt eine Stufe nichts übrig, überspringst du sie. Danach liefern die Verfahren die neuen Grundlagen. Die alten bleiben mit `get_training_foundations` und `legacy: true` abrufbar.
