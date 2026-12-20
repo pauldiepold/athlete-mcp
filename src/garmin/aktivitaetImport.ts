@@ -26,7 +26,7 @@ import { leseFitZip } from "./fitAktivitaet.js";
 import type { FitAktivitaet, Verlaeufe } from "./fitAktivitaet.js";
 import { formatAktivitaet } from "./formatAktivitaet.js";
 import type { Aktivitaet, RawAktivitaetSuche } from "./formatAktivitaet.js";
-import { istRateLimit } from "./garminClient.js";
+import { GarminAbrufFehler, istRateLimit } from "./garminClient.js";
 import type { GarminClient } from "./garminClient.js";
 import { GarminKeyUngueltig } from "./garminZugang.js";
 import { addDays } from "./koerperdatenNachlauf.js";
@@ -129,7 +129,16 @@ async function holeEine(
   let original: Uint8Array | null = null;
   let fit: FitAktivitaet | null = null;
   if (!treffer.manualActivity) {
-    original = await quelle.getAktivitaetFit(treffer.activityId);
+    try {
+      original = await quelle.getAktivitaetFit(treffer.activityId);
+    } catch (err) {
+      // 404/410: Garmin hat zu dieser Aktivität (dauerhaft) kein FIT — wie „kein FIT“
+      // behandeln, sonst bliebe der Tag für immer offen und jeder Aufruf verbrauchte Budget.
+      if (!(err instanceof GarminAbrufFehler && (err.status === 404 || err.status === 410))) throw err;
+      logFehler(`FIT von Aktivität ${treffer.activityId} bei Garmin nicht vorhanden (HTTP ${err.status})`);
+    }
+  }
+  if (original) {
     // Ein Download, der scheitert, wird wiederholt (er wirft weiter oben durch). Ein
     // FIT, das sich nicht lesen lässt, bleibt dagegen unlesbar — es als Fehlschlag zu
     // behandeln hielte seinen Tag für immer offen. Dann Eckdaten ohne Runden, und das

@@ -4,7 +4,7 @@
  * gemeinsam haben (Issue #55).
  *
  * Beide Läufe unterscheiden sich darin, **welche** Tage sie holen (`nachzuholendeTage`
- * gegen `offeneTage` der Erstbefüllung), und dieser Unterschied ist der fachliche Kern beider
+ * gegen `fehlendeTage` der Erstbefüllung), und dieser Unterschied ist der fachliche Kern beider
  * — er bleibt deshalb bei ihnen. Gemeinsam ist alles danach: sequentiell durchgehen,
  * gescheiterte Tage sammeln statt abbrechen, den Fehler-Marker asymmetrisch setzen,
  * eine Bilanzzeile loggen.
@@ -27,6 +27,7 @@
 
 import { meldeErfolg, meldeFehler } from "../verbindungen.js";
 import type { Koerperdaten } from "./formatKoerperdaten.js";
+import { istRateLimit } from "./garminClient.js";
 import type { GarminClient } from "./garminClient.js";
 import { GarminKeyUngueltig } from "./garminZugang.js";
 import {
@@ -55,6 +56,11 @@ export interface HolLaufBilanz {
    * statt den Monat zu wiederholen.
    */
   keyAbgelehnt?: true;
+  /**
+   * Gesetzt, wenn der letzte gescheiterte Abruf ein Rate-Limit (429) war. Die
+   * Erstbefüllung schickt dann nicht auch noch die Aktivitäten in dasselbe Limit.
+   */
+  rateLimit?: true;
 }
 
 export interface HolLaufOptions {
@@ -180,5 +186,6 @@ export async function holeKoerperdatenTage({
     geschrieben,
     gescheitert,
     ...(letzterFehler instanceof GarminKeyUngueltig ? { keyAbgelehnt: true as const } : {}),
+    ...(istRateLimit(letzterFehler) ? { rateLimit: true as const } : {}),
   };
 }

@@ -27,7 +27,7 @@ export function terminLage({ datum, bis }: Pick<Stand, 'datum' | 'bis'>, heute: 
 
 /** Ist `e` ein Termin, der am Tag `heute` vorbei ist? Dann fällt er aus den Grundlagen. */
 export function terminVorbei(e: Eintrag, heute: string): boolean {
-  return beschreibung(e.art)?.zeitraumInTagen === true && terminLage(e.stand, heute) === 'vorbei'
+  return beschreibung(e.art).zeitraumInTagen === true && terminLage(e.stand, heute) === 'vorbei'
 }
 
 /** Berührt ein Termin mindestens einen Tag von `von` bis `bis` (etwa eine Woche)? */

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { TagDerWoche } from '@shared/steuerung/woche'
-import { kmText } from '@shared/zahl'
-import { dauerText } from '~/utils/trainingsbuchAnzeige'
+import { dauer, kmText } from '@shared/zahl'
 
 // Ein Tag der Woche, nur zum Lesen (Issue #92): Coach-Plan, das vereinbarte Soll,
 // Körperdaten kurz, die Aktivitäten mit dem, was darunter steht. Die Struktur kommt aus
@@ -20,7 +19,7 @@ const koerper = computed(() => {
   const teile = [
     k.ruhepuls !== null && `Ruhepuls ${k.ruhepuls}`,
     k.hrv !== null && `HRV ${k.hrv}`,
-    k.schlaf_s !== null && `Schlaf ${dauerText(k.schlaf_s)?.replace(/:\d\d$/, '')} h${k.schlaf_score !== null ? ` (${k.schlaf_score})` : ''}`,
+    k.schlaf_s !== null && `Schlaf ${dauer(k.schlaf_s)?.replace(/:\d\d$/, '')} h${k.schlaf_score !== null ? ` (${k.schlaf_score})` : ''}`,
     k.stress !== null && `Stress Ø ${k.stress}`,
     k.body_battery_geladen !== null && `Body Battery +${k.body_battery_geladen}/−${k.body_battery_verbraucht ?? '?'}`,
   ].filter(Boolean)
@@ -60,7 +59,7 @@ const leer = computed(() =>
         <span class="font-medium">{{ a.aktivitaet.start_local.slice(11, 16) }} · {{ a.aktivitaet.name || a.aktivitaet.type }}</span>
         <span class="text-muted">
           <template v-if="a.aktivitaet.distance_km"> · {{ kmText(a.aktivitaet.distance_km) }}</template>
-          <template v-if="a.aktivitaet.duration_s !== null"> · {{ dauerText(a.aktivitaet.duration_s) }}</template>
+          <template v-if="a.aktivitaet.duration_s !== null"> · {{ dauer(a.aktivitaet.duration_s) }}</template>
           <template v-if="a.aktivitaet.pace"> · {{ a.aktivitaet.pace }}/km</template>
           <template v-if="a.aktivitaet.avg_hr !== null"> · Ø HF {{ a.aktivitaet.avg_hr }}</template>
         </span>

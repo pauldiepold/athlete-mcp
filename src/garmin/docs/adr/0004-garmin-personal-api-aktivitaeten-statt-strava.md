@@ -43,7 +43,7 @@ Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten lieg
 - **Tools** (englischer Name, deutscher `title`, mit Annotations nach #75):
   - `get_activities(from, to)`: Eckdaten und Runden. Das ist der Standard, Eckdaten allein reichen selten.
   - `get_activity(id, streams?, resolution?)`: eine Aktivität, optional mit Verläufen.
-  - `get_training_load(from, to)`: Umfang je Woche und Sportart, Zeit in HF-Zonen aus der Suche mitgeliefert. Darüber hinaus rechnet der Server nichts, die Deutung macht Claude.
+  - `get_training_load(from, to)` (historisch, heute `get_training_volume`): Umfang je Woche und Sportart, Zeit in HF-Zonen aus der Suche mitgeliefert. Darüber hinaus rechnet der Server nichts, die Deutung macht Claude.
 
 **Erstbefüllung**
 - Sie geht **1 Jahr** zurück für Körperdaten und Aktivitäten. Ein Jahr Aktivitäten mit FIT-Download sprengt das Subrequest-Budget eines `waitUntil`. Deshalb läuft sie über eine **Cloudflare Queue**, eine Nachricht pro Monat, idempotent und wiederholbar. Der Zustand bleibt beobachtbar wie heute. Älteres holt der Read-Through.
@@ -83,7 +83,7 @@ Was bei der Umsetzung dazukam, weil die Entscheidungen oben es offenließen:
 - Der **download-service** antwortet auf `Accept: application/json` mit 406. Das ZIP wird mit `*/*` geholt.
 - **Ein FIT, das sich nicht lesen lässt**, gilt nicht als gescheiterter Import. Sonst bliebe sein Tag für immer offen. Archiviert werden dann Eckdaten ohne Runden, das Original liegt trotzdem in R2. Ein gescheiterter Download wird dagegen wiederholt.
 - **Die Erstbefüllung startet auch, wenn nur Aktivitäts-Tage offen sind.** Ihr Zustand beschreibt weiter nur die Körperdaten. Sonst bekäme ein Athlet, dessen Körperdaten der Cron längst gefüllt hat, seine 30 Tage Aktivitäten nie.
-- **`get_training_load` sagt ausdrücklich, wenn seine Summen zu niedrig sind**, weil noch Aktivitäten aufgeschoben sind.
+- **`get_training_load` (heute `get_training_volume`) sagt ausdrücklich, wenn seine Summen zu niedrig sind**, weil noch Aktivitäten aufgeschoben sind.
 - Die Zeitraum-Tools heißen wie die übrigen `start_date`/`end_date` statt `from`/`to`.
 
 ## Nachtrag (Issue #78): Erstbefüllung über die Queue

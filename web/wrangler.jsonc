@@ -103,6 +103,9 @@
         "max_batch_size": 1,
         "max_concurrency": 1,
         "max_retries": 10,
+        // Pause zwischen den Wiederholungen: Ein abgestürzter Lauf (OOM, CPU, Wall-Timeout)
+        // wird sonst elfmal ohne Atempause wiederholt.
+        "retry_delay": 300,
         "dead_letter_queue": "athlete-dev-erstbefuellung-dlq"
       }
     ]
@@ -177,6 +180,7 @@
             "max_batch_size": 1,
             "max_concurrency": 1,
             "max_retries": 10,
+            "retry_delay": 300,
             "dead_letter_queue": "athlete-mcp-erstbefuellung-dlq"
           }
         ]

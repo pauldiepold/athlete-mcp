@@ -11,7 +11,7 @@
 import { isoWoche } from '../garmin/isoWoche'
 import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, istArt, mitSperrenGrenzen, pruefeAufruf, SPERREN_IM_UMZUG, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { terminVorbei } from './lage'
 import { grundlagenMarkdown } from './grundlagenAnhang'
@@ -22,9 +22,10 @@ import { zuKlaeren } from './zuKlaeren'
 
 /**
  * Die Namen der beiden Tools des Trainingsbuchs, an einer Stelle: Die Registrierung in
- * `mcpServer.ts` nimmt sie von hier, und die Texte für Claude nennen sie. Sie können sich
- * nach dem Review noch ändern; eine Umbenennung nach dem prod-Release kostet jeden
- * Athleten eine Neueinrichtung des Connectors.
+ * `mcpServer.ts` nimmt sie von hier, und die Texte für Claude nennen sie. Eine Umbenennung
+ * ist billig: Ein neuer Chat lädt die Werkzeugliste neu, der Connector muss nicht neu
+ * eingerichtet werden (CONTEXT-MAP, Issue #89). Laufende Chats und Texte, die den alten
+ * Namen nennen (Verfahren, Erinnerungen der Athleten), bleiben aber beim alten.
  */
 export const TOOL_SCHREIBEN = 'save_training_entries'
 export const TOOL_SUCHEN = 'search_training_entries'
@@ -129,7 +130,8 @@ export class Trainingsbuch {
       // Bei Tag und Meldung setzt der Server die Woche aus dem Datum, auch wenn ein Tag auf
       // ein anderes Datum wandert. Eine mitgeschickte Woche bleibt stehen, damit die
       // Prüfung `woche.aus-datum` sie mit dem Datum vergleichen kann.
-      const abgeleitet = wocheAusDatum(String(artDes(v)), nachher.datum)
+      const art = artDes(v)
+      const abgeleitet = istArt(art) ? wocheAusDatum(art, nachher.datum) : null
       if (abgeleitet && !gesetzt(eingabe.woche)) nachher.woche = abgeleitet
       return v
     })
@@ -137,7 +139,8 @@ export class Trainingsbuch {
     // Bei der Bewertung setzt der Server Datum und Woche aus der Aktivität im Archiv, bei
     // jeder Fassung neu: Wandert sie auf eine andere Aktivität, wandert sie mit.
     await Promise.all(vorhaben.map(async (v) => {
-      if (!beschreibung(String(artDes(v)))?.datumAusAktivitaet) return
+      const art = artDes(v)
+      if (!istArt(art) || !beschreibung(art).datumAusAktivitaet) return
       const id = v.nachher.aktivitaet_id
       if (!Number.isInteger(id) || (id as number) <= 0) return
       const datum = await this.aktivitaetDatum(id as number)
@@ -260,7 +263,7 @@ export class Trainingsbuch {
    * Prüfliste, die Einträge, die ein früherer Chat schon angelegt hat — alle ohne Woche,
    * auch verworfene, damit ein fortgesetzter Umzug sieht, welche Stufe fertig ist —, und
    * am Ende die alten Grundlagen. In der Anleitung stehen Platzhalter für Betreiber und
-   * Produkt, damit sie nicht an zwei Stellen gepflegt werden.
+   * Produkt und die Grenzen der Sperren, damit sie nicht an zwei Stellen gepflegt werden.
    */
   private async umzugsAnhang(umzugsanleitung: string): Promise<string> {
     const [legacy, wochen, eintraege] = await Promise.all([
@@ -275,7 +278,7 @@ export class Trainingsbuch {
       'Die Grundlagen dieses Athleten stehen noch im alten Format. Bevor du mit ihnen weiterarbeitest, '
       + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Das hat Vorrang: Eine Frage des '
       + 'Athleten beantwortest du vorher kurz und nur lesend, geschrieben wird erst nach dem Abschluss.',
-      umzugsanleitung.trim().replaceAll('{BETREIBER}', BETREIBER_NAME).replaceAll('{PRODUKT}', PRODUKTNAME),
+      mitSperrenGrenzen(umzugsanleitung.trim().replaceAll('{BETREIBER}', BETREIBER_NAME).replaceAll('{PRODUKT}', PRODUKTNAME)),
       '## Alte Wochen',
       neuesteZuerst.length > 0
         ? `Im alten Format, die neueste zuerst: ${neuesteZuerst.join(', ')}. Welche du liest, sagt Schritt 2 der Vorbereitung.`
@@ -376,9 +379,6 @@ function eintraegeAmStueck(angelegt: Eintrag[]): string {
   return gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
 }
 
-/** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
-const SPERREN_IM_UMZUG = 7
-
 /**
  * Die Prüfliste vor dem Abschluss des Umzugs (Nachtrag zu #110). Stufe für Stufe sieht
  * Claude die Grundlagen nie am Stück; hier steht das Ganze darunter, deshalb hier der
@@ -386,13 +386,13 @@ const SPERREN_IM_UMZUG = 7
  */
 function pruefliste(angelegt: Eintrag[]): string {
   const sperren = angelegt.filter(e => e.stand.sperre).length
-  const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
+  const stand = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
   return [
     'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Umzugsanleitung:',
     '- **Doppelungen** nach „Jede Aussage nur einmal“.',
     '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt, '
     + 'außer der Fehler ist trotz der Regel wiederholt passiert (mindestens zweimal).',
-    `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
+    `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${stand} Nimm bei den schwächsten die Sperre zurück.` : stand}`,
     'Korrekturen und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf.',
   ].join('\n')
 }

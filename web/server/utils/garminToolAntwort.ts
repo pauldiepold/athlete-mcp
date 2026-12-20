@@ -13,8 +13,7 @@ import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { getAktivitaetenRange, IMPORT_JE_ABRUF } from '@shared/garmin/aktivitaetenReadThrough'
 import { importiereAktivitaeten } from '@shared/garmin/aktivitaetImport'
-import { erstbefuellungsArchive, erstbefuellungStart, starteNachladen } from '@shared/garmin/erstbefuellung'
-import type { NachladenErgebnis } from '@shared/garmin/erstbefuellung'
+import { erstbefuellungStart } from '@shared/garmin/erstbefuellung'
 import { GarminClient } from '@shared/garmin/garminClient'
 import { GarminTokenQuelle, istGueltig, leseGarminEintrag } from '@shared/garmin/garminZugang'
 import type { Aktivitaet } from '@shared/garmin/formatAktivitaet'
@@ -30,6 +29,7 @@ import type { UnvollstaendigeWoche } from '@shared/garmin/unvollstaendigeWochen'
 import { meldeErfolg, meldeFehler } from '@shared/verbindungen'
 import { datumInBerlin } from '@shared/zeitzone'
 
+import { stosseNachladenAn } from './erstbefuellungAnstoss'
 import type { McpKontext } from './mcpServer'
 
 /**
@@ -276,37 +276,11 @@ export async function garminKoerperdatenZeitraum(
 }
 
 /**
- * Stößt das Nachladen der offenen Tage an (Issue #113): Liegen sie im Fenster der
- * Erstbefüllung, holt die Queue sie im Hintergrund. **Schluckt jeden Fehler** — die
- * Daten sind gelesen, und eine Queue, die gerade nicht antwortet, darf die Antwort
- * nicht zum Fehler machen; sie sagt dann das bisherige „noch einmal abrufen".
- */
-async function stosseNachladenAn(kontext: McpKontext, offeneTage: string[]): Promise<NachladenErgebnis> {
-  const { userId, kv, db, bucket, erstbefuellungQueue } = kontext
-  if (offeneTage.length === 0 || !erstbefuellungQueue) return 'nichts'
-  try {
-    return await starteNachladen({
-      kv,
-      queue: erstbefuellungQueue,
-      archive: erstbefuellungsArchive(db, bucket),
-      userId,
-      heute: heute(kontext),
-      jetzt: kontext.jetzt ? kontext.jetzt() : new Date(),
-      offeneTage,
-    })
-  }
-  catch (err) {
-    console.error(`Nachladen ${userId} nicht angestoßen:`, err)
-    return 'nichts'
-  }
-}
-
-/**
  * Die Aktivitäten eines Zeitraums samt Hinweisen — der gemeinsame Lesepfad von
  * `get_activities` und `get_training_volume` (Issue #77). Beobachtet die Verbindung wie
  * die Körperdaten (`garminLiveBeobachter`). `unvollstaendig` heißt: Das Import-Budget
  * reichte nicht für alle Aktivitäten des Zeitraums; `wochen` sind dann die einzelnen Wochen
- * mit offenen Tagen, `offeneTage` deren Zahl in Tagen, und der Hinweis dazu steht schon in
+ * mit offenen Tagen, `offeneTageAnzahl` deren Zahl in Tagen, und der Hinweis dazu steht schon in
  * `hinweise` — samt dem Nachladen im Hintergrund, soweit es angestoßen wurde.
  */
 export async function garminAktivitaetenZeitraum(
@@ -360,7 +334,15 @@ export async function garminAktivitaetenZeitraum(
   await live.melde()
 
   const wochen = unvollstaendigeWochen(offeneTage)
-  const nachladen = await stosseNachladenAn(kontext, offeneTage)
+  const nachladen = await stosseNachladenAn({
+    userId,
+    kv,
+    db,
+    bucket,
+    queue: kontext.erstbefuellungQueue,
+    heute: heute(kontext),
+    jetzt: kontext.jetzt ? kontext.jetzt() : new Date(),
+  }, offeneTage)
   const unvollstaendigText = wochen.length > 0
     ? [unvollstaendigHinweis(wochen, nachladen, { aelterAlsJahr: offeneTage.some(d => d < erstbefuellungStart(heute(kontext))) })]
     : []

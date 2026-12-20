@@ -29,4 +29,4 @@ Die Analyse der zehn Bücher in #71 hat gezeigt, dass das Ganz-Objekt-Schreiben 
 
 - `set_training_profile` und `set_week` fallen weg. Geschrieben wird mit einem Tool, das eine **Liste** von Einträgen atomar speichert und bei bestehenden Einträgen nur die geänderten Felder annimmt. Ein Wochenabschluss mit einem Dutzend Einträgen ist so ein einziger Aufruf.
 - Alle Lese-Tools liefern Einträge im selben Format: ein Markdown-Block je Eintrag, mit einer Kopfzeile in genau den Feldnamen des Schreib-Tools. Claude kann damit ändern, ohne IDs zu raten.
-- Ohne `tools/list_changed` erscheinen neue Tools womöglich erst nach Neueinrichtung des Connectors (siehe [CONTEXT-MAP.md](../../CONTEXT-MAP.md)). Die Tool-Änderungen gehen deshalb in einem einzigen Release auf prod.
+- Ohne `tools/list_changed` erschienen neue Tools womöglich erst nach Neueinrichtung des Connectors (historisch: Seit #89 geprüft, ein neuer Chat reicht, siehe [CONTEXT-MAP.md](../../CONTEXT-MAP.md)). Die Tool-Änderungen gehen deshalb in einem einzigen Release auf prod.

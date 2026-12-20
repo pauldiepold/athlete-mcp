@@ -41,6 +41,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shared': fileURLToPath(new URL('../src', import.meta.url)),
+      // Nuxts `shared/`-Verzeichnis, das `server/utils/steuerung.ts` über `#shared` anspricht.
+      '#shared': fileURLToPath(new URL('./shared', import.meta.url)),
     },
   },
 })

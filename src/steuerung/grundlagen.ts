@@ -12,15 +12,15 @@ import type { Eintrag, Fassung } from './arten'
 import { SteuerungStore } from './steuerungStore'
 import { Trainingsbuch } from './trainingsbuch'
 import { TrainingsbuchStore } from './trainingsbuchStore'
-import type { WochenEintrag } from './woche'
+import type { EintragMitFassungen } from './woche'
 
 /** Eine Gruppe der Grundlagen, z. B. „Regeln“, mit ihren Einträgen. */
 export interface GrundlagenGruppe {
   gruppe: string
   /** Was gilt (aktiv, vorgeschlagen), zuerst. */
-  geltend: WochenEintrag[]
+  geltend: EintragMitFassungen[]
   /** Was nicht mehr gilt (erledigt, verworfen). */
-  frueher: WochenEintrag[]
+  frueher: EintragMitFassungen[]
 }
 
 export interface Grundlagen {
@@ -40,7 +40,7 @@ export async function leseGrundlagen(db: D1Database, userId: string): Promise<Gr
     new Trainingsbuch(db, userId).imUmzug(),
   ])
 
-  const mitFassungen = (e: Eintrag): WochenEintrag => ({ eintrag: e, fassungen: fassungen.get(e.id) ?? ([] as Fassung[]) })
+  const mitFassungen = (e: Eintrag): EintragMitFassungen => ({ eintrag: e, fassungen: fassungen.get(e.id) ?? ([] as Fassung[]) })
   const ohneWoche = eintraege
     .filter(e => e.stand.woche === null)
     .sort((a, b) => lieferGruppe(a.art).reihenfolge - lieferGruppe(b.art).reihenfolge || a.nr - b.nr)

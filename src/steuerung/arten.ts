@@ -19,13 +19,14 @@
  * (`CONTEXT.md`), wann Claude sie schreibt, im Verfahren.
  */
 
-import { isoWoche } from '../garmin/isoWoche'
+import { isoWoche, istKalenderwoche } from '../garmin/isoWoche'
 
 /**
  * Alle Arten, die das Schreib-Tool im Schema anbietet: die Kern-Arten der Grundlagen,
  * die der Woche und `thema` für alles außerhalb des Kerns. Das Enum ist von Anfang an
  * vollständig, damit sich das Tool-Schema nicht mit jedem Ticket ändert — eine
- * geänderte Werkzeugliste sieht ein Athlet erst nach Neueinrichtung des Connectors.
+ * geänderte Werkzeugliste sieht ein Athlet erst in einem neuen Chat (der Connector
+ * muss dafür nicht neu eingerichtet werden, CONTEXT-MAP, Issue #89).
  * Seit #96 ist jede Art in `ARTEN_BESCHRIEBEN` beschrieben; der Typ erzwingt das.
  */
 export const ARTEN = [
@@ -587,9 +588,9 @@ export function istArt(wert: unknown): wert is Art {
   return typeof wert === 'string' && (ARTEN as readonly string[]).includes(wert)
 }
 
-/** Die Beschreibung einer Art, falls sie schon beschrieben ist. */
-export function beschreibung(art: string): ArtBeschreibung | undefined {
-  return istArt(art) ? ARTEN_BESCHRIEBEN[art] : undefined
+/** Die Beschreibung einer Art; seit #96 ist jede beschrieben. */
+export function beschreibung(art: Art): ArtBeschreibung {
+  return ARTEN_BESCHRIEBEN[art]
 }
 
 /** Gruppe und Position eines Eintrags im Lieferformat. */
@@ -608,8 +609,8 @@ export function artenMit(trifft: (b: ArtBeschreibung) => boolean): string {
 }
 
 /** Trägt ein Eintrag dieser Art den Status seiner Woche? */
-export function traegtWochenstatus(art: string): boolean {
-  return beschreibung(art)?.traegtWochenstatus ?? false
+export function traegtWochenstatus(art: Art): boolean {
+  return beschreibung(art).traegtWochenstatus ?? false
 }
 
 /**
@@ -629,8 +630,8 @@ export function inGruppen<T>(sortiert: T[], art: (t: T) => Art): { gruppe: strin
 }
 
 /** Wie ein Eintrag dieser Art im Anhang der Verfahren steht; `false`, wenn gar nicht. */
-export function verfahrensform(art: string): Verfahrensform | false {
-  return beschreibung(art)?.imVerfahren ?? false
+export function verfahrensform(art: Art): Verfahrensform | false {
+  return beschreibung(art).imVerfahren ?? false
 }
 
 /** Die erlaubten Felder einer Art samt Regel, die Sperre eingeschlossen. */
@@ -650,6 +651,19 @@ const VERWEISE: Partial<Record<Feld, Art>> = { block: 'block', zielrennen: 'renn
  * Verfahren, und eine lange Liste wird nicht mehr befolgt (#71).
  */
 export const HOECHSTENS_SPERREN = 10
+
+/** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
+export const SPERREN_IM_UMZUG = 7
+
+/**
+ * Setzt die Grenzen der Sperren in einen Verfahrenstext ein, wie `{BETREIBER}` den Namen:
+ * `{HOECHSTENS_SPERREN}` und `{SPERREN_IM_UMZUG}`. So steht jede Zahl nur hier.
+ */
+export function mitSperrenGrenzen(text: string): string {
+  return text
+    .replaceAll('{HOECHSTENS_SPERREN}', String(HOECHSTENS_SPERREN))
+    .replaceAll('{SPERREN_IM_UMZUG}', String(SPERREN_IM_UMZUG))
+}
 
 /** Worüber `hoechstens` zählt: das Feld, das die Einträge gruppiert, und der Satzteil dazu. */
 const ZAEHLT_JE: Record<NonNullable<ArtBeschreibung['hoechstensJe']>, { feld: Feld, text: string }> = {
@@ -680,19 +694,19 @@ function jeText(b: ArtBeschreibung): string {
 export function beschreibeArten(): string {
   const grund = Object.keys(GRUNDFELDER)
   const beschrieben = Object.entries(ARTEN_BESCHRIEBEN).map(([art, b]) => {
-    const felder = Object.entries(felderVon(b!))
+    const felder = Object.entries(felderVon(b))
       .filter(([feld]) => !grund.includes(feld))
       .map(([feld, regel]) => {
-        if (feld === 'woche' && b!.wocheAusDatum) return 'woche (aus dem Datum)'
-        if (feld === 'datum' && b!.datumMitUhrzeit) return `datum als YYYY-MM-DDTHH:MM${regel === 'pflicht' ? ' (Pflicht)' : ''}`
+        if (feld === 'woche' && b.wocheAusDatum) return 'woche (aus dem Datum)'
+        if (feld === 'datum' && b.datumMitUhrzeit) return `datum als YYYY-MM-DDTHH:MM${regel === 'pflicht' ? ' (Pflicht)' : ''}`
         return regel === 'pflicht' ? `${feld} (Pflicht)` : feld
       })
     const teile = [
-      b!.bedeutung,
-      ...(b!.hoechstens ? [`höchstens ${b!.hoechstens}${jeText(b!)}`] : []),
-      ...(b!.nachErsterFassungNur ? [`nach der ersten Fassung nur noch ${b!.nachErsterFassungNur}`] : []),
+      b.bedeutung,
+      ...(b.hoechstens ? [`höchstens ${b.hoechstens}${jeText(b)}`] : []),
+      ...(b.nachErsterFassungNur ? [`nach der ersten Fassung nur noch ${b.nachErsterFassungNur}`] : []),
       ...(felder.length > 0 ? [felder.join(', ')] : []),
-      ...(b!.datumAusAktivitaet ? ['datum und woche setzt der Server aus der Aktivität'] : []),
+      ...(b.datumAusAktivitaet ? ['datum und woche setzt der Server aus der Aktivität'] : []),
     ]
     return `\`${art}\`: ${teile.join('; ')}.`
   })
@@ -768,9 +782,9 @@ export const PRUEFUNGEN = {
   // Eine Sperre markiert einen widerlegten Fehler (Glossar *Sperre*). An einem geltenden
   // Eintrag hieße sie, Claude solle etwas nicht tun, das gerade gilt.
   'sperre.nur-verworfen': 'Eine Sperre an einem Eintrag, der nicht verworfen ist.',
-  // Höchstens zehn: Nur ihr Titel geht ins Verfahren, und eine lange Liste wird nicht
+  // Höchstens `HOECHSTENS_SPERREN`: Nur ihr Titel geht ins Verfahren, und eine lange Liste wird nicht
   // mehr befolgt (#71). Claude schlägt dem Athleten dann vor, welche wegfällt.
-  'sperre.hoechstens-zehn': 'Mehr als zehn Sperren.',
+  'sperre.hoechstens': `Mehr als ${HOECHSTENS_SPERREN} Sperren.`,
 } as const
 export type PruefName = keyof typeof PRUEFUNGEN
 
@@ -811,13 +825,10 @@ export function artDes(v: Pick<Vorhaben, 'bisher' | 'eingabe'>): unknown {
   return v.bisher?.art ?? v.eingabe.art
 }
 
-/** Die Form einer Kalenderwoche, `YYYY-Www` mit W01 bis W53. Auch für das Eingabeschema. */
-export const KW_MUSTER = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
-
-/** Die Form einer Kalenderwoche, für `woche`, `von_kw` und `bis_kw`. */
+/** Die Kalenderwoche für `woche`, `von_kw` und `bis_kw`: streng, dieselbe Prüfung wie überall (`istKalenderwoche`). */
 const KALENDERWOCHE = {
-  gilt: (w: unknown) => typeof w === 'string' && KW_MUSTER.test(w),
-  satz: 'Die Kalenderwoche hat die Form YYYY-Www, z. B. 2026-W50.',
+  gilt: (w: unknown) => istKalenderwoche(w),
+  satz: 'Die Kalenderwoche hat die Form YYYY-Www und muss es geben, z. B. 2026-W50.',
 }
 
 /**
@@ -890,9 +901,9 @@ const ZEITPUNKT = {
  * `null`, wenn die Art sie nicht ableitet oder das Datum nicht in Form ist. Die Rechnung
  * selbst steht nur in `isoWoche`.
  */
-export function wocheAusDatum(art: string, datum: unknown): string | null {
+export function wocheAusDatum(art: Art, datum: unknown): string | null {
   const b = beschreibung(art)
-  if (!b?.wocheAusDatum) return null
+  if (!b.wocheAusDatum) return null
   const format = b.datumMitUhrzeit ? ZEITPUNKT : FORMATE.datum!
   if (!format.gilt(datum)) return null
   return isoWoche(String(datum).slice(0, 10))
@@ -1065,8 +1076,8 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   const verstoesse: Verstoss[] = []
 
   // Der Endzustand: bestehende Einträge, überlagert mit diesem Aufruf, dazu die neuen.
-  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'datum' | 'aktivitaet_id' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: string, wer: string, v?: Vorhaben }
-  const endstand = (art: string, s: Partial<Record<Feld, unknown>>, wer: string, v?: Vorhaben): Endstand =>
+  type Endstand = Pick<Record<Feld, unknown>, 'titel' | 'woche' | 'datum' | 'aktivitaet_id' | 'status' | 'sperre' | 'von_kw' | 'bis_kw'> & { art: Art, wer: string, v?: Vorhaben }
+  const endstand = (art: Art, s: Partial<Record<Feld, unknown>>, wer: string, v?: Vorhaben): Endstand =>
     ({ art, titel: s.titel, woche: s.woche, datum: s.datum, aktivitaet_id: s.aktivitaet_id, status: s.status, sperre: s.sperre, von_kw: s.von_kw, bis_kw: s.bis_kw, wer, v })
   const geaendert = new Map(vorhaben.filter(v => v.bisher).map(v => [v.bisher!.id, v]))
   const ende: Endstand[] = bestand.map((e) => {
@@ -1074,7 +1085,8 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     return endstand(e.art, v ? v.nachher : e.stand, e.id, v)
   })
   for (const v of vorhaben.filter(v => !v.bisher)) {
-    ende.push(endstand(String(v.eingabe.art), v.nachher, `Eintrag ${v.position} dieser Liste`, v))
+    // Hier sind nur Vorhaben, die ihre Prüfung ohne Verstoß bestanden haben: die Art ist eine.
+    ende.push(endstand(v.eingabe.art as Art, v.nachher, `Eintrag ${v.position} dieser Liste`, v))
   }
   const gilt = ende.filter(e => e.status !== 'verworfen')
   /** Die Kennung eines Eintrags im Verstoß: Position, dazu die ID bei einem bestehenden. */
@@ -1086,8 +1098,8 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   // Woche sind zwei Tage, keine Wiederholung. Ebenso die Aktivität bei der Bewertung.
   const schluessel = (e: Endstand) => JSON.stringify([
     e.art, String(e.titel).trim(), e.woche ?? null,
-    ...(beschreibung(e.art)?.wocheAusDatum || beschreibung(e.art)?.zeitraumInTagen ? [e.datum ?? null] : []),
-    ...(beschreibung(e.art)?.datumAusAktivitaet ? [e.aktivitaet_id ?? null] : []),
+    ...(beschreibung(e.art).wocheAusDatum || beschreibung(e.art).zeitraumInTagen ? [e.datum ?? null] : []),
+    ...(beschreibung(e.art).datumAusAktivitaet ? [e.aktivitaet_id ?? null] : []),
   ])
   const erster = new Map<string, Endstand>()
   for (const e of ende) {
@@ -1112,18 +1124,17 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   // höchstens so viele nicht verworfene, wie die Registry sagt. Gemeldet an jedem Eintrag
   // dieses Aufrufs, der neu dazukommt: angelegt, aus *verworfen* zurückgeholt oder in die
   // Woche bzw. auf das Datum verschoben.
-  const zaehlGruppe = (art: string, s: Partial<Record<Feld, unknown>>) => {
-    const b = beschreibung(art)
-    return JSON.stringify([art, b ? s[zaehltJe(b)] ?? null : null])
+  const zaehlGruppe = (art: Art, s: Partial<Record<Feld, unknown>>) => {
+    return JSON.stringify([art, s[zaehltJe(beschreibung(art))] ?? null])
   }
   const jeArtUndOrt = new Map<string, Endstand[]>()
   for (const e of gilt) {
-    if (!beschreibung(e.art)?.hoechstens) continue
+    if (!beschreibung(e.art).hoechstens) continue
     const k = zaehlGruppe(e.art, e)
     jeArtUndOrt.set(k, [...(jeArtUndOrt.get(k) ?? []), e])
   }
   for (const gruppe of jeArtUndOrt.values()) {
-    const b = beschreibung(gruppe[0]!.art)!
+    const b = beschreibung(gruppe[0]!.art)
     if (gruppe.length <= b.hoechstens!) continue
     for (const e of gruppe) {
       const v = e.v
@@ -1158,7 +1169,7 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     })
   }
 
-  // sperre.hoechstens-zehn: gezählt über den Endzustand, gemeldet an jedem Eintrag, der
+  // sperre.hoechstens: gezählt über den Endzustand, gemeldet an jedem Eintrag, der
   // in diesem Aufruf neu gesperrt wird.
   const sperren = ende.filter(e => e.sperre === true).length
   if (sperren > HOECHSTENS_SPERREN) {
@@ -1167,7 +1178,7 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
         verstoesse.push({
           ...an(v),
           feld: 'sperre',
-          pruefung: 'sperre.hoechstens-zehn',
+          pruefung: 'sperre.hoechstens',
           satz: `Höchstens ${HOECHSTENS_SPERREN} Sperren; nach diesem Aufruf wären es ${sperren}. Schlag dem Athleten vor, welche Sperre wegfällt (\`sperre: false\`), und schick dann beides zusammen.`,
         })
       }

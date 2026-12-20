@@ -17,7 +17,7 @@ Die Analyse in #71 hat gezeigt, wie Regeln verloren gehen, wenn sie an mehreren 
 ## Wie die Prüfungen aussehen
 
 - **Daten, keine Regel-Sprache.** Die Registry beschreibt Felder und Obergrenzen als einfache Werte. Was sich so nicht ausdrücken lässt, ist eine kleine, benannte Prüffunktion im selben Modul: Blöcke überschneiden sich nicht, ein Verweis zeigt auf einen Eintrag der richtigen Art, höchstens zehn Sperren, eine Meldung lässt sich nach der ersten Fassung nur noch verwerfen. Eine eigene DSL oder Regel-Engine gibt es nicht.
-- **Jede Prüfung hat einen Namen**, z. B. `tag.datum-pflicht` oder `sperre.hoechstens-zehn`. Die Fehlermeldung an Claude nennt den Eintrag (Position in der Liste oder ID), das Feld, den Namen der Prüfung und in einem Satz, was zu tun ist. Ein Aufruf meldet **alle** Verstöße auf einmal.
+- **Jede Prüfung hat einen Namen**, z. B. `tag.datum-pflicht` oder `sperre.hoechstens`. Die Fehlermeldung an Claude nennt den Eintrag (Position in der Liste oder ID), das Feld, den Namen der Prüfung und in einem Satz, was zu tun ist. Ein Aufruf meldet **alle** Verstöße auf einmal.
 - **Jede Prüfung hat genau einen Test** über den MCP-Server, benannt nach ihr. Ein Test liest sich aus Claudes Sicht („ein Tag ohne Datum wird abgelehnt“), nicht als Test der Registry.
 
 ## Considered Options

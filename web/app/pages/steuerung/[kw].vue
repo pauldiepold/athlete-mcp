@@ -2,8 +2,8 @@
 import { isValidKw } from '@shared/steuerung/steuerungStore'
 import { unvollstaendigMarke } from '@shared/garmin/unvollstaendigeWochen'
 import { summenZeilen } from '@shared/steuerung/woche'
-import { kmText } from '@shared/zahl'
-import { dauerText } from '~/utils/trainingsbuchAnzeige'
+import { dauer, kmText } from '@shared/zahl'
+import { wochenHinweiseFuerAthleten } from '#shared/wochenHinweise'
 
 // Eine Woche des Trainingsbuchs, nur zum Lesen (Issue #92). Zusammengesetzt wie im
 // Lese-Tool `get_week` (dieselbe `leseWoche` auf dem Server); hier liegt nur die
@@ -27,13 +27,9 @@ const { data: koerperdatenData } = await useFetch('/api/koerperdaten/wochen', {
 })
 
 const w = computed(() => data.value?.woche)
-const hinweise = computed(() => [
-  ...(w.value?.hinweise ?? []),
-  ...(w.value && w.value.coachPlan.lage === 'ausgefallen' ? [w.value.coachPlan.satz] : []),
-])
-const hatEigenes = computed(() => !!w.value && (
-  w.value.kopf.length > 0 || w.value.uebrige.length > 0 || w.value.ausFrueherenWochen.length > 0
-  || w.value.tage.some(t => t.tag || t.aktivitaeten.length > 0 || t.coachPlan.length > 0 || t.koerperdaten || t.darunter.length > 0)))
+// Die Hinweise der Woche sind für Claude geschrieben (Tool-Namen, Anweisungen) — im
+// Browser steht die Fassung für den Athleten (Issue #120).
+const hinweise = computed(() => (w.value ? wochenHinweiseFuerAthleten(w.value) : []))
 </script>
 
 <template>
@@ -47,16 +43,16 @@ const hatEigenes = computed(() => !!w.value && (
       <template v-if="w">
         <UAlert v-for="(h, i) in hinweise" :key="i" color="warning" variant="subtle" :description="h" />
 
-        <details v-if="w.legacy" :open="!hatEigenes">
+        <details v-if="w.legacy" :open="!w.hatInhalt">
           <summary class="cursor-pointer text-sm text-muted">Notizen im bisherigen Format</summary>
           <MarkdownPreview :source="w.legacy" class="mt-2" />
         </details>
 
-        <template v-if="hatEigenes">
+        <template v-if="w.hatInhalt">
           <p class="text-sm text-muted">
             <template v-for="(s, i) in summenZeilen(w.summe)" :key="s.sport">
               <template v-if="i > 0"> · </template>
-              {{ s.sport }}: {{ s.aktivitaeten }} · {{ kmText(s.distanz_km) }} · {{ dauerText(s.dauer_s) }}
+              {{ s.sport }}: {{ s.aktivitaeten }} · {{ kmText(s.distanz_km) }} · {{ dauer(s.dauer_s) }}
             </template>
             <template v-if="w.summe.offeneTageAnzahl"> · {{ unvollstaendigMarke(w.summe.offeneTageAnzahl) }}</template>
             <template v-if="w.coachPlan.lage === 'nicht-verbunden'"> · ohne Coach-Plan</template>
@@ -78,7 +74,7 @@ const hatEigenes = computed(() => !!w.value && (
           </section>
         </template>
 
-        <p v-if="!w.legacy && !hatEigenes" class="text-muted italic">
+        <p v-if="!w.legacy && !w.hatInhalt" class="text-muted italic">
           In dieser Woche steht noch nichts. Einträge entstehen im Chat mit Claude.
         </p>
       </template>

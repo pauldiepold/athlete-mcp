@@ -38,7 +38,7 @@ export const AUFRAEUMEN_NACH_TAGEN = 14
 export const GRUNDLAGEN_HOECHSTENS_ZEICHEN = 20_000
 
 /** Was die Hinweise brauchen: das ganze Buch des Athleten und den heutigen Tag. */
-interface Lage {
+interface BuchAmStichtag {
   eintraege: Eintrag[]
   fassungen: Map<string, Fassung[]>
   /** Heute in Berlin, `YYYY-MM-DD`. */
@@ -55,7 +55,7 @@ export interface Anhangslaenge {
 }
 
 /** Je Hinweis der Registry: aus einem Eintrag dieser Art eine Zeile, oder nichts. */
-const HINWEISE: Record<ZuKlaerenHinweis, (e: Eintrag, lage: Lage) => string | null> = {
+const HINWEISE: Record<ZuKlaerenHinweis, (e: Eintrag, buch: BuchAmStichtag) => string | null> = {
   /**
    * Ein Block, dessen letzte Woche vor der aktuellen liegt, der aber noch aktiv ist oder
    * für den noch aktive Einträge gelten: Er muss bewusst geschlossen oder verlängert
@@ -66,8 +66,8 @@ const HINWEISE: Record<ZuKlaerenHinweis, (e: Eintrag, lage: Lage) => string | nu
     const aktive = eintraege.filter(e => e.stand.block === block.id && e.stand.status === 'aktiv').length
     if (block.stand.status !== 'aktiv' && aktive === 0) return null
     const zustand = block.stand.status === 'aktiv' ? 'ist vorbei und noch aktiv' : 'ist vorbei'
-    const zahl = aktive === 1 ? '1 aktiver Eintrag gilt noch für ihn' : `${aktive} aktive Einträge gelten noch für ihn`
-    return `Block „${block.stand.titel}“ (${block.id}, bis ${block.stand.bis_kw}) ${zustand}; ${zahl}. `
+    const gelten = aktive === 1 ? '1 aktiver Eintrag gilt noch für ihn' : `${aktive} aktive Einträge gelten noch für ihn`
+    return `Block „${block.stand.titel}“ (${block.id}, bis ${block.stand.bis_kw}) ${zustand}; ${gelten}. `
       + 'Schließen, verlängern oder die Einträge in den nächsten Block übernehmen.'
   },
   /**
@@ -115,7 +115,7 @@ function vorgeschlagenSeit(fassungen: Fassung[]): string | null {
  * `GRUNDLAGEN_HOECHSTENS_ZEICHEN`. Ohne Konfiguration zählt nur die Länge. Eine Zeile mit
  * den Gründen, oder nichts.
  */
-function aufraeumenFaellig({ eintraege, fassungen, heute }: Lage, { grundlagenZeichen }: Anhangslaenge): string | null {
+function aufraeumenFaellig({ eintraege, fassungen, heute }: BuchAmStichtag, { grundlagenZeichen }: Anhangslaenge): string | null {
   const gruende: string[] = []
   const konfiguration = eintraege.find(e => e.art === 'konfiguration' && e.stand.status !== 'verworfen')
   const erste = konfiguration ? fassungen.get(konfiguration.id)?.[0] : undefined
@@ -138,14 +138,14 @@ function aufraeumenFaellig({ eintraege, fassungen, heute }: Lage, { grundlagenZe
  * Leer, wenn nichts zu klären ist.
  */
 export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]>, heute: string, anhang: Anhangslaenge): string[] {
-  const lage: Lage = { eintraege, fassungen, heute }
+  const buch: BuchAmStichtag = { eintraege, fassungen, heute }
   const zeilen: string[] = []
 
-  const nachReihenfolge = Object.entries(ARTEN_BESCHRIEBEN).sort(([, a], [, b]) => a!.reihenfolge - b!.reihenfolge)
+  const nachReihenfolge = Object.entries(ARTEN_BESCHRIEBEN).sort(([, a], [, b]) => a.reihenfolge - b.reihenfolge)
   for (const [art, b] of nachReihenfolge) {
-    if (!b!.zuKlaeren) continue
+    if (!b.zuKlaeren) continue
     for (const e of eintraege.filter(e => e.art === art)) {
-      const zeile = HINWEISE[b!.zuKlaeren](e, lage)
+      const zeile = HINWEISE[b.zuKlaeren](e, buch)
       if (zeile) zeilen.push(zeile)
     }
   }
@@ -158,7 +158,7 @@ export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]
     }
   }
 
-  const aufraeumen = aufraeumenFaellig(lage, anhang)
+  const aufraeumen = aufraeumenFaellig(buch, anhang)
   if (aufraeumen) zeilen.push(aufraeumen)
 
   return zeilen

@@ -35,8 +35,7 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider'
 // nicht über Nitro: Nitros `queue`-Export reicht den Batch per `waitUntil` an einen
 // Hook weiter und kehrt sofort zurück — die Queue sähe den Batch als erledigt, bevor
 // eine Nachricht quittiert oder zur Wiederholung freigegeben wäre. Hier wird gewartet.
-import { erstbefuellungsArchive, verarbeiteErstbefuellung } from '../../src/garmin/erstbefuellung'
-import type { ErstbefuellungNachricht } from '../../src/garmin/erstbefuellung'
+import { erstbefuellungQueue, erstbefuellungsArchive, verarbeiteErstbefuellung } from '../../src/garmin/erstbefuellung'
 
 // Das generierte Nitro-Bundle. Es existiert erst nach `nuxt build` — deshalb ist der
 // Build-Schritt beim Deploy nicht optional, und deshalb typecheckt diese Datei nur auf
@@ -123,7 +122,7 @@ export default {
   async queue(batch: MessageBatch, env: Env): Promise<void> {
     await verarbeiteErstbefuellung(batch, {
       kv: env.SESSION_KV,
-      queue: env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>,
+      queue: erstbefuellungQueue(env),
       archive: erstbefuellungsArchive(env.ATHLETE_DB, env.ACTIVITY_BUCKET),
     })
   },
