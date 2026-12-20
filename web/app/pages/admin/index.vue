@@ -13,6 +13,7 @@ import { fehlerMeldung } from '#shared/fehlerMeldung'
 //
 // Der Zugang läuft über den Guard in server/middleware/admin.ts, der bei jedem Request
 // neu rechnet; hier gibt es kein zweites Urteil.
+import { anzeigenameOder } from '@shared/identitaet'
 import type { Konto, OffenerInvite } from '@shared/identitaet'
 
 const toast = useToast()
@@ -69,14 +70,14 @@ const verfahrenLabel = { google: 'Google', apple: 'Apple' } as const
 // Stunden lang dessen Daten. Das eigene Konto bietet keinen Knopf an.
 const { user } = useUserSession()
 const { vertretung, starte, beende } = useVertretung()
-const wechselt = ref<string | null>(null)
+const startetFuer = ref<string | null>(null)
 
 async function vertreten(konto: Konto) {
-  wechselt.value = konto.userId
+  startetFuer.value = konto.userId
   try {
-    await starte(konto.userId, konto.profil?.anzeigename.trim() || konto.userId)
+    await starte(konto.userId, anzeigenameOder(konto.profil, konto.userId))
   } finally {
-    wechselt.value = null
+    startetFuer.value = null
   }
 }
 </script>
@@ -212,7 +213,7 @@ async function vertreten(konto: Konto) {
                     color="neutral"
                     variant="subtle"
                     icon="i-lucide-user-round-cog"
-                    :loading="wechselt === konto.userId"
+                    :loading="startetFuer === konto.userId"
                     @click="vertreten(konto)"
                   >
                     Vertreten

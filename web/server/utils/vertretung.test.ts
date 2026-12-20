@@ -81,6 +81,16 @@ describe('Vertretung am MCP-Endpunkt', () => {
     expect(gelesen[0]).toBe(vertretungsSatz(VERTRETUNG))
   })
 
+  it('stellt ihn auch vor einen Fehler, den ein Tool wirft', async () => {
+    db = { prepare() { throw new Error('D1 nicht erreichbar') } } as unknown as D1Database
+    const claude = await verbinde(VERTRETUNG)
+
+    const ergebnis = await claude.callTool({ name: 'get_training_foundations', arguments: {} })
+
+    expect(ergebnis.isError).toBe(true)
+    expect(texte(ergebnis)).toEqual([vertretungsSatz(VERTRETUNG), 'D1 nicht erreichbar'])
+  })
+
   it('stellt ohne Vertretung nichts davor', async () => {
     const claude = await verbinde(null)
 

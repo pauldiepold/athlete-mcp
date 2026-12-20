@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
-import { getProfil } from '@shared/identitaet'
+import { anzeigenameOder, getProfil } from '@shared/identitaet'
 import { leseVertretung } from '@shared/vertretung'
 import { isOperator } from './isOperator'
+import type { McpVertretung } from './mcpServer'
 
 /**
  * Wer fragt hier eigentlich? Der gemeinsame Kern der Mandantentrennung im Web-Target.
@@ -70,13 +71,6 @@ async function angemeldet(event: H3Event): Promise<{ userId: string; env: Env; o
   return { userId: user.userId, env: envOf(event), operator }
 }
 
-/** Eine laufende Vertretung am MCP-Endpunkt, mit den Namen, die Claude genannt bekommt. */
-export interface McpVertretung {
-  vertreter: string
-  vertreterName: string
-  athletName: string
-}
-
 /**
  * Dieselbe Frage für den MCP-Endpunkt — mit einer anderen Antwortquelle: dem
  * **Bearer-Token** aus dem eigenen Authorization Server (Issue #43). Vorher stand die
@@ -127,8 +121,8 @@ export async function resolveMcpAthlet(
     env,
     vertretung: {
       vertreter: userId,
-      vertreterName: eigenes?.anzeigename.trim() || userId,
-      athletName: vertreten?.anzeigename.trim() || vertretung.athlet,
+      vertreterName: anzeigenameOder(eigenes, userId),
+      athletName: anzeigenameOder(vertreten, vertretung.athlet),
     },
   }
 }

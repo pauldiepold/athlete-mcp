@@ -159,6 +159,14 @@ async function leseProfil(
   }
 }
 
+/**
+ * Wie ein Konto in der Oberfläche heißt: sein Anzeigename, ohne einen die `userId`. Die
+ * ist dann zwar technisch, aber immer noch besser als ein leerer Name.
+ */
+export function anzeigenameOder(profil: Profil | null, userId: string): string {
+  return profil?.anzeigename.trim() || userId;
+}
+
 /** Schreibt das Profil eines Kontos (vollständig, nicht teilweise). */
 export async function setProfil(
   kv: KVNamespace,

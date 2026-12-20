@@ -43,7 +43,6 @@ import { heuteInBerlin } from '@shared/zeitzone'
 import { coachPlanZeitraum } from './coachPlan'
 import { antwortMitHinweisen, garminAktivitaetenZeitraum, garminKoerperdatenAntwort, verfahrenVorspann } from './garminToolAntwort'
 import { wochenQuellen } from './wochenQuellen'
-import type { McpVertretung } from './athlet'
 import { DATUM_SCHEMA, imZeitraum, planZeitraum } from './zeitraumEingabe'
 
 /**
@@ -62,6 +61,13 @@ const EINTRAEGE_SCHREIBEN: ToolAnnotations = {
   destructiveHint: false,
   idempotentHint: false,
   openWorldHint: false,
+}
+
+/** Eine laufende *Vertretung* am MCP-Endpunkt, mit den Namen, die Claude genannt bekommt. */
+export interface McpVertretung {
+  vertreter: string
+  vertreterName: string
+  athletName: string
 }
 
 /** Alles, was die Tools eines Requests brauchen. */
@@ -731,8 +737,9 @@ function registerVerfahren(server: McpServer, kontext: McpKontext): void {
 }
 
 /**
- * Der Satz, der während einer *Vertretung* vor **jeder** Tool-Antwort steht, auch vor
- * Fehlern und leeren Antworten. Claude sitzt dann im Chat des Operators und kennt aus
+ * Der Satz, der während einer *Vertretung* vor jeder Tool-Antwort steht, auch vor
+ * Fehlern und leeren Antworten (bis auf die, die das SDK schon an der Schema-Prüfung
+ * scheitern lässt). Claude sitzt dann im Chat des Operators und kennt aus
  * seinem Gedächtnis dessen Training; ohne diesen Satz hielte es das Buch für seines,
  * trüge seine Fakten hinein und spräche ihn als den Athleten an. Ein Zustand, keine
  * Person: Er variiert das Verhalten, wie es ein Verfahren darf (ADR-0008).
@@ -754,8 +761,16 @@ function jedeAntwortMit(server: McpServer, zeile: string): void {
   const registriere = server.registerTool.bind(server) as (name: string, config: unknown, handler: Handler) => unknown
   ;(server as unknown as { registerTool: typeof registriere }).registerTool = (name, config, handler) =>
     registriere(name, config, async (...args) => {
-      const ergebnis = await handler(...args)
-      return { ...ergebnis, content: [{ type: 'text' as const, text: zeile }, ...ergebnis.content] }
+      // Ein geworfener Fehler würde sonst vom SDK selbst zur Antwort gebaut, ohne Zeile.
+      // Was das SDK schon bei der Schema-Prüfung ablehnt, erreicht diesen Wrapper nie;
+      // dort fehlt die Zeile, die nächste Antwort trägt sie wieder.
+      try {
+        const ergebnis = await handler(...args)
+        return { ...ergebnis, content: [{ type: 'text' as const, text: zeile }, ...ergebnis.content] }
+      } catch (fehler) {
+        const meldung = fehler instanceof Error ? fehler.message : String(fehler)
+        return { isError: true, content: [{ type: 'text' as const, text: zeile }, { type: 'text' as const, text: meldung }] }
+      }
     })
 }
 

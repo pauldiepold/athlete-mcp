@@ -1,4 +1,4 @@
-import { getProfil } from '@shared/identitaet'
+import { anzeigenameOder, getProfil } from '@shared/identitaet'
 import { leseVertretung } from '@shared/vertretung'
 
 /**
@@ -15,6 +15,6 @@ export default defineEventHandler(async (event) => {
 
   const profil = await getProfil(env.SESSION_KV, vertretung.athlet)
   return {
-    vertretung: { ...vertretung, anzeigename: profil?.anzeigename.trim() || vertretung.athlet },
+    vertretung: { ...vertretung, anzeigename: anzeigenameOder(profil, vertretung.athlet) },
   }
 })
