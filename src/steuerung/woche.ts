@@ -38,7 +38,7 @@ import type { KoerperdatenKurz } from '../garmin/koerperdatenZeile'
 import { isoWoche, wochenAbstand, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
 import { trainingsUmfang } from '../garmin/trainingsUmfang'
 import { unvollstaendigMarke } from '../garmin/unvollstaendigeWochen'
-import { kmText, zahl } from '../zahl'
+import { dauer, kmText, zahl } from '../zahl'
 import type { WochenUmfang } from '../garmin/trainingsUmfang'
 import { beschreibung, geltend, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
@@ -74,8 +74,8 @@ export interface WochenQuellen {
   coachPlan(von: string, bis: string): Promise<CoachPlan>
 }
 
-/** Ein Eintrag der Woche, auf Wunsch mit seinen Fassungen (die älteste zuerst). */
-export interface WochenEintrag {
+/** Ein Eintrag, auf Wunsch mit seinen Fassungen (die älteste zuerst): in der Woche wie in den Grundlagen. */
+export interface EintragMitFassungen {
   eintrag: Eintrag
   fassungen?: Fassung[]
 }
@@ -83,7 +83,7 @@ export interface WochenEintrag {
 /** Eine Aktivität des Tages mit dem, was unter ihr steht (Meldungen, Bewertung). */
 export interface AktivitaetDerWoche {
   aktivitaet: Aktivitaet
-  darunter: WochenEintrag[]
+  darunter: EintragMitFassungen[]
 }
 
 /** Ein Kalendertag der Woche. */
@@ -93,7 +93,7 @@ export interface TagDerWoche {
   /** Montag … Sonntag. */
   wochentag: string
   /** Das vereinbarte Soll dieses Datums, falls es eines gibt. */
-  tag: WochenEintrag | null
+  tag: EintragMitFassungen | null
   /** Der Coach-Plan dieses Datums (leer ohne Coach-Plan). */
   coachPlan: PlannedWorkout[]
   /** Kein Tag, aber ein Coach-Plan: Dann ist der Coach-Plan das Soll (Glossar *Tag*). */
@@ -101,12 +101,12 @@ export interface TagDerWoche {
   /** Die Aktivitäten des Tages, nach Startzeit, je mit Meldungen und Bewertung darunter. */
   aktivitaeten: AktivitaetDerWoche[]
   /** Was unter dem Tag steht, ohne Aktivität (Meldungen ohne `aktivitaet_id`), nach Zeitpunkt. */
-  darunter: WochenEintrag[]
+  darunter: EintragMitFassungen[]
   /**
    * Einträge mit einer Aktivität, die nicht in dieser Woche steht (zusammengelegt,
    * gelöscht, nicht geholt). Sie stehen unter ihrem Tag, statt still zu fehlen.
    */
-  ohneAktivitaet: WochenEintrag[]
+  ohneAktivitaet: EintragMitFassungen[]
   /** Die Körperdaten des Tages, `null`, wenn es keine gibt. */
   koerperdaten: KoerperdatenKurz | null
   /** Der Tag trägt eine Schlüsseleinheit, und keine Aktivität hat eine Bewertung. */
@@ -114,7 +114,7 @@ export interface TagDerWoche {
 }
 
 /** Ein aktiver Eintrag aus einer früheren Woche, der in dieser Woche mit erscheint. */
-export interface AusFruehererWoche extends WochenEintrag {
+export interface AusFruehererWoche extends EintragMitFassungen {
   /** Die Woche, in der er entstand. */
   herkunft: string
 }
@@ -151,11 +151,11 @@ export interface Woche {
   /** Das alte Markdown der Woche, `null`, wenn es keines gibt. */
   legacy: string | null
   /** Über den Tagen: Wochenkopf und Rückblick, in der Reihenfolge der Registry. */
-  kopf: WochenEintrag[]
+  kopf: EintragMitFassungen[]
   /** Montag bis Sonntag, immer sieben. */
   tage: TagDerWoche[]
   /** Die übrigen Einträge der Woche (Entscheidungen, offene Punkte, Beobachtungen …). */
-  uebrige: WochenEintrag[]
+  uebrige: EintragMitFassungen[]
   /** Aktive Einträge früherer Wochen, die bleiben, bis sie erledigt sind (offene Punkte). */
   ausFrueherenWochen: AusFruehererWoche[]
   /** Summe aller Aktivitäten der Woche. */
@@ -171,6 +171,12 @@ export interface Woche {
   block: LaufenderBlock | null
   /** Termine, die einen Tag dieser Woche berühren, aktiv oder vorgeschlagen, nach Beginn. */
   termine: Eintrag[]
+  /**
+   * Hat die Woche etwas zu zeigen außer dem alten Markdown: eigene oder fortgeltende
+   * Einträge, Ist, Körperdaten oder Coach-Plan? Die Weboberfläche fragt das hier ab,
+   * statt es aus den Feldern nachzurechnen.
+   */
+  hatInhalt: boolean
 }
 
 /** Ein Block in einer seiner Wochen: Woche `nr` von `wochen`. */
@@ -238,7 +244,7 @@ function eigeneEintraege(eintraege: Eintrag[], kw: string): Eintrag[] {
 }
 
 /** Unter einer Aktivität oder einem Tag: nach Registry-Reihenfolge, dann Zeitpunkt. */
-const unterReihenfolge = (a: WochenEintrag, b: WochenEintrag) =>
+const unterReihenfolge = (a: EintragMitFassungen, b: EintragMitFassungen) =>
   lieferGruppe(a.eintrag.art).reihenfolge - lieferGruppe(b.eintrag.art).reihenfolge
   || String(a.eintrag.stand.datum).localeCompare(String(b.eintrag.stand.datum))
   || a.eintrag.nr - b.eintrag.nr
@@ -263,7 +269,7 @@ export async function leseWoche(
     quellen.ist(von, bis),
     quellen.coachPlan(von, bis),
   ])
-  const mit = (eintrag: Eintrag): WochenEintrag =>
+  const mit = (eintrag: Eintrag): EintragMitFassungen =>
     (alleFassungen ? { eintrag, fassungen: alleFassungen.get(eintrag.id) ?? [] } : { eintrag })
 
   const workouts = coachPlan.lage === 'da' ? coachPlan.workouts : []
@@ -289,10 +295,10 @@ export async function leseWoche(
   const nachDatum = new Map(tage.map(t => [t.datum, t]))
   const nachAktivitaet = new Map(tage.flatMap(t => t.aktivitaeten.map(a => [a.aktivitaet.id, a] as const)))
 
-  const kopf: WochenEintrag[] = []
-  const uebrige: WochenEintrag[] = []
+  const kopf: EintragMitFassungen[] = []
+  const uebrige: EintragMitFassungen[] = []
   for (const e of eigeneEintraege(eintraege, kw)) {
-    const platz = beschreibung(e.art)?.inDerWoche
+    const platz = beschreibung(e.art).inDerWoche
     const tag = nachDatum.get(tagVon(e) ?? '')
     if (platz === 'kopf') kopf.push(mit(e))
     // Höchstens ein Tag je Datum (`art.obergrenze`); was trotzdem doppelt wäre, fällt
@@ -313,16 +319,16 @@ export async function leseWoche(
     for (const a of t.aktivitaeten) a.darunter.sort(unterReihenfolge)
     t.sollAusCoachPlan = !t.tag && t.coachPlan.length > 0
     t.nochNichtBesprochen = t.tag?.eintrag.stand.schluessel === true
-      && !t.aktivitaeten.some(a => a.darunter.some(w => beschreibung(w.eintrag.art)?.bespricht))
+      && !t.aktivitaeten.some(a => a.darunter.some(w => beschreibung(w.eintrag.art).bespricht))
   }
 
   const ausFrueherenWochen = eintraege
-    .filter(e => beschreibung(e.art)?.inSpaeterenWochen && e.stand.status === 'aktiv' && e.stand.woche !== null && e.stand.woche < kw)
+    .filter(e => beschreibung(e.art).inSpaeterenWochen && e.stand.status === 'aktiv' && e.stand.woche !== null && e.stand.woche < kw)
     .sort((a, b) => lieferGruppe(a.art).reihenfolge - lieferGruppe(b.art).reihenfolge
       || a.stand.woche!.localeCompare(b.stand.woche!) || a.nr - b.nr)
     .map(e => ({ ...mit(e), herkunft: e.stand.woche! }))
 
-  return {
+  const woche: Omit<Woche, 'hatInhalt'> = {
     kw,
     von,
     bis,
@@ -336,9 +342,10 @@ export async function leseWoche(
     hinweise: [...new Set(ist.hinweise)],
     block: laufenderBlock(eintraege, kw),
     termine: eintraege
-      .filter(e => beschreibung(e.art)?.zeitraumInTagen && geltend(e) && terminBeruehrt(e.stand, von, bis))
+      .filter(e => beschreibung(e.art).zeitraumInTagen && geltend(e) && terminBeruehrt(e.stand, von, bis))
       .sort((a, b) => a.stand.datum!.localeCompare(b.stand.datum!) || a.nr - b.nr),
   }
+  return { ...woche, hatInhalt: hatEigene(woche) || woche.ausFrueherenWochen.length > 0 || hatIstOderPlan(woche) }
 }
 
 /**
@@ -360,16 +367,6 @@ export async function listeWochen(db: D1Database, userId: string): Promise<strin
 // ---------------------------------------------------------------------------
 // Markdown für get_week
 // ---------------------------------------------------------------------------
-
-/** Sekunden als `H:MM:SS` bzw. `M:SS`. */
-function dauer(sekunden: number | null): string | null {
-  if (sekunden === null) return null
-  const s = Math.round(sekunden)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const rest = String(s % 60).padStart(2, '0')
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`
-}
 
 /** Nur gesetzte Teile, mit ` · ` verbunden. */
 const teile = (...liste: (string | null | false | undefined)[]) => liste.filter(Boolean).join(' · ')
@@ -418,18 +415,18 @@ function aktivitaetBlock(a: Aktivitaet, runden: boolean): string {
 }
 
 /** Hat die Woche eigene Einträge (ohne die aus früheren Wochen)? */
-function hatEigene(w: Woche): boolean {
+function hatEigene(w: Omit<Woche, 'hatInhalt'>): boolean {
   return w.kopf.length > 0 || w.uebrige.length > 0
     || w.tage.some(t => t.tag || t.darunter.length > 0 || t.ohneAktivitaet.length > 0 || t.aktivitaeten.some(a => a.darunter.length > 0))
 }
 
 /** Hat die Woche Ist, Körperdaten oder Coach-Plan? */
-function hatIstOderPlan(w: Woche): boolean {
+function hatIstOderPlan(w: Omit<Woche, 'hatInhalt'>): boolean {
   return w.tage.some(t => t.aktivitaeten.length > 0 || t.koerperdaten !== null || t.coachPlan.length > 0)
 }
 
 /** Die Fassungen der Einträge, wie `gruppiert` sie erwartet. */
-function fassungenVon(liste: WochenEintrag[]): Map<string, Fassung[]> | undefined {
+function fassungenVon(liste: EintragMitFassungen[]): Map<string, Fassung[]> | undefined {
   if (!liste.some(w => w.fassungen)) return undefined
   return new Map(liste.map(w => [w.eintrag.id, w.fassungen ?? []]))
 }
@@ -446,7 +443,7 @@ function fassungenVon(liste: WochenEintrag[]): Map<string, Fassung[]> | undefine
 export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolean } = {}): string {
   // Ein leerer Coach-Plan ist eine Auskunft (nichts eingetragen), kein leeres Ergebnis.
   const problem = w.hinweise.length > 0 || w.coachPlan.lage === 'ausgefallen' || w.coachPlan.lage === 'leer'
-  if (!hatEigene(w) && w.ausFrueherenWochen.length === 0 && !hatIstOderPlan(w) && !problem) return w.legacy ?? ''
+  if (!w.hatInhalt && !problem) return w.legacy ?? ''
 
   // Eine alte Woche ohne neue Einträge bringt ihre Soll/Ist-Tabelle schon mit: Die Tage
   // darunter verdoppelten sie nur (Issue #110, Nachtrag). Die Summe bleibt.

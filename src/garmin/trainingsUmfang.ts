@@ -14,6 +14,7 @@
  */
 
 import type { Aktivitaet } from "./formatAktivitaet.js";
+import { dauer } from "../zahl.js";
 import { isoWoche } from "./isoWoche.js";
 
 export interface WochenUmfang {
@@ -31,13 +32,6 @@ export interface WochenUmfang {
    * Zonenzeiten trug.
    */
   hr_time_in_zone_s: number[] | null;
-}
-
-function dauer(sekunden: number): string {
-  const h = Math.floor(sekunden / 3600);
-  const m = Math.floor((sekunden % 3600) / 60);
-  const s = Math.round(sekunden % 60);
-  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 /** Aktivitäten (beliebige Reihenfolge) → eine Zeile je Woche und Sportart, aufsteigend. */
@@ -76,7 +70,7 @@ export function trainingsUmfang(aktivitaeten: Aktivitaet[]): WochenUmfang[] {
     .map((z) => ({
       ...z,
       distance_km: Math.round(z.distance_km * 100) / 100,
-      duration: dauer(z.duration_s),
+      duration: dauer(z.duration_s, { stundenImmer: true }),
     }))
     .sort((a, b) => a.week.localeCompare(b.week) || a.sport.localeCompare(b.sport));
 }

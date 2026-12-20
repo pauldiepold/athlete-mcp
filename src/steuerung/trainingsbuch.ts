@@ -11,7 +11,7 @@
 import { isoWoche } from '../garmin/isoWoche'
 import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, mitSperrenGrenzen, pruefeAufruf, SPERREN_IM_UMZUG, verfahrensform, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, istArt, mitSperrenGrenzen, pruefeAufruf, SPERREN_IM_UMZUG, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
 import { terminVorbei } from './lage'
 import { grundlagenMarkdown } from './grundlagenAnhang'
@@ -128,7 +128,8 @@ export class Trainingsbuch {
       // Bei Tag und Meldung setzt der Server die Woche aus dem Datum, auch wenn ein Tag auf
       // ein anderes Datum wandert. Eine mitgeschickte Woche bleibt stehen, damit die
       // Prüfung `woche.aus-datum` sie mit dem Datum vergleichen kann.
-      const abgeleitet = wocheAusDatum(String(artDes(v)), nachher.datum)
+      const art = artDes(v)
+      const abgeleitet = istArt(art) ? wocheAusDatum(art, nachher.datum) : null
       if (abgeleitet && !gesetzt(eingabe.woche)) nachher.woche = abgeleitet
       return v
     })
@@ -136,7 +137,8 @@ export class Trainingsbuch {
     // Bei der Bewertung setzt der Server Datum und Woche aus der Aktivität im Archiv, bei
     // jeder Fassung neu: Wandert sie auf eine andere Aktivität, wandert sie mit.
     await Promise.all(vorhaben.map(async (v) => {
-      if (!beschreibung(String(artDes(v)))?.datumAusAktivitaet) return
+      const art = artDes(v)
+      if (!istArt(art) || !beschreibung(art).datumAusAktivitaet) return
       const id = v.nachher.aktivitaet_id
       if (!Number.isInteger(id) || (id as number) <= 0) return
       const datum = await this.aktivitaetDatum(id as number)
@@ -382,13 +384,13 @@ function eintraegeAmStueck(angelegt: Eintrag[]): string {
  */
 function pruefliste(angelegt: Eintrag[]): string {
   const sperren = angelegt.filter(e => e.stand.sperre).length
-  const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
+  const stand = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
   return [
     'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Umzugsanleitung:',
     '- **Doppelungen** nach „Jede Aussage nur einmal“.',
     '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt, '
     + 'außer der Fehler ist trotz der Regel wiederholt passiert (mindestens zweimal).',
-    `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
+    `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${stand} Nimm bei den schwächsten die Sperre zurück.` : stand}`,
     'Korrekturen und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf.',
   ].join('\n')
 }
