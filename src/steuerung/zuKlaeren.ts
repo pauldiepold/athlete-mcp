@@ -5,7 +5,7 @@
  *
  * Welche Hinweise an welcher Art hängen, steht in der Art-Registry (`zuKlaeren` je Art,
  * ADR-0015); hier steht nur, wie jeder Hinweis gerechnet wird. Der Hinweis auf lange
- * Vorgeschlagenes gilt für jede Art.
+ * Vorgeschlagenes gilt für jede Art, das fällige *Aufräumen* dem Buch als Ganzem.
  *
  * Rein: kein D1, keine Uhr. „Heute“ kommt als Berliner Kalendertag herein, Kalenderwoche
  * und Frist dazu aus `isoWoche`, dem einen Ort dieser Rechnung (CONTEXT-MAP).
@@ -16,9 +16,26 @@ import { ARTEN_BESCHRIEBEN } from './arten'
 import { blockLage } from './blockLage'
 import type { Eintrag, Fassung, ZuKlaerenHinweis } from './arten'
 import { standDatum } from './lieferformat'
+import { zahl } from '../zahl'
 
-/** Nach so vielen Tagen ist ein Vorschlag liegen geblieben. */
-export const VORGESCHLAGEN_HOECHSTENS_TAGE = 14
+/**
+ * Nach so vielen Tagen ist ein Vorschlag liegen geblieben. Eine Woche: Ein Vorschlag, der
+ * länger nicht gilt, steuert nichts mehr und verstopft nur den Anhang (Abnahme vor dem
+ * prod-Release, Dezember 2026; bis dahin 14).
+ */
+export const VORGESCHLAGEN_HOECHSTENS_TAGE = 7
+
+/** So viele Tage nach dem letzten *Aufräumen* ist das nächste fällig. */
+export const AUFRAEUMEN_NACH_TAGEN = 14
+
+/**
+ * Sind die Grundlagen im Anhang von `get_playbook` (kompakt, ohne *Zu klären* und Sperren)
+ * länger als so viele Zeichen, ist das *Aufräumen* fällig, bei jedem Chat, bis sie darunter
+ * liegen. Pauls Buch hatte direkt nach dem Umzug rund 17.000 Zeichen; die Grenze lässt ihm
+ * Luft für ein, zwei Blöcke, greift aber, bevor der Anhang den Kontext eines Chats spürbar
+ * füllt und Doppelungen sich festsetzen.
+ */
+export const GRUNDLAGEN_HOECHSTENS_ZEICHEN = 20_000
 
 /** Was die Hinweise brauchen: das ganze Buch des Athleten und den heutigen Tag. */
 interface Lage {
@@ -26,6 +43,15 @@ interface Lage {
   fassungen: Map<string, Fassung[]>
   /** Heute in Berlin, `YYYY-MM-DD`. */
   heute: string
+}
+
+/** Was *Zu klären* über das Buch hinaus wissen muss und nicht selbst rechnet. */
+export interface Umfang {
+  /**
+   * Die Länge der Grundlagen im Anhang von `get_playbook` in Zeichen, ohne *Zu klären*
+   * selbst (das steht auch im Anhang und machte die Rechnung kreisförmig).
+   */
+  grundlagenZeichen: number
 }
 
 /** Je Hinweis der Registry: aus einem Eintrag dieser Art eine Zeile, oder nichts. */
@@ -83,10 +109,35 @@ function vorgeschlagenSeit(fassungen: Fassung[]): string | null {
 }
 
 /**
- * Die Zeilen unter *Zu klären*, je eine je Hinweis: erst die Hinweise der Arten in der
- * Reihenfolge der Registry, dann lange Vorgeschlagenes. Leer, wenn nichts zu klären ist.
+ * Ist das *Aufräumen* fällig? Ja, wenn das letzte mindestens `AUFRAEUMEN_NACH_TAGEN` her ist
+ * (ohne eines zählt der Tag der ersten Fassung der Konfiguration, damit es nicht gleich
+ * nach dem Umzug fällig ist) oder die Grundlagen länger sind als
+ * `GRUNDLAGEN_HOECHSTENS_ZEICHEN`. Ohne Konfiguration zählt nur die Länge. Eine Zeile mit
+ * den Gründen, oder nichts.
  */
-export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]>, heute: string): string[] {
+function aufraeumenFaellig({ eintraege, fassungen, heute }: Lage, { grundlagenZeichen }: Umfang): string | null {
+  const gruende: string[] = []
+  const konfiguration = eintraege.find(e => e.art === 'konfiguration' && e.stand.status !== 'verworfen')
+  const erste = konfiguration ? fassungen.get(konfiguration.id)?.[0] : undefined
+  const seit = konfiguration?.stand.aufgeraeumt ?? (erste ? standDatum(erste.zeitpunkt) : null)
+  if (seit && seit <= tageVor(heute, AUFRAEUMEN_NACH_TAGEN)) {
+    gruende.push(konfiguration!.stand.aufgeraeumt
+      ? `Zuletzt aufgeräumt am ${seit}, vor mindestens ${AUFRAEUMEN_NACH_TAGEN} Tagen.`
+      : `Das Buch wurde noch nie aufgeräumt, die Konfiguration besteht seit ${seit}, also seit mindestens ${AUFRAEUMEN_NACH_TAGEN} Tagen.`)
+  }
+  if (grundlagenZeichen > GRUNDLAGEN_HOECHSTENS_ZEICHEN) {
+    gruende.push(`Die Grundlagen im Anhang sind ${zahl(grundlagenZeichen)} Zeichen lang, die Grenze ist ${zahl(GRUNDLAGEN_HOECHSTENS_ZEICHEN)}.`)
+  }
+  if (gruende.length === 0) return null
+  return `Aufräumen fällig: ${gruende.join(' ')} Schlag es dem Athleten vor und geh nach dem Abschnitt „Aufräumen“ im Verfahren vor.`
+}
+
+/**
+ * Die Zeilen unter *Zu klären*, je eine je Hinweis: erst die Hinweise der Arten in der
+ * Reihenfolge der Registry, dann lange Vorgeschlagenes, zuletzt ein fälliges Aufräumen.
+ * Leer, wenn nichts zu klären ist.
+ */
+export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]>, heute: string, umfang: Umfang): string[] {
   const lage: Lage = { eintraege, fassungen, heute }
   const zeilen: string[] = []
 
@@ -106,6 +157,9 @@ export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]
       zeilen.push(`„${e.stand.titel}“ (${e.id}, ${e.art}) ist seit ${seit} vorgeschlagen. Mit dem Athleten annehmen oder verwerfen.`)
     }
   }
+
+  const aufraeumen = aufraeumenFaellig(lage, umfang)
+  if (aufraeumen) zeilen.push(aufraeumen)
 
   return zeilen
 }

@@ -80,6 +80,7 @@ export const FELDER = [
   'distanz_km',
   'zielzeit',
   'ergebnis',
+  'aufgeraeumt',
   'schluessel',
   'sperre',
 ] as const
@@ -107,6 +108,8 @@ export interface Stand {
   zielzeit: string | null
   /** Ergebnis eines gelaufenen Rennens, `H:MM:SS` oder `M:SS`. */
   ergebnis: string | null
+  /** Der Tag des letzten *Aufräumens*, `YYYY-MM-DD`; nur an der Konfiguration. */
+  aufgeraeumt: string | null
   schluessel: boolean
   sperre: boolean
 }
@@ -244,14 +247,15 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
    * Konfiguration: wie dieser Athlet arbeitet (Coach ja/nein und woher der Plan kommt,
    * Zielrennen, Nebenrennen). Höchstens eine: Das Verfahren folgt ihr, zwei widersprüchliche
    * Konfigurationen ließen offen, welcher. Keine Woche und kein Block, sie gilt, bis sie
-   * sich ändert — dann als neue Fassung.
+   * sich ändert — dann als neue Fassung. Sie trägt den Tag des letzten *Aufräumens*
+   * (`aufgeraeumt`), aus dem *Zu klären* rechnet, wann das nächste fällig ist.
    */
   konfiguration: {
     bezeichnung: 'Konfiguration',
     bedeutung: 'Coach ja/nein, Planquelle, Ziel- und Nebenrennen',
     gruppe: 'Konfiguration',
     reihenfolge: 10,
-    felder: GRUNDFELDER,
+    felder: { ...GRUNDFELDER, aufgeraeumt: 'erlaubt' },
     sperrbar: false,
     imVerfahren: 'voll',
     hoechstens: 1,
@@ -818,6 +822,10 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
   },
   zielzeit: LAUFZEIT,
   ergebnis: LAUFZEIT,
+  aufgeraeumt: {
+    gilt: istKalendertag,
+    satz: 'Der Tag des Aufräumens hat die Form YYYY-MM-DD und ist ein Tag im Kalender, z. B. 2026-12-20.',
+  },
 }
 
 /**

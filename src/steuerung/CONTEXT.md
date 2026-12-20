@@ -53,7 +53,7 @@ Ein Stand eines Eintrags. Jede Änderung legt eine neue Fassung an, die neueste 
 _Avoid_: Version (im Gespräch erlaubt), Verlauf (ist die Messkurve einer Aktivität), Revision
 
 **Status**:
-vorgeschlagen · aktiv · erledigt · verworfen. *Vorgeschlagen* ist, was Claude anregt und der Athlet noch nicht angenommen hat. *Erledigt* galt und gilt nicht mehr, ohne widerlegt zu sein, und darf wieder aktiv werden. *Verworfen* ist widerlegt oder zurückgenommen, mit Warum.
+vorgeschlagen · aktiv · erledigt · verworfen. *Vorgeschlagen* ist, was Claude anregt und der Athlet noch nicht angenommen hat; es gilt noch nicht, Claude richtet nichts danach aus. *Erledigt* galt und gilt nicht mehr, ohne widerlegt zu sein, und darf wieder aktiv werden. *Verworfen* ist widerlegt oder zurückgenommen, mit Warum.
 _Avoid_: abgeschlossen, ersetzt, zurückgezogen
 
 **Urheber**:
@@ -61,7 +61,7 @@ Wessen Aussage oder Vorgabe ein Eintrag ist: Athlet · Coach · Claude · Dritte
 _Avoid_: gemeinsam (als Urheber)
 
 **Sperre**:
-Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Höchstens zehn je Athlet, nur ihr Titel geht ins Verfahren. Der Titel muss deshalb für sich verständlich sein. Wird ein gesperrter Eintrag wieder aktiv, fällt die Sperre weg. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
+Das Merkmal an einem verworfenen Eintrag, das Claude daran hindern soll, denselben Fehler zu wiederholen. Gesetzt, wenn ein Fehler zum zweiten Mal passiert oder der Athlet es verlangt. Deckt eine Regel oder das Profil den Fehler schon positiv ab, braucht es keine Sperre, außer er ist trotz der Regel wiederholt passiert (mindestens zweimal). Höchstens zehn je Athlet, nur ihr Titel geht ins Verfahren. Der Titel muss deshalb für sich verständlich sein. Wird ein gesperrter Eintrag wieder aktiv, fällt die Sperre weg. Die **Sperrliste** ist die Menge der gesperrten Einträge und wird nicht als eigenes Dokument geführt.
 _Avoid_: Verbotsliste
 
 **Block**:
@@ -94,12 +94,12 @@ Claudes Urteil über eine Aktivität: Soll gegen Ist, welche Zahl gilt, Ampel-Er
 _Avoid_: Auswertung, Fazit, Einordnung
 
 **Meldung**:
-Eine Aussage zu einem Zeitpunkt, meist vom Athleten: wie sich eine Einheit angefühlt hat, wie er geschlafen hat. Sie wird nicht überarbeitet, denn gegen sie prüft Claude.
+Eine Aussage zu einem Zeitpunkt, meist vom Athleten: wie sich eine Einheit angefühlt hat, wie er geschlafen hat. Sie wird nicht überarbeitet, denn gegen sie prüft Claude. Ihr Titel ist nur ein Etikett, die Worte des Athleten stehen unverändert im Text.
 _Avoid_: Subjektiv, Feedback, Notiz
 
 **Legacy**:
 Grundlagen oder Wochen im alten Markdown-Format. Legacy-Grundlagen zieht Claude einmalig in Einträge um (der **Umzug**, [ADR-0014](../../docs/adr/0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)). Alte Wochen bleiben Legacy. Die Woche, in der umgestellt wird, ist beides: Ihr altes Markdown bleibt stehen, neue Einträge kommen daneben.
-Der Umzug ist erst **abgeschlossen**, wenn Claude es im letzten Schreibaufruf ausdrücklich meldet (`umzug_abgeschlossen: true`, die Liste darf dann leer sein). Bis dahin liefert die Verfahrensantwort die Legacy-Grundlagen, die Umzugsanleitung (`verfahren/umzug.md`), die Liste der Legacy-Wochen und die schon angelegten Einträge, damit ein neuer Chat fortsetzen kann (#95). Sind schon Einträge angelegt, steht im Umzug vor ihnen eine Prüfliste für den Abschluss: Doppelungen, Sperren, die nur eine Regel verneinen, und die Zahl der Sperren. `get_training_foundations` ist im Umzug der Prüfschritt und liefert nur die Prüfliste und die angelegten Einträge, nicht noch einmal Anleitung und Legacy-Grundlagen. Steigt ein Chat nicht über die Verfahren ein, beginnt `get_week` bis zum Abschluss mit einem Umzugshinweis, der auf `get_playbook` verweist (#110); die Schreib-Antwort trägt ihn nicht, sie käme beim Umzug Stufe für Stufe. Der Umzug hat Vorrang: Eine Frage des Athleten beantwortet Claude vorher nur lesend, geschrieben wird erst nach dem Abschluss, das Beantwortete dann auch. Angekündigt wird er mit dem Namen des Operators (`BETREIBER_NAME`), die einzige Nutzerfläche, die ihn nennt. Danach sind die Legacy-Grundlagen nur noch auf Wunsch abrufbar: `get_training_foundations` mit `legacy: true`.
+Der Umzug ist erst **abgeschlossen**, wenn Claude es im letzten Schreibaufruf ausdrücklich meldet (`umzug_abgeschlossen: true`, die Liste darf dann leer sein). Bis dahin liefert die Verfahrensantwort die Legacy-Grundlagen, die Umzugsanleitung (`verfahren/umzug.md`), die Liste der Legacy-Wochen und die schon angelegten Einträge, damit ein neuer Chat fortsetzen kann (#95). Sind schon Einträge angelegt, steht im Umzug vor ihnen eine Prüfliste für den Abschluss: Doppelungen, Sperren, die nur eine Regel verneinen (außer bei einem trotz Regel wiederholten Fehler), und die Zahl der Sperren. `get_training_foundations` ist im Umzug der Prüfschritt und liefert nur die Prüfliste und die angelegten Einträge, nicht noch einmal Anleitung und Legacy-Grundlagen. Steigt ein Chat nicht über die Verfahren ein, beginnt `get_week` bis zum Abschluss mit einem Umzugshinweis, der auf `get_playbook` verweist (#110); die Schreib-Antwort trägt ihn nicht, sie käme beim Umzug Stufe für Stufe. Der Umzug hat Vorrang: Eine Frage des Athleten beantwortet Claude vorher nur lesend, geschrieben wird erst nach dem Abschluss, das Beantwortete dann auch. Angekündigt wird er mit dem Namen des Operators (`BETREIBER_NAME`), die einzige Nutzerfläche, die ihn nennt. Danach sind die Legacy-Grundlagen nur noch auf Wunsch abrufbar: `get_training_foundations` mit `legacy: true`.
 Neuer Legacy-Bestand entsteht nicht mehr: Die alten Schreib-Tools `set_training_profile` und `set_week` sind seit #97 entfernt. Neue Tools erscheinen ohne Neueinrichtung des Connectors (geprüft in #89), Hinweis-Stummel braucht es deshalb nicht.
 _Avoid_: Altdaten, Migration (es gibt kein Skript)
 
@@ -111,8 +111,13 @@ Nach außen heißen sie `get_playbook` und `get_playbook_onboarding`: Tool-Namen
 _Avoid_: Skill, Prompt, Anleitung (das ist die Fläche für den Menschen), Playbook (nur der Tool-Name)
 
 **Zu klären**:
-Ein kurzer Block in der Verfahrensantwort, den der Server berechnet: was im Buch aufgeräumt werden muss, z. B. ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis (Feld `ergebnis`), eine vergangene Woche, deren Wochenkopf nicht erledigt ist, oder ein Eintrag, der lange *vorgeschlagen* ist. Er hält das Buch sauber, ohne dass Claude von selbst daran denken muss.
+Ein kurzer Block in der Verfahrensantwort, den der Server berechnet: was im Buch aufgeräumt werden muss, z. B. ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis (Feld `ergebnis`), eine vergangene Woche, deren Wochenkopf nicht erledigt ist, ein Eintrag, der länger als eine Woche *vorgeschlagen* ist, oder ein fälliges *Aufräumen*. Er hält das Buch sauber, ohne dass Claude von selbst daran denken muss. Claude spricht ihn in jedem Trainingschat an, höchstens zwei Punkte, am Ende der Antwort.
 _Avoid_: Warnungen, Aufgaben
+
+**Aufräumen**:
+Claude geht alle Grundlagen ganz durch und verdichtet sie: Doppelungen auflösen (jede Aussage nur einmal), Veraltetes erledigen oder verwerfen, Sperren zurücknehmen, die nur verneinen, was eine Regel sagt (außer bei einem trotz Regel wiederholten Fehler), zu lange Einträge kürzen und Trainingsfakten aus Claudes eigenem Gedächtnis zum Löschen anbieten. Claude zeigt die geplanten Änderungen zuerst in wenigen Sätzen und schreibt erst nach der Antwort des Athleten, jede Änderung als neue Fassung mit Warum. Zum Schluss trägt es den Tag an der Konfiguration ein (`aufgeraeumt`).
+Ausgelöst vom Athleten („Räum mein Trainingsbuch auf“, auch als Hinweis auf der Startseite), beim Blockwechsel oder über *Zu klären*: Fällig ist es 14 Tage nach dem letzten Aufräumen (ohne eines nach der ersten Fassung der Konfiguration) und, solange die Grundlagen im Anhang von `get_playbook` länger als 20.000 Zeichen sind, in jedem Chat.
+_Avoid_: Bereinigung, Migration, Review
 
 **Onboarding**:
 Das einmalige Verfahren vom leeren Store zum ersten Steuerungsplan (Issue #50): Zustand über die vorhandenen Tools lesen, einmal inhaltlich interviewen (Zielrennen, Form, Phase), Starter-Plan schreiben, die Weboberfläche erklären (Startseite, Trainingsbuch, Körperdaten), in einen **neuen** Chat übergeben. Das Technische — Verbindungen, Zugangsdaten — bleibt in der Weboberfläche; das Verfahren fragt **nie** danach. Sein Auslöser ist eng: der `STARTSATZ` aus `startsatz.ts`, den die Einrichtung zum Kopieren anbietet, plus der leere Plan als objektives Merkmal.

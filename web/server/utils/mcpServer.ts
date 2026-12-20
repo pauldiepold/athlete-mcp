@@ -102,9 +102,12 @@ const PLAN_HINT =
 
 const BODY_HINT =
   'Liefert rohe KÖRPERDATEN aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body ' +
-  'Battery, VO2max beim Laufen) — den täglichen physiologischen Zustand. Training ' +
+  'Battery, VO2max beim Laufen) — den täglichen physiologischen Zustand. Standardmäßig ' +
+  'kompakt: je Tag eine Zeile wie in get_week (Ruhepuls, HRV, Schlaf, Stress, Body Battery), ' +
+  'Tage ohne Daten als „keine Daten“. Mit `details: true` das volle JSON je Tag, für ' +
+  'Body-Battery-Ereignisse, Schlafphasen, HRV-Baseline und VO2max. Training ' +
   'Readiness und Hauttemperatur liefert Garmin über diesen Zugang nicht; ältere Tage ' +
-  'können sie noch tragen. ' +
+  'können sie im JSON noch tragen. ' +
   'Das sind NICHT die absolvierten Aktivitäten (die liefert get_activities) und NICHT der geplante ' +
   'Trainingsinhalt (Final Surge), sondern Rohwerte ohne interpretierte Tagesform.'
 
@@ -247,7 +250,6 @@ function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
  * und upserten. Was dabei passiert, steht in `garminToolAntwort`.
  */
 function registerGarmin(server: McpServer, kontext: McpKontext): void {
-  const fetchRange = (start: string, end: string) => garminKoerperdatenAntwort(kontext, start, end)
 
   // Ein Tool für Tag und Zeitraum: Ohne Enddatum ist es der eine Tag.
   server.registerTool(
@@ -259,10 +261,12 @@ function registerGarmin(server: McpServer, kontext: McpKontext): void {
       inputSchema: strikt({
         start_date: DATUM_SCHEMA.describe('Startdatum YYYY-MM-DD (inklusive)'),
         end_date: DATUM_SCHEMA.optional().describe('Enddatum YYYY-MM-DD (inklusive), Default Startdatum'),
+        details: z.boolean().default(false).describe('Volles JSON je Tag statt einer Zeile (Default: nein)'),
       }),
     },
-    mitVerfahrenszeile(({ start_date, end_date }) =>
-      imZeitraum(start_date, end_date ?? start_date, HOECHSTSPANNE_TAGE.koerperdaten, fetchRange)),
+    mitVerfahrenszeile(({ start_date, end_date, details }) =>
+      imZeitraum(start_date, end_date ?? start_date, HOECHSTSPANNE_TAGE.koerperdaten,
+        (start, end) => garminKoerperdatenAntwort(kontext, start, end, { details }))),
   )
 }
 
@@ -511,6 +515,7 @@ const EINTRAG_SCHEMA = z.looseObject({
   distanz_km: eintragsFeld(z.number(), `Distanz in km als Zahl, z. B. 21.1 (bei ${artenMit(b => b.felder.distanz_km !== undefined)}).`),
   zielzeit: eintragsFeld(z.string(), `Zielzeit als H:MM:SS oder M:SS (bei ${artenMit(b => b.felder.zielzeit !== undefined)}).`),
   ergebnis: eintragsFeld(z.string(), `Gelaufene Zeit als H:MM:SS oder M:SS, nach dem Rennen als neue Fassung (bei ${artenMit(b => b.felder.ergebnis !== undefined)}).`),
+  aufgeraeumt: eintragsFeld(z.string(), `Tag des letzten Aufräumens der Grundlagen, YYYY-MM-DD (bei ${artenMit(b => b.felder.aufgeraeumt !== undefined)}).`),
   schluessel: eintragsFeld(z.boolean(), `Markiert eine Schlüsseleinheit (bei ${artenMit(b => b.felder.schluessel !== undefined)}).`),
   sperre: eintragsFeld(z.boolean(), `Sperrt einen verworfenen Eintrag als Fehler, den du nicht wiederholst. Höchstens ${HOECHSTENS_SPERREN}.`),
   warum: z.string().optional().meta({ description: 'Ab der zweiten Fassung Pflicht: was sich ändert und weshalb, kurz.' }),

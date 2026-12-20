@@ -31,9 +31,12 @@ import { tageMitAktivitaet } from '../garmin/aktivitaetArchive'
 import { LAUF_SPORT, sportName } from '../garmin/formatAktivitaet'
 import type { Aktivitaet } from '../garmin/formatAktivitaet'
 import type { Koerperdaten } from '../garmin/formatKoerperdaten'
+import { koerperdatenKurz, koerperZeile } from '../garmin/koerperdatenZeile'
+import type { KoerperdatenKurz } from '../garmin/koerperdatenZeile'
 import { isoWoche, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
 import { trainingsUmfang } from '../garmin/trainingsUmfang'
 import { unvollstaendigMarke } from '../garmin/unvollstaendigeWochen'
+import { kmText as km, zahl } from '../zahl'
 import type { WochenUmfang } from '../garmin/trainingsUmfang'
 import { beschreibung, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
@@ -41,6 +44,8 @@ import { eintragsBlock, gruppiert } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN } from './trainingsbuch'
 import { TrainingsbuchStore } from './trainingsbuchStore'
+
+export type { KoerperdatenKurz }
 
 /** Das Ist eines Zeitraums aus dem Garmin-Kontext, samt Hinweisen für Claude. */
 export interface IstDesZeitraums {
@@ -78,19 +83,6 @@ export interface WochenEintrag {
 export interface AktivitaetDerWoche {
   aktivitaet: Aktivitaet
   darunter: WochenEintrag[]
-}
-
-/** Die Körperdaten eines Tages in kompakter Form, nicht das volle JSON. */
-export interface KoerperdatenKurz {
-  ruhepuls: number | null
-  hrv: number | null
-  hrv_wochenschnitt: number | null
-  hrv_status: string | null
-  schlaf_s: number | null
-  schlaf_score: number | null
-  stress: number | null
-  body_battery_geladen: number | null
-  body_battery_verbraucht: number | null
 }
 
 /** Ein Kalendertag der Woche. */
@@ -227,20 +219,6 @@ const unterReihenfolge = (a: WochenEintrag, b: WochenEintrag) =>
   || String(a.eintrag.stand.datum).localeCompare(String(b.eintrag.stand.datum))
   || a.eintrag.nr - b.eintrag.nr
 
-function kurz(k: Koerperdaten): KoerperdatenKurz {
-  return {
-    ruhepuls: k.sleep?.resting_heart_rate ?? null,
-    hrv: k.hrv?.last_night_avg ?? null,
-    hrv_wochenschnitt: k.hrv?.weekly_avg ?? null,
-    hrv_status: k.hrv?.status ?? null,
-    schlaf_s: k.sleep?.duration_seconds ?? null,
-    schlaf_score: k.sleep?.score ?? null,
-    stress: k.stress?.avg ?? null,
-    body_battery_geladen: k.body_battery?.charged ?? null,
-    body_battery_verbraucht: k.body_battery?.drained ?? null,
-  }
-}
-
 /**
  * Setzt die Woche `kw` (`YYYY-Www`) des Athleten zusammen. Ist und Coach-Plan kommen
  * über `quellen`, parallel zu den Einträgen. Mit `fassungen` trägt jeder Eintrag seine
@@ -270,7 +248,7 @@ export async function leseWoche(
     const wochentag = WOCHENTAGE[i]!
     const koerper = koerperNachDatum.get(datum)
     // Ein Tag ohne einen einzigen Wert (Uhr nicht getragen) hat keine Körperdaten.
-    const k = koerper ? kurz(koerper) : null
+    const k = koerper ? koerperdatenKurz(koerper) : null
     return {
       datum,
       wochentag,
@@ -365,33 +343,10 @@ function dauer(sekunden: number | null): string | null {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`
 }
 
-/** Sekunden Schlaf als `H:MM h`. */
-function stunden(sekunden: number | null): string | null {
-  if (sekunden === null) return null
-  const m = Math.round(sekunden / 60)
-  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`
-}
-
-const km = (wert: number) => `${wert.toFixed(2)} km`
-
 /** Nur gesetzte Teile, mit ` · ` verbunden. */
 const teile = (...liste: (string | null | false | undefined)[]) => liste.filter(Boolean).join(' · ')
 
-/** Eine Zeile Körperdaten: Ruhepuls, HRV, Schlaf, Stress, Body Battery. */
-function koerperZeile(k: KoerperdatenKurz): string | null {
-  const hrvZusatz = teile(k.hrv_wochenschnitt !== null && `Wochenschnitt ${k.hrv_wochenschnitt}`, k.hrv_status)
-  const zeile = teile(
-    k.ruhepuls !== null && `Ruhepuls ${k.ruhepuls}`,
-    k.hrv !== null && `HRV ${k.hrv}${hrvZusatz ? ` (${hrvZusatz})` : ''}`,
-    k.schlaf_s !== null && `Schlaf ${stunden(k.schlaf_s)}${k.schlaf_score !== null ? `, Score ${k.schlaf_score}` : ''}`,
-    k.stress !== null && `Stress Ø ${k.stress}`,
-    (k.body_battery_geladen !== null || k.body_battery_verbraucht !== null)
-    && `Body Battery +${k.body_battery_geladen ?? '?'}/−${k.body_battery_verbraucht ?? '?'}`,
-  )
-  return zeile ? `Körperdaten: ${zeile}` : null
-}
-
-/** Eine Zeile der Wochensumme: `Laufen: 4 · 34.34 km · 3:04:41`. */
+/** Eine Zeile der Wochensumme: `Laufen: 4 · 34,3 km · 3:04:41`. */
 function summenZeile(s: SportSumme): string {
   return `${s.sport}: ${teile(String(s.aktivitaeten), km(s.distanz_km), dauer(s.dauer_s))}`
 }
@@ -417,7 +372,7 @@ function aktivitaetBlock(a: Aktivitaet, runden: boolean): string {
     a.max_hr !== null && `max HF ${a.max_hr}`,
     a.elevation_gain_m !== null && a.elevation_gain_m > 0 && `${a.elevation_gain_m} Hm`,
     (a.training_effect_aerobic !== null || a.training_effect_anaerobic !== null)
-    && `TE ${a.training_effect_aerobic ?? '–'}/${a.training_effect_anaerobic ?? '–'}`,
+    && `TE ${a.training_effect_aerobic === null ? '–' : zahl(a.training_effect_aerobic)}/${a.training_effect_anaerobic === null ? '–' : zahl(a.training_effect_anaerobic)}`,
     a.rpe !== null && `RPE ${a.rpe}`,
     a.feel !== null && `Feel ${a.feel}`,
   )
@@ -427,7 +382,7 @@ function aktivitaetBlock(a: Aktivitaet, runden: boolean): string {
   const tabelle = [
     '| Runde | km | Zeit | Pace | Ø HF | Intensität |',
     '|---|---|---|---|---|---|',
-    ...a.laps.map(r => `| ${r.nr} | ${r.distance_km ?? '–'} | ${dauer(r.duration_s) ?? '–'} | ${r.pace ?? '–'} | ${r.avg_hr ?? '–'} | ${r.intensity ?? '–'} |`),
+    ...a.laps.map(r => `| ${r.nr} | ${r.distance_km === null ? '–' : zahl(r.distance_km, 2)} | ${dauer(r.duration_s) ?? '–'} | ${r.pace ?? '–'} | ${r.avg_hr ?? '–'} | ${r.intensity ?? '–'} |`),
   ]
   return `${kopf}\n\n${tabelle.join('\n')}`
 }
@@ -492,7 +447,7 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
       // Kein „Soll: der Coach-Plan“ je Tag: Die Standardregel steht im Verfahren, die Zeile
       // war in einer Woche mit Coach-Plan siebenmal da (Issue #110, Nachtrag).
       ...t.coachPlan.map(coachZeile),
-      ...(t.koerperdaten ? [koerperZeile(t.koerperdaten)].filter((z): z is string => z !== null) : []),
+      ...(t.koerperdaten ? [koerperZeile(t.koerperdaten)].filter((z): z is string => z !== null).map(z => `Körperdaten: ${z}`) : []),
     ]
     const bloecke: string[] = []
     if (t.tag) bloecke.push(eintragsBlock(t.tag.eintrag, t.tag.fassungen))

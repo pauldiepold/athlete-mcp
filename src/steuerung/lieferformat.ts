@@ -15,6 +15,7 @@
  *     RHR ≤ 53 und HRV-Wochenschnitt ≥ 37 …
  */
 
+import { zahl } from '../zahl'
 import { datumInBerlin } from '../zeitzone'
 import { FELDER, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung, Stand, Status } from './arten'
@@ -129,7 +130,7 @@ export function kompakteZeile(e: Eintrag, { lage, mitArt = false }: Kopfzusatz &
   if (s.datum) teile.push(s.datum)
   if (s.von_kw && s.bis_kw) teile.push(`${s.von_kw}–${s.bis_kw}`)
   if (lage) teile.push(lage)
-  if (s.distanz_km !== null) teile.push(`${String(s.distanz_km).replace('.', ',')} km`)
+  if (s.distanz_km !== null) teile.push(`${zahl(s.distanz_km)} km`)
   if (s.zielzeit) teile.push(`Ziel ${s.zielzeit}`)
   if (s.ergebnis) teile.push(`Ergebnis ${s.ergebnis}`)
   if (s.status !== 'aktiv') teile.push(s.status)

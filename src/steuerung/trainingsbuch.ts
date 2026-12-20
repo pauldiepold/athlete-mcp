@@ -317,12 +317,16 @@ export class Trainingsbuch {
       this.store.fassungen(this.userId),
     ])
     const heute = datumInBerlin(this.jetzt())
-    const klaeren = zuKlaeren(eintraege, fassungen, heute)
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
       && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
       && verfahrensform(e.art) !== false,
     )
+    const kw = isoWoche(heute)
+    // Gemessen wird immer die kompakte Form, wie sie in get_playbook steht: auch
+    // get_training_foundations nennt so dieselbe Länge (Glossar *Aufräumen*).
+    const kompaktGrundlagen = grundlagen.length > 0 ? grundlagenMarkdown(grundlagen, { kw, kompakt: true }) : ''
+    const klaeren = zuKlaeren(eintraege, fassungen, heute, { grundlagenZeichen: kompaktGrundlagen.length })
     const sperren = eintraege.filter(e => e.stand.sperre)
     if (klaeren.length === 0 && grundlagen.length === 0 && sperren.length === 0) return null
 
@@ -336,12 +340,12 @@ export class Trainingsbuch {
     if (klaeren.length > 0) {
       teile.push(
         '## Zu klären',
-        'Was im Trainingsbuch liegen geblieben ist. Sprich es im Gespräch an, wenn es passt, '
-        + 'und schreib erst, wenn der Athlet geantwortet hat:\n'
+        'Was im Trainingsbuch liegen geblieben ist. Sprich in jedem Trainingschat höchstens zwei Punkte '
+        + 'am Ende deiner Antwort an, solange welche da sind, und schreib erst, wenn der Athlet geantwortet hat:\n'
         + klaeren.map(z => `- ${z}`).join('\n'),
       )
     }
-    if (grundlagen.length > 0) teile.push(grundlagenMarkdown(grundlagen, { kw: isoWoche(heute), kompakt }))
+    if (grundlagen.length > 0) teile.push(kompakt ? kompaktGrundlagen : grundlagenMarkdown(grundlagen, { kw, kompakt }))
     if (sperren.length > 0) {
       teile.push(
         '## Sperren',
@@ -381,7 +385,8 @@ function pruefliste(angelegt: Eintrag[]): string {
   return [
     'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Umzugsanleitung:',
     '- **Doppelungen** nach „Jede Aussage nur einmal“.',
-    '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt.',
+    '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt, '
+    + 'außer der Fehler ist trotz der Regel wiederholt passiert (mindestens zweimal).',
     `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
     'Korrekturen und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf.',
   ].join('\n')

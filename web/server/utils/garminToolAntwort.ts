@@ -21,6 +21,7 @@ import type { Aktivitaet } from '@shared/garmin/formatAktivitaet'
 import type { GarminEintrag, GarminZugang } from '@shared/garmin/garminZugang'
 import { ablaufHinweisFaellig, keyAbgelaufenAm, keyLaeuftAb } from '@shared/garmin/keyAblauf'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
+import { koerperdatenTageszeilen } from '@shared/garmin/koerperdatenZeile'
 import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
 import { getKoerperdatenRange } from '@shared/garmin/koerperdatenReadThrough'
 import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
@@ -209,11 +210,26 @@ export function heute({ jetzt }: Pick<McpKontext, 'jetzt'>): string {
   return datumInBerlin(jetzt ? jetzt() : new Date())
 }
 
-/** Die Körperdaten für [start, end] als Antwort eines Garmin-Tools. */
-export async function garminKoerperdatenAntwort(kontext: McpKontext, start: string, end: string) {
+/** Der Satz über den Tageszeilen von `get_body_metrics`: was da steht und was `details` bringt. */
+const TAGESZEILEN_KOPF = 'Körperdaten je Tag, eine Zeile wie in get_week. Body-Battery-Ereignisse, Schlafphasen, '
+  + 'HRV-Baseline und VO2max liefert `details: true` als JSON.'
+
+/**
+ * Die Körperdaten für [start, end] als Antwort eines Garmin-Tools: standardmäßig je Tag
+ * eine Zeile (`koerperdatenTageszeilen`, dieselbe wie in `get_week`), mit `details` das
+ * volle JSON. Die Hinweise stehen in beiden Formen vorne.
+ */
+export async function garminKoerperdatenAntwort(kontext: McpKontext, start: string, end: string, { details = false } = {}) {
   const { hinweise, koerperdaten, ohneKey } = await garminKoerperdatenZeitraum(kontext, start, end)
-  // Ohne Key und ohne Archiv: nur die Erklärung, kein leeres JSON.
-  return antwortMitHinweisen(hinweise, ohneKey && koerperdaten.length === 0 ? null : koerperdaten)
+  // Ohne Key und ohne Archiv: nur die Erklärung, keine leeren Daten.
+  if (ohneKey && koerperdaten.length === 0) return antwortMitHinweisen(hinweise, null)
+  if (details) return antwortMitHinweisen(hinweise, koerperdaten)
+  return {
+    content: [
+      ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
+      { type: 'text' as const, text: [TAGESZEILEN_KOPF, ...koerperdatenTageszeilen(koerperdaten, start, end)].join('\n') },
+    ],
+  }
 }
 
 /**

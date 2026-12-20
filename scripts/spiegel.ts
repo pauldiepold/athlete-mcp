@@ -112,7 +112,7 @@ export const SPIEGEL_TABELLEN: readonly SpiegelTabelle[] = [
       "datum", "aktivitaet_id", "block", "von_kw", "bis_kw", "zielrennen", "schluessel", "sperre",
     ],
     optional: true,
-    spaeter: ["distanz_km", "zielzeit", "ergebnis"],
+    spaeter: ["distanz_km", "zielzeit", "ergebnis", "aufgeraeumt"],
   },
   { name: "steuerung_umzug", spalten: ["user_id", "abgeschlossen"], optional: true },
 ];

@@ -20,12 +20,12 @@ describe('hinweisDesTages', () => {
   })
 
   it('zählt über einen Monatswechsel hinweg lückenlos weiter', () => {
-    // Sieben aufeinanderfolgende Tage quer über den Monatswechsel müssen alle sieben
-    // Hinweise treffen — sonst fällt einer aus der Rotation.
+    // So viele aufeinanderfolgende Tage quer über den Monatswechsel, wie es Hinweise
+    // gibt, müssen alle Hinweise treffen — sonst fällt einer aus der Rotation.
     const tage = [
       '2026-08-29', '2026-08-30', '2026-08-31',
-      '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04',
-    ]
+      '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-05', '2026-09-06',
+    ].slice(0, CHAT_HINWEISE.length)
 
     expect(new Set(tage.map(hinweisDesTages)).size).toBe(CHAT_HINWEISE.length)
   })

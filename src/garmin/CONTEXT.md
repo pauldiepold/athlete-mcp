@@ -6,6 +6,7 @@ Stellt die täglichen **Körperdaten** der Athleten aus Garmin Connect bereit, d
 
 **Körperdaten**:
 Die täglichen physiologischen Messwerte eines Athleten aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body Battery, VO2max). Der dritte Datentyp neben dem geplanten *Workout* (Final Surge) und der absolvierten *Aktivität* — und keiner von beiden, obwohl die Aktivität aus derselben Quelle kommt. Training Readiness und Hauttemperatur gehörten bis ADR-0004 dazu; die Personal API liefert sie nicht, Altzeilen im Archiv tragen sie weiter.
+An Claude gehen sie standardmäßig **kompakt**: je Tag eine Zeile (Ruhepuls, HRV, Schlaf, Stress, Body Battery, ohne VO2max), dieselbe in `get_week` und `get_body_metrics` (`koerperdatenZeile.ts`); das volle JSON nur mit `details`.
 _Vermeide_: Wellness, Gesundheitsdaten, Vitaldaten, Metriken
 
 **Tagesform**:

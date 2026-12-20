@@ -567,7 +567,7 @@ describe('Garmin-Tools und der Personal API Key', () => {
     expect(ergebnis.isError).toBeFalsy()
     expect(text).toContain('Personal API Key')
     expect(text).toContain(`${ORIGIN}/einstellungen`)
-    expect(text).toContain('"date": "2020-01-01"')
+    expect(text).toContain('Mi 01.01.: Stress Ø 30')
   })
 
   it('nennt einen abgelaufenen Key beim Datum', async () => {
@@ -589,7 +589,7 @@ describe('Garmin-Tools und der Personal API Key', () => {
 
     expect(text).toContain('läuft am')
     expect(text).toContain('Sprich ihn darauf an')
-    expect(text).toContain('"date": "2020-01-01"')
+    expect(text).toContain('Mi 01.01.: Stress Ø 30')
   })
 
   it('schweigt über den Ablauf, solange er weiter weg ist', async () => {
@@ -600,6 +600,50 @@ describe('Garmin-Tools und der Personal API Key', () => {
     )
 
     expect(text).not.toContain('läuft am')
+  })
+
+  describe('get_body_metrics kompakt oder mit details', () => {
+    const OHNE_KEY = { 'user:paul:garmin': JSON.stringify({ di_token: 'a', di_refresh_token: 'b', di_client_id: 'c' }) }
+    const VOLLER_TAG = {
+      date: '2020-01-02',
+      hrv: { status: 'LOW', last_night_avg: 31, weekly_avg: 34, baseline_low: 35, baseline_high: 45 },
+      sleep: { duration_seconds: 23_700, deep_seconds: 3600, light_seconds: 12_000, rem_seconds: 6000, awake_seconds: 2100, score: 70, score_qualifier: 'FAIR', avg_stress: 18, resting_heart_rate: 54 },
+      stress: { avg: 30, max: 90 },
+      body_battery: { charged: 40, drained: 55, events: [{ type: 'SLEEP', start: '2020-01-01T23:10', duration_minutes: 395, impact: 40, feedback: null }] },
+      vo2max: 55.3,
+    }
+
+    it('liefert standardmäßig je Tag eine Zeile wie get_week, Tage ohne Daten erkennbar, die Hinweise vorne', async () => {
+      const client = await verbinde(kontextMit(OHNE_KEY, [ALTER_TAG, VOLLER_TAG]))
+
+      const { content } = await client.callTool({
+        name: 'get_body_metrics',
+        arguments: { start_date: '2020-01-01', end_date: '2020-01-03' },
+      }) as { content: { text: string }[] }
+      const bloecke = content.map(b => b.text).filter(t => t !== VERFAHRENS_ZEILE)
+
+      expect(bloecke[0]).toContain('Personal API Key')
+      const daten = bloecke.at(-1)!
+      expect(daten).toContain('Mi 01.01.: Stress Ø 30\n'
+        + 'Do 02.01.: Ruhepuls 54 · HRV 31 (Wochenschnitt 34 · LOW) · Schlaf 6:35 h, Score 70 · Stress Ø 30 · Body Battery +40/−55\n'
+        + 'Fr 03.01.: keine Daten')
+      expect(daten).toContain('`details: true`')
+      expect(daten).not.toContain('VO2max 55')
+      expect(daten).not.toContain('"date"')
+    })
+
+    it('liefert mit details das volle JSON samt Body-Battery-Ereignissen', async () => {
+      const client = await verbinde(kontextMit(OHNE_KEY, [VOLLER_TAG]))
+
+      const text = textVon(await client.callTool({
+        name: 'get_body_metrics',
+        arguments: { start_date: '2020-01-02', details: true },
+      }))
+
+      expect(text).toContain('"date": "2020-01-02"')
+      expect(text).toContain('"resting_heart_rate": 54')
+      expect(text).toContain('"type": "SLEEP"')
+    })
   })
 })
 
