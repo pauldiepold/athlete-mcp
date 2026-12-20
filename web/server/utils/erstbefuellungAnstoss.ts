@@ -7,14 +7,13 @@ import { heuteInBerlin } from '@shared/zeitzone'
  * (Issue #48, seit Issue #78 über die Queue): `stosseErstbefuellungAn` für die
  * Weboberfläche (Knopf, Hinterlegen des Keys) und `stosseNachladenAn` für den Lesepfad
  * der Garmin-Tools (Issue #113). Beide reichen nur Bindings und „heute" hinein; die
- * Fachlichkeit und die gemeinsame Sperre liegen im Garmin-Kontext.
- *
- * `stosseErstbefuellungAn` im Einzelnen:
- *
- * Reiner Adapter: Was eingereiht wird und ob schon ein Lauf läuft, entscheidet
- * `starteErstbefuellung` im Garmin-Kontext; hier werden nur Bindings und „heute"
- * hereingereicht. Geholt wird im Consumer der Queue (`worker/index.ts`), nicht mehr im
- * `waitUntil` dieses Requests — der Request reiht nur ein und antwortet sofort.
+ * Fachlichkeit und die gemeinsame Sperre liegen im Garmin-Kontext. Geholt wird im
+ * Consumer der Queue (`worker/index.ts`), nicht im Request.
+ */
+
+/**
+ * Stößt die Erstbefüllung aus der Weboberfläche an. Was eingereiht wird und ob schon ein
+ * Lauf läuft, entscheidet `starteErstbefuellung`.
  *
  * Der zurückgegebene Zustand ist der **nach** dem Anstoßen: `laeuft` in jedem Fall, in
  * dem etwas läuft — der eigene neue Lauf oder der schon laufende. `null` heißt, dass
@@ -39,7 +38,7 @@ export async function stosseErstbefuellungAn(
 
 /**
  * Was der Lesepfad für das Nachladen mitbringt: die Bindings des Tool-Aufrufs, „heute"
- * und die Uhr nach dem Kontext (Tests stellen sie).
+ * und die Uhr des Aufrufs (`jetzt`).
  */
 export interface NachladenKontext {
   userId: string
