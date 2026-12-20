@@ -603,6 +603,49 @@ describe("holeErstbefuellungsMonat", () => {
     expect(kv.schreibvorgaenge).toEqual([]);
   });
 
+  it("holt den Monat, wenn der jüngere Auftrag ihn nicht enthält (zwei schmale Aufträge)", async () => {
+    // Zwei Lesezugriffe für verschiedene Monate im KV-Cachefenster: Der jüngere Auftrag
+    // gehört dem September, den Oktober holt sonst niemand.
+    const kv = fakeKv({
+      [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-12-01T00:00:00.000Z", monate: ["2026-09"] }),
+    });
+    const { optionen } = monat({ kv });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "fertig" });
+    expect(optionen.buildClient).toHaveBeenCalled();
+    expect(standVon(kv).status).toBe("fertig");
+  });
+
+  it("holt beide Monate, wenn zwei schmale Aufträge für verschiedene Monate kurz nacheinander entstehen", async () => {
+    const kv = fakeKv({
+      [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-12-02T00:00:00.000Z", monate: ["2026-09"] }),
+    });
+    const oktober = monat({ kv });
+    const september = monat({
+      kv,
+      nachricht: { ...OKTOBER, lauf: "2026-12-02T00:00:00.000Z", monat: "2026-09", start: "2026-09-01", end: "2026-09-30" },
+    });
+
+    expect(await holeErstbefuellungsMonat(oktober.optionen)).toEqual({ art: "fertig" });
+    expect(await holeErstbefuellungsMonat(september.optionen)).toEqual({ art: "fertig" });
+
+    expect(standVon(kv, "2026-10").status).toBe("fertig");
+    expect(standVon(kv, "2026-09")).toMatchObject({ status: "fertig", lauf: "2026-12-02T00:00:00.000Z" });
+    expect(oktober.a.upserts).toHaveLength(31);
+    expect(september.a.upserts).toHaveLength(30);
+  });
+
+  it("schließt einen Monat ab, dessen FIT bei Garmin nicht (mehr) existiert (404)", async () => {
+    const quelle = garminAttrappe([LAUF_OKT]);
+    quelle.getAktivitaetFit.mockRejectedValue(new GarminAbrufFehler(404, "/download-service/files/activity/7001"));
+    const { optionen, kv, a } = monat({ buildClient: vi.fn(async () => quelle as unknown as GarminClient) });
+
+    expect(await holeErstbefuellungsMonat(optionen)).toEqual({ art: "fertig" });
+    expect(standVon(kv)).toMatchObject({ status: "fertig", importiert: 1 });
+    expect(a.aktivitaeten.zeilen.get(7001)).toMatchObject({ laps: [] });
+    expect(a.aktivitaeten.tage.size).toBe(31);
+  });
+
   it("bearbeitet eine Nachricht, deren Auftrag im KV noch nicht zu sehen ist", async () => {
     // Eingereiht wird vor dem Schreiben des Auftrags, und KV ist eventually consistent.
     const kv = fakeKv({ [erstbefuellungKey("paul")]: JSON.stringify({ begonnen: "2026-01-01T00:00:00.000Z", monate: [] }) });

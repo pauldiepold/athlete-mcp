@@ -3,6 +3,7 @@ import { isValidKw } from '@shared/steuerung/steuerungStore'
 import { unvollstaendigMarke } from '@shared/garmin/unvollstaendigeWochen'
 import { summenZeilen } from '@shared/steuerung/woche'
 import { kmText } from '@shared/zahl'
+import { wochenHinweiseFuerAthleten } from '#shared/wochenHinweise'
 import { dauerText } from '~/utils/trainingsbuchAnzeige'
 
 // Eine Woche des Trainingsbuchs, nur zum Lesen (Issue #92). Zusammengesetzt wie im
@@ -27,10 +28,9 @@ const { data: koerperdatenData } = await useFetch('/api/koerperdaten/wochen', {
 })
 
 const w = computed(() => data.value?.woche)
-const hinweise = computed(() => [
-  ...(w.value?.hinweise ?? []),
-  ...(w.value && w.value.coachPlan.lage === 'ausgefallen' ? [w.value.coachPlan.satz] : []),
-])
+// Die Hinweise der Woche sind für Claude geschrieben (Tool-Namen, Anweisungen) — im
+// Browser steht die Fassung für den Athleten (Issue #120).
+const hinweise = computed(() => (w.value ? wochenHinweiseFuerAthleten(w.value) : []))
 const hatEigenes = computed(() => !!w.value && (
   w.value.kopf.length > 0 || w.value.uebrige.length > 0 || w.value.ausFrueherenWochen.length > 0
   || w.value.tage.some(t => t.tag || t.aktivitaeten.length > 0 || t.coachPlan.length > 0 || t.koerperdaten || t.darunter.length > 0)))
