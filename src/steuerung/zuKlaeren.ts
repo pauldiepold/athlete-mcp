@@ -31,7 +31,7 @@ export const AUFRAEUMEN_NACH_TAGEN = 14
 /**
  * Sind die Grundlagen im Anhang von `get_playbook` (kompakt, ohne *Zu klären* und Sperren)
  * länger als so viele Zeichen, ist das *Aufräumen* fällig, bei jedem Chat, bis sie darunter
- * liegen. Pauls Buch hatte direkt nach dem Umzug rund 17.000 Zeichen; die Grenze lässt ihm
+ * liegen. Das erste umgezogene Buch hatte direkt nach dem Umzug rund 17.000 Zeichen; die Grenze lässt ihm
  * Luft für ein, zwei Blöcke, greift aber, bevor der Anhang den Kontext eines Chats spürbar
  * füllt und Doppelungen sich festsetzen.
  */
@@ -46,7 +46,7 @@ interface Lage {
 }
 
 /** Was *Zu klären* über das Buch hinaus wissen muss und nicht selbst rechnet. */
-export interface Umfang {
+export interface Anhangslaenge {
   /**
    * Die Länge der Grundlagen im Anhang von `get_playbook` in Zeichen, ohne *Zu klären*
    * selbst (das steht auch im Anhang und machte die Rechnung kreisförmig).
@@ -115,7 +115,7 @@ function vorgeschlagenSeit(fassungen: Fassung[]): string | null {
  * `GRUNDLAGEN_HOECHSTENS_ZEICHEN`. Ohne Konfiguration zählt nur die Länge. Eine Zeile mit
  * den Gründen, oder nichts.
  */
-function aufraeumenFaellig({ eintraege, fassungen, heute }: Lage, { grundlagenZeichen }: Umfang): string | null {
+function aufraeumenFaellig({ eintraege, fassungen, heute }: Lage, { grundlagenZeichen }: Anhangslaenge): string | null {
   const gruende: string[] = []
   const konfiguration = eintraege.find(e => e.art === 'konfiguration' && e.stand.status !== 'verworfen')
   const erste = konfiguration ? fassungen.get(konfiguration.id)?.[0] : undefined
@@ -137,7 +137,7 @@ function aufraeumenFaellig({ eintraege, fassungen, heute }: Lage, { grundlagenZe
  * Reihenfolge der Registry, dann lange Vorgeschlagenes, zuletzt ein fälliges Aufräumen.
  * Leer, wenn nichts zu klären ist.
  */
-export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]>, heute: string, umfang: Umfang): string[] {
+export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]>, heute: string, anhang: Anhangslaenge): string[] {
   const lage: Lage = { eintraege, fassungen, heute }
   const zeilen: string[] = []
 
@@ -158,7 +158,7 @@ export function zuKlaeren(eintraege: Eintrag[], fassungen: Map<string, Fassung[]
     }
   }
 
-  const aufraeumen = aufraeumenFaellig(lage, umfang)
+  const aufraeumen = aufraeumenFaellig(lage, anhang)
   if (aufraeumen) zeilen.push(aufraeumen)
 
   return zeilen

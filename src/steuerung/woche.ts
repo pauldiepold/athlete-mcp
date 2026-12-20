@@ -36,7 +36,7 @@ import type { KoerperdatenKurz } from '../garmin/koerperdatenZeile'
 import { isoWoche, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
 import { trainingsUmfang } from '../garmin/trainingsUmfang'
 import { unvollstaendigMarke } from '../garmin/unvollstaendigeWochen'
-import { kmText as km, zahl } from '../zahl'
+import { kmText, zahl } from '../zahl'
 import type { WochenUmfang } from '../garmin/trainingsUmfang'
 import { beschreibung, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
@@ -44,8 +44,6 @@ import { eintragsBlock, gruppiert } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN } from './trainingsbuch'
 import { TrainingsbuchStore } from './trainingsbuchStore'
-
-export type { KoerperdatenKurz }
 
 /** Das Ist eines Zeitraums aus dem Garmin-Kontext, samt Hinweisen für Claude. */
 export interface IstDesZeitraums {
@@ -348,7 +346,7 @@ const teile = (...liste: (string | null | false | undefined)[]) => liste.filter(
 
 /** Eine Zeile der Wochensumme: `Laufen: 4 · 34,3 km · 3:04:41`. */
 function summenZeile(s: SportSumme): string {
-  return `${s.sport}: ${teile(String(s.aktivitaeten), km(s.distanz_km), dauer(s.dauer_s))}`
+  return `${s.sport}: ${teile(String(s.aktivitaeten), kmText(s.distanz_km), dauer(s.dauer_s))}`
 }
 
 /** Eine Zeile Coach-Plan je Workout. */
@@ -365,7 +363,7 @@ function aktivitaetBlock(a: Aktivitaet, runden: boolean): string {
   const zeile = teile(
     `aktivitaet_id: ${a.id}`,
     a.type,
-    a.distance_km !== null && a.distance_km > 0 && km(a.distance_km),
+    a.distance_km !== null && a.distance_km > 0 && kmText(a.distance_km),
     dauer(a.duration_s),
     a.pace && `${a.pace}/km`,
     a.avg_hr !== null && `Ø HF ${a.avg_hr}`,
@@ -382,6 +380,8 @@ function aktivitaetBlock(a: Aktivitaet, runden: boolean): string {
   const tabelle = [
     '| Runde | km | Zeit | Pace | Ø HF | Intensität |',
     '|---|---|---|---|---|---|',
+    // Runden mit zwei Nachkommastellen statt einer wie sonst: Bei Intervallen würden aus
+    // 0,25 und 0,35 km sonst 0,3 und 0,4, und gegen die Runde bewertet Claude das Soll.
     ...a.laps.map(r => `| ${r.nr} | ${r.distance_km === null ? '–' : zahl(r.distance_km, 2)} | ${dauer(r.duration_s) ?? '–'} | ${r.pace ?? '–'} | ${r.avg_hr ?? '–'} | ${r.intensity ?? '–'} |`),
   ]
   return `${kopf}\n\n${tabelle.join('\n')}`

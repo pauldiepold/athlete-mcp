@@ -2,7 +2,8 @@
 import { isValidKw } from '@shared/steuerung/steuerungStore'
 import { unvollstaendigMarke } from '@shared/garmin/unvollstaendigeWochen'
 import { summenZeilen } from '@shared/steuerung/woche'
-import { dauerText, kmText } from '~/utils/trainingsbuchAnzeige'
+import { kmText } from '@shared/zahl'
+import { dauerText } from '~/utils/trainingsbuchAnzeige'
 
 // Eine Woche des Trainingsbuchs, nur zum Lesen (Issue #92). Zusammengesetzt wie im
 // Lese-Tool `get_week` (dieselbe `leseWoche` auf dem Server); hier liegt nur die

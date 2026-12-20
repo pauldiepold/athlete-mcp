@@ -145,6 +145,11 @@ function ablaufHinweise(origin: string, ablauf: string): string[] {
   return ablaufHinweisFaellig(ablauf) ? [ablaufHinweis(origin, ablauf)] : []
 }
 
+/** Die Hinweise als ein Text-Block, leer ohne Hinweise. */
+function hinweisBlock(hinweise: string[]) {
+  return hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []
+}
+
 /**
  * Die Antwort der Garmin-Tools: Hinweise als eigener Text-Block VOR dem JSON, das JSON
  * selbst bleibt nackt (bei den Körperdaten ein Array, wie die Verfahren es erwarten).
@@ -153,7 +158,7 @@ function ablaufHinweise(origin: string, ablauf: string): string[] {
 export function antwortMitHinweisen(hinweise: string[], daten: unknown) {
   return {
     content: [
-      ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
+      ...hinweisBlock(hinweise),
       ...(daten !== null ? [{ type: 'text' as const, text: JSON.stringify(daten, null, 2) }] : []),
     ],
   }
@@ -226,7 +231,7 @@ export async function garminKoerperdatenAntwort(kontext: McpKontext, start: stri
   if (details) return antwortMitHinweisen(hinweise, koerperdaten)
   return {
     content: [
-      ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
+      ...hinweisBlock(hinweise),
       { type: 'text' as const, text: [TAGESZEILEN_KOPF, ...koerperdatenTageszeilen(koerperdaten, start, end)].join('\n') },
     ],
   }
