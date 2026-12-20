@@ -12,18 +12,21 @@
  * Block als Zeitraum (`von_kw`, `bis_kw`, Verweis `block`), nicht an einer Eigenschaft,
  * die mehrere Arten teilen könnten. Was ganz steht, entscheidet dagegen die Registry.
  *
- * Rein: kein D1, keine Uhr. Die Woche des Stichtags kommt herein.
+ * Termine tragen ihre Lage aus dem Stichtag (`zeitraumInTagen` in der Registry).
+ *
+ * Rein: kein D1, keine Uhr. Der Stichtag kommt herein.
  */
 
-import { inGruppen, lieferGruppe, verfahrensform } from './arten'
+import { beschreibung, inGruppen, lieferGruppe, verfahrensform } from './arten'
 import type { Eintrag } from './arten'
-import { blockLage } from './blockLage'
-import type { BlockLage } from './blockLage'
+import { isoWoche } from '../garmin/isoWoche'
+import { blockLage, terminLage } from './blockLage'
+import type { Lage } from './blockLage'
 import { eintragsBlock, kompakteZeile, sortiert, untereinander } from './lieferformat'
 
 export interface Anhangsform {
-  /** Die Woche des Stichtags, `YYYY-Www`: Sie entscheidet, welcher Block läuft. */
-  kw: string
+  /** Der Stichtag, `YYYY-MM-DD`: Er und seine Woche entscheiden, welcher Block und Termin läuft. */
+  heute: string
   /** Kompakt nach der Registry (`get_playbook`) oder alles voll (`get_training_foundations`). */
   kompakt: boolean
 }
@@ -32,10 +35,12 @@ export interface Anhangsform {
  * Die Grundlagen als Markdown, je Gruppe mit Überschrift (`## Regeln`). `grundlagen` sind
  * die geltenden Einträge ohne Woche, nur Arten, die ins Verfahren gehören.
  */
-export function grundlagenMarkdown(grundlagen: Eintrag[], { kw, kompakt }: Anhangsform): string {
-  const lage = new Map<string, BlockLage | null>(
-    grundlagen.filter(e => e.art === 'block').map(e => [e.id, blockLage(e.stand, kw)]),
-  )
+export function grundlagenMarkdown(grundlagen: Eintrag[], { heute, kompakt }: Anhangsform): string {
+  const kw = isoWoche(heute)
+  const lage = new Map<string, Lage | null>([
+    ...grundlagen.filter(e => e.art === 'block').map(e => [e.id, blockLage(e.stand, kw)] as const),
+    ...grundlagen.filter(e => beschreibung(e.art)?.zeitraumInTagen).map(e => [e.id, terminLage(e.stand, heute)] as const),
+  ])
   const kommend = (e: Eintrag) => e.stand.block !== null && lage.get(e.stand.block) === 'kommt'
 
   const ganz = (e: Eintrag) => {

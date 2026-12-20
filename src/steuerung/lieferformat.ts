@@ -19,7 +19,7 @@ import { zahl } from '../zahl'
 import { datumInBerlin } from '../zeitzone'
 import { FELDER, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung, Stand, Status } from './arten'
-import type { BlockLage } from './blockLage'
+import type { Lage } from './blockLage'
 
 /** Ebene der Eintrags-Überschrift; Überschriften im Text kommen darunter. */
 const EINTRAG_EBENE = 3
@@ -42,11 +42,11 @@ function standFelder(stand: Stand): string[] {
 }
 
 /**
- * Was die Kopfzeile außer den Feldern tragen kann: die Lage eines Blocks (Issue #112).
+ * Was die Kopfzeile außer den Feldern tragen kann: die Lage eines Blocks (Issue #112) oder Termins.
  * Wie `stand` ist sie abgeleitet und kein Feld des Schreib-Tools.
  */
 export interface Kopfzusatz {
-  lage?: BlockLage | null
+  lage?: Lage | null
 }
 
 /** Die Kopfzeile eines Eintrags: `id: e57 · art: regel · … · stand: 2026-12-07`. */
@@ -119,7 +119,7 @@ function ersteZeile(text: string | null): string {
 
 /**
  * Ein Eintrag als eine Zeile (Issue #112): Titel, ID, die Felder, die ohne Text etwas
- * sagen (Datum, Wochen eines Blocks und seine Lage, Distanz, Zielzeit, Ergebnis), ein
+ * sagen (Datum, bei einem Termin bis zum letzten Tag, Wochen eines Blocks und die Lage, Distanz, Zielzeit, Ergebnis), ein
  * Status außer `aktiv` und der Anfang des Texts. Ein Rennen ist so ohne den Text
  * aussagekräftig: `- Halbmarathon Berlin (e5) · 2027-04-04 · 21,1 km · Ziel 1:24:00 — …`.
  * Mit `mitArt` steht die Art neben der ID, für Listen aus mehreren Arten.
@@ -127,7 +127,7 @@ function ersteZeile(text: string | null): string {
 export function kompakteZeile(e: Eintrag, { lage, mitArt = false }: Kopfzusatz & { mitArt?: boolean } = {}): string {
   const s = e.stand
   const teile = [`- ${s.titel} (${e.id}${mitArt ? `, ${e.art}` : ''})`]
-  if (s.datum) teile.push(s.datum)
+  if (s.datum) teile.push(s.bis && s.bis !== s.datum ? `${s.datum}–${s.bis}` : s.datum)
   if (s.von_kw && s.bis_kw) teile.push(`${s.von_kw}–${s.bis_kw}`)
   if (lage) teile.push(lage)
   if (s.distanz_km !== null) teile.push(`${zahl(s.distanz_km)} km`)

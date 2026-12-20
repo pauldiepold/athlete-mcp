@@ -45,6 +45,7 @@ Ein Eintrag hat einen Titel in einer Zeile und einen Text. Teil die alten Abschn
 | Rennen | `rennen` |
 | Trainingsblock, Phase | `block` |
 | Verletzung | `beschwerde` |
+| Urlaub, Reise, Camp mit Datum | `termin`, nicht ins Profil |
 | Vorgabe, Ampel, Freigabe, Messkonvention | `regel` |
 | Muster | `beobachtung` |
 | Glossar | `begriff` |
@@ -53,7 +54,7 @@ Ein Eintrag hat einen Titel in einer Zeile und einen Text. Teil die alten Abschn
 | Alles andere, was dauerhaft gilt | `thema` |
 
 - Gilt eine Regel nur für einen Block, trägt sie den Block.
-- Distanz, Zielzeit und Ergebnis eines Rennens gehören in `distanz_km`, `zielzeit` und `ergebnis`, nicht in den Text. Die Distanz braucht jedes Rennen.
+- Distanz, Zielzeit (die Marke selbst) und Ergebnis eines Rennens gehören in `distanz_km`, `zielzeit` und `ergebnis`, nicht in den Text. Die Distanz braucht jedes Rennen.
 - Ein Formwert mit Datum gehört in die Form. Paces leitest du aus der Fitness-Kennzahl ab. In die Form schreibst du die Messungen, aus denen sie stammt.
 - Schreib in den Text, ob ein Wert gemessen, abgeleitet oder nur gesagt ist. `urheber` ist, wer entschieden hat, nicht wer formuliert hat: Hat der Athlet den Rahmen vorgegeben und du hast ihn ausgearbeitet, ist es der Athlet. Was du vorgeschlagen und er nur hingenommen hat, ist von dir.
 - Status: Was gilt, ist `aktiv`. Was du selbst vorschlägst und der Athlet nie bestätigt hat, ist `vorgeschlagen`. Gelaufene Rennen mit Ergebnis und vorbeigegangene Blöcke übernimmst du als `erledigt`, damit die Rennhistorie erhalten bleibt.
@@ -73,7 +74,7 @@ Steht dieselbe Aussage in mehreren Abschnitten der alten Grundlagen, legst du si
 1. Konfiguration, Profil, Form, Baseline.
 2. Rennen und Blöcke. Das sind zwei Schreibaufrufe: Erst die Rennen, dann die Blöcke, die über `zielrennen` auf ein Rennen zeigen. Die ID des Rennens steht in der Antwort des ersten Aufrufs.
 3. Regeln und Begriffe. Varianten derselben Regel führst du zu einer zusammen.
-4. Beschwerden, offene Punkte, Entscheidungen, Beobachtungen.
+4. Beschwerden, Termine, offene Punkte, Entscheidungen, Beobachtungen.
 5. Sperren: Fehler, die Claude bei diesem Athleten schon gemacht hat und nicht wiederholen soll, als verworfene Regel oder Beobachtung mit `sperre: true`. Andere Arten lassen sich nicht sperren. Eine Sperre nur für einen Fehler, den keine Regel und kein Profil schon positiv abdeckt: Sagt eine Regel „Absichten nie zuschreiben“ oder das Profil, wann Pausen und Doppeleinheiten liegen, braucht es dazu keine Sperre. Ausnahme: Ist derselbe Fehler trotz der Regel wiederholt passiert (mindestens zweimal), bekommt er doch eine Sperre. Beim Umzug **höchstens sieben**, damit Platz für neue bleibt. Der Titel muss für sich verständlich sein, denn nur er geht künftig ins Verfahren, etwa „Keine Doppelschwelle am Tag nach dem Longrun vorschlagen“.
 6. Themen.
 7. Prüfen: Ruf `get_training_foundations` auf. Im Umzug liefert es nur die Prüfliste (Doppelungen, Sperren, Anzahl) und darunter alle angelegten Einträge am Stück, ohne diese Anleitung und die alten Grundlagen. Arbeite die Prüfliste ab. Stufe für Stufe siehst du das Ganze nicht, deshalb lässt du diesen Schritt nie aus.

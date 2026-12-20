@@ -14,6 +14,7 @@ Der Weg vom leeren Trainingsbuch zu seinen ersten Grundlagen. Das Technische —
 3. `get_body_metrics(heute − 29 Tage, heute)` — liefert entweder Körperdaten oder den Satz, dass Garmin noch nicht verbunden ist. Dreißig Tage reichen für den Einstieg, und die Erstbefüllung holt beim Verbinden die neuesten Monate zuerst. Ein leeres Array bei verbundenem Garmin heißt: Die Erstbefüllung läuft noch oder ist ausgeblieben.
 4. **Aktivitäts-Historie** (`get_training_volume`, `get_activities`) — der ergiebigste Block, siehe nächster Abschnitt.
 5. `get_web_links()` — die Browser-Links (Startseite, Körperdaten-Verläufe, Trainingsbuch, Tages-Detail, Einstellungen). Die brauchst du gleich mehrfach.
+6. **Dein eigenes Gedächtnis** (Memory, Projektanweisungen): Stehen dort Trainingsfakten, nenn sie ihm in einem Satz und biete an, sie nach dem Anlegen zu löschen; ab dann gilt das Trainingsbuch.
 
 Erzähl dem Athleten in **einem** Satz, was du vorgefunden hast („Final Surge ist verbunden, Garmin noch nicht"), statt ihn nach seinem eigenen Setup zu befragen.
 
@@ -97,8 +98,9 @@ Aus Abgeleitetem und Antworten legst du die Grundlagen mit `save_training_entrie
    - `beschwerde`: je aktuelle Beschwerde eine.
    - `regel`: harte Grenzen und persönliche Vorgaben, etwa ein maximaler Wochenumfang. Gilt eine nur für einen Block, trägt sie `block`.
    - `entscheidung`: strategische Entscheidungen.
+   - `termin`: je Urlaub, Reise oder Camp mit `datum` und `bis`, nicht ins Profil.
    - `offener_punkt`: was im Interview offen blieb.
-   - `thema`: alles, was in keine dieser Arten passt, z. B. „Abwesenheiten bis zum Rennen“.
+   - `thema`: alles, was in keine dieser Arten passt, z. B. „Ernährung im Rennen“.
 
 **Status und Urheber.** Was der Athlet gesagt oder bestätigt hat, ist *aktiv*. Was du vorschlägst und er noch nicht angenommen hat, etwa die grobe Blockplanung, ist *vorgeschlagen*. Urheber ist, wer entschieden hat, nicht wer formuliert hat: der Athlet für seine Aussagen und für alles, wofür er den Rahmen vorgibt und du ihn ausarbeitest, Claude für Abgeleitetes und eigene Vorschläge, der Coach für Vorgaben aus dem Coach-Plan.
 

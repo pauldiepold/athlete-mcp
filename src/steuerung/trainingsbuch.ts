@@ -13,6 +13,7 @@ import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
 import { artDes, artenMit, beschreibung, FELDER, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
+import { terminLage } from './blockLage'
 import { grundlagenMarkdown } from './grundlagenAnhang'
 import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
@@ -317,15 +318,16 @@ export class Trainingsbuch {
       this.store.fassungen(this.userId),
     ])
     const heute = datumInBerlin(this.jetzt())
+    // Ein vergangener Termin fällt ohne Zutun heraus, wie Erledigtes (Glossar *Termin*).
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
       && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
-      && verfahrensform(e.art) !== false,
+      && verfahrensform(e.art) !== false
+      && !(beschreibung(e.art)?.zeitraumInTagen && terminLage(e.stand, heute) === 'vorbei'),
     )
-    const kw = isoWoche(heute)
     // Gemessen wird immer die kompakte Form, wie sie in get_playbook steht: auch
     // get_training_foundations nennt so dieselbe Länge (Glossar *Aufräumen*).
-    const kompaktGrundlagen = grundlagen.length > 0 ? grundlagenMarkdown(grundlagen, { kw, kompakt: true }) : ''
+    const kompaktGrundlagen = grundlagen.length > 0 ? grundlagenMarkdown(grundlagen, { heute, kompakt: true }) : ''
     const klaeren = zuKlaeren(eintraege, fassungen, heute, { grundlagenZeichen: kompaktGrundlagen.length })
     const sperren = eintraege.filter(e => e.stand.sperre)
     if (klaeren.length === 0 && grundlagen.length === 0 && sperren.length === 0) return null
@@ -335,17 +337,18 @@ export class Trainingsbuch {
       'Die geltenden Einträge ohne Woche (aktiv und vorgeschlagen), im Format von '
       + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}. `
       + (kompakt ? KOMPAKT_SATZ : 'Alle stehen ganz da.')
-      + ' Ein Block trägt seine Lage aus der heutigen Woche: läuft, kommt oder vorbei.',
+      + ' Blöcke und Termine tragen ihre Lage ab heute: läuft, kommt oder vorbei.',
     ]
     if (klaeren.length > 0) {
       teile.push(
         '## Zu klären',
-        'Was im Trainingsbuch liegen geblieben ist. Sprich in jedem Trainingschat höchstens zwei Punkte '
-        + 'am Ende deiner Antwort an, solange welche da sind, und schreib erst, wenn der Athlet geantwortet hat:\n'
+        'Was im Trainingsbuch liegen geblieben ist. Sprich in jedem Trainingschat höchstens drei Punkte an, '
+        + 'als kurze nummerierte Liste am Ende deiner Antwort, nur was der Athlet jetzt beantworten kann, '
+        + 'und schreib erst, wenn er geantwortet hat:\n'
         + klaeren.map(z => `- ${z}`).join('\n'),
       )
     }
-    if (grundlagen.length > 0) teile.push(kompakt ? kompaktGrundlagen : grundlagenMarkdown(grundlagen, { kw, kompakt }))
+    if (grundlagen.length > 0) teile.push(kompakt ? kompaktGrundlagen : grundlagenMarkdown(grundlagen, { heute, kompakt }))
     if (sperren.length > 0) {
       teile.push(
         '## Sperren',

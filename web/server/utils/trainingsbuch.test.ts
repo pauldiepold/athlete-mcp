@@ -153,6 +153,7 @@ const WOCHENKOPF = { art: 'wochenkopf', titel: 'Entlastung nach dem Block', woch
 const RUECKBLICK = { art: 'rueckblick', titel: 'Rückblick', woche: '2026-W50', status: 'aktiv', urheber: 'claude' }
 const TAG = { art: 'tag', titel: 'Schwelle 3×10 min', datum: '2026-12-08', status: 'aktiv', urheber: 'athlet', schluessel: true }
 const MELDUNG = { art: 'meldung', titel: 'Beine schwer nach der Schwelle', datum: '2026-12-08T19:30', status: 'aktiv', urheber: 'athlet' }
+const TERMIN = { art: 'termin', titel: 'Skiurlaub', datum: '2026-12-26', bis: '2027-01-02', status: 'aktiv', urheber: 'athlet' }
 
 /** Claude ruft ein Verfahren (oder ein anderes Tool ohne Argumente) auf. */
 async function rufe(name: string, client = claude): Promise<Antwort> {
@@ -485,6 +486,19 @@ describe('Prüfungen der Art-Registry', () => {
     const zweite = await schreibe([{ ...BEWERTUNG, titel: 'Doch zu schnell', status: 'aktiv' }])
     expect(zweite.text).toMatch(new RegExp(`Eintrag 1 · Feld \`art\` · art\\.obergrenze: .*je Aktivität.*${bewertung}`))
     await lege([{ ...BEWERTUNG, aktivitaet_id: 4712 }])
+  })
+
+  it('termin.datum-nicht-nach-bis: ein Termin, der nach seinem letzten Tag beginnt, wird abgelehnt', async () => {
+    const { datum: _ohneDatum, ...ohneDatum } = TERMIN
+    const antwort = await schreibe([{ ...TERMIN, bis: '2026-12-20' }, ohneDatum, { ...TERMIN, titel: 'Camp', bis: '02.01.2027' }])
+
+    expect(antwort.isError).toBe(true)
+    expect(antwort.text).toMatch(/Eintrag 1 · Feld `bis` · termin\.datum-nicht-nach-bis/)
+    expect(antwort.text).toMatch(/Eintrag 2 · Feld `datum` · feld\.pflicht/)
+    expect(antwort.text).toMatch(/Eintrag 3 · Feld `bis` · feld\.format/)
+    // Ein eintägiger Termin lässt bis weg; zwei Urlaube mit gleichem Titel sind kein Duplikat.
+    expect((await schreibe([TERMIN, { ...TERMIN, datum: '2027-03-01', bis: null }])).text)
+      .toContain('art: termin · status: aktiv · urheber: athlet · datum: 2026-12-26 · bis: 2027-01-02')
   })
 
   it('block.von-nicht-nach-bis: ein Block, der nach seinem Ende beginnt, wird abgelehnt', async () => {
@@ -1258,6 +1272,38 @@ describe('Wochen', () => {
       { ...TAG, titel: 'Locker 8 km', datum: '2026-12-09', schluessel: false },
     ])
   })
+
+  it('unter der Überschrift steht der Block, der in der abgefragten Woche läuft, mit Woche n von m, auch über den Jahreswechsel', async () => {
+    // Grundlage Winter: 2026-W49 bis 2027-W04; 2026 hat eine W53.
+    const [block] = await lege([BLOCK, WOCHENKOPF, { ...WOCHENKOPF, woche: '2027-W01' }, { ...WOCHENKOPF, woche: '2027-W06' }])
+
+    expect((await woche('2026-W50')).text).toMatch(new RegExp(`^# Woche 2026-W50 \\(2026-12-07 bis 2026-12-13\\)\\nBlock: Grundlage Winter \\(${block}\\) · Woche 2 von 9\\n`))
+    expect((await woche('2027-W01')).text).toContain(`Block: Grundlage Winter (${block}) · Woche 6 von 9`)
+    // Außerhalb jedes Blocks entfällt die Zeile; ein verworfener Block zählt nicht.
+    expect((await woche('2027-W06')).text).not.toContain('Block:')
+    await lege([{ id: block, status: 'verworfen', warum: 'Plan geändert' }])
+    expect((await woche('2026-W50')).text).not.toContain('Block:')
+  })
+
+  it('unter der Überschrift steht je Termin, der die Woche berührt, eine Zeile', async () => {
+    const [urlaub, lauf] = await lege([
+      TERMIN,
+      { ...TERMIN, titel: 'Firmenlauf', datum: '2026-12-10', bis: null },
+      { ...TERMIN, titel: 'Camp', datum: '2027-02-01', bis: '2027-02-07' },
+      WOCHENKOPF, { ...WOCHENKOPF, woche: '2026-W52' }, { ...WOCHENKOPF, woche: '2026-W53' }, { ...WOCHENKOPF, woche: '2027-W01' },
+    ])
+
+    const w50 = (await woche('2026-W50')).text
+    expect(w50).toMatch(new RegExp(`^# Woche 2026-W50 \\(2026-12-07 bis 2026-12-13\\)\\nTermin: Firmenlauf \\(${lauf}\\) · 2026-12-10\\n`))
+    expect(w50).not.toContain('Skiurlaub')
+    // Über den Jahreswechsel steht der Urlaub in beiden Wochen, die er berührt (2026 hat eine W53).
+    for (const kw of ['2026-W52', '2026-W53']) {
+      expect((await woche(kw)).text).toContain(`Termin: Skiurlaub (${urlaub}) · 2026-12-26–2027-01-02`)
+    }
+    const w01 = (await woche('2027-W01')).text
+    expect(w01).not.toContain('Skiurlaub')
+    expect(w01).not.toContain('Camp')
+  })
 })
 
 describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
@@ -1546,6 +1592,25 @@ describe('Kompakte Verfahrensantwort', () => {
     expect(abschnitt(danach, 'Blöcke')).toContain(`- Grundlage Winter (${laufend}) · 2026-W49–2027-W04 · vorbei — Grundlage mit viel Umfang.`)
     expect(abschnitt(danach, 'Regeln')).toContain('### Schwelle zweimal pro Woche')
     expect(danach).not.toContain('## Gilt ab')
+  })
+
+  it('laufende und kommende Termine stehen als Zeile mit Datum von–bis und Lage; vorbei fallen sie ohne Zutun heraus', async () => {
+    // Die Uhr steht am 2026-12-09.
+    const [laeuft, kommt, vorbei] = await lege([
+      { ...TERMIN, titel: 'Dienstreise Hamburg', datum: '2026-12-08', bis: '2026-12-10' },
+      { ...TERMIN, text: 'Kein Laufen möglich.' },
+      { ...TERMIN, titel: 'Firmenlauf', datum: '2026-12-08', bis: null },
+    ])
+
+    const text = (await anhang())!
+    const termine = abschnitt(text, 'Termine')
+
+    expect(termine).toContain(`- Dienstreise Hamburg (${laeuft}) · 2026-12-08–2026-12-10 · läuft`)
+    expect(termine).toContain(`- Skiurlaub (${kommt}) · 2026-12-26–2027-01-02 · kommt — Kein Laufen möglich.`)
+    expect(text).not.toContain(vorbei!)
+    expect((await rufe('get_training_foundations')).text).not.toContain('Firmenlauf')
+    // Erledigen ist nicht nötig, zu klären gibt es nichts.
+    expect(text).not.toContain('## Zu klären')
   })
 
   it('get_training_foundations liefert dieselben Grundlagen ganz, auch Rennen und kommende Blöcke', async () => {

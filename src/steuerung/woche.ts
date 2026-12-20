@@ -33,13 +33,14 @@ import type { Aktivitaet } from '../garmin/formatAktivitaet'
 import type { Koerperdaten } from '../garmin/formatKoerperdaten'
 import { koerperdatenKurz, koerperZeile } from '../garmin/koerperdatenZeile'
 import type { KoerperdatenKurz } from '../garmin/koerperdatenZeile'
-import { isoWoche, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
+import { isoWoche, wochenAbstand, wochenTage, wochenZeitraum } from '../garmin/isoWoche'
 import { trainingsUmfang } from '../garmin/trainingsUmfang'
 import { unvollstaendigMarke } from '../garmin/unvollstaendigeWochen'
 import { kmText, zahl } from '../zahl'
 import type { WochenUmfang } from '../garmin/trainingsUmfang'
 import { beschreibung, inGruppen, lieferGruppe } from './arten'
 import type { Eintrag, Fassung } from './arten'
+import { blockLage } from './blockLage'
 import { eintragsBlock, gruppiert } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TOOL_SCHREIBEN, TOOL_SUCHEN } from './trainingsbuch'
@@ -164,6 +165,32 @@ export interface Woche {
   coachPlan: Exclude<CoachPlan, { lage: 'da' }> | { lage: 'da' } | { lage: 'leer', satz: string }
   /** Hinweise zum Ist (Garmin), ohne Wiederholungen. */
   hinweise: string[]
+  /** Der Block, der in dieser Woche läuft (aktiv oder vorgeschlagen), mit ihrer Nummer darin. */
+  block: LaufenderBlock | null
+  /** Termine, die einen Tag dieser Woche berühren, nicht verworfen, nach Beginn. */
+  termine: Eintrag[]
+}
+
+/** Ein Block in einer seiner Wochen: Woche `nr` von `wochen`. */
+export interface LaufenderBlock {
+  eintrag: Eintrag
+  nr: number
+  wochen: number
+}
+
+/**
+ * Der Block, in dessen von_kw–bis_kw die Woche `kw` liegt, wie die Grundlagen ihn zeigen:
+ * aktiv oder vorgeschlagen. Die Art Block steht hier beim Namen, wie in
+ * `grundlagenAnhang.ts`: Die Lage hängt an ihren Kalenderwochen. Blöcke überschneiden sich
+ * nicht (`block.ueberschneidung`); gäbe es doch zwei, gilt der zuerst angelegte.
+ */
+function laufenderBlock(eintraege: Eintrag[], kw: string): LaufenderBlock | null {
+  const block = eintraege.find(e => e.art === 'block'
+    && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
+    && blockLage(e.stand, kw) === 'läuft')
+  if (!block) return null
+  const von = block.stand.von_kw!
+  return { eintrag: block, nr: wochenAbstand(von, kw) + 1, wochen: wochenAbstand(von, block.stand.bis_kw!) + 1 }
 }
 
 /** Der Satz zu einer verbundenen, aber leeren Coach-Plan-Woche. */
@@ -308,6 +335,11 @@ export async function leseWoche(
     summe: wochensumme(ist.aktivitaeten, ist.offeneTageAnzahl),
     coachPlan: lageDerWoche(coachPlan),
     hinweise: [...new Set(ist.hinweise)],
+    block: laufenderBlock(eintraege, kw),
+    termine: eintraege
+      .filter(e => beschreibung(e.art)?.zeitraumInTagen && e.stand.status !== 'verworfen' && e.stand.datum !== null
+        && e.stand.datum <= bis && (e.stand.bis ?? e.stand.datum) >= von)
+      .sort((a, b) => a.stand.datum!.localeCompare(b.stand.datum!) || a.nr - b.nr),
   }
 }
 
@@ -429,7 +461,13 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
       + 'Je Tag stehen Coach-Plan, Körperdaten und die Aktivitäten aus Garmin daneben; unter jeder Aktivität ihre Meldungen und ihre Bewertung.'
   const ausgabe: string[] = []
   if (w.legacy) ausgabe.push(w.legacy, '---')
-  ausgabe.push(`# Woche ${w.kw} (${w.von} bis ${w.bis})`, einleitung)
+  // Unter der Überschrift: der laufende Block und je Termin eine Zeile, kurz.
+  const status = (e: Eintrag) => (e.stand.status === 'aktiv' ? '' : ` · ${e.stand.status}`)
+  const kopfZeilen = [
+    ...(w.block ? [`Block: ${w.block.eintrag.stand.titel} (${w.block.eintrag.id}) · Woche ${w.block.nr} von ${w.block.wochen}${status(w.block.eintrag)}`] : []),
+    ...w.termine.map(t => `Termin: ${t.stand.titel} (${t.id}) · ${t.stand.datum}${t.stand.bis && t.stand.bis !== t.stand.datum ? `–${t.stand.bis}` : ''}${status(t)}`),
+  ]
+  ausgabe.push([`# Woche ${w.kw} (${w.von} bis ${w.bis})`, ...kopfZeilen].join('\n'), einleitung)
 
   const hinweise = [...w.hinweise, ...(w.coachPlan.lage === 'da' ? [] : [w.coachPlan.satz])]
   if (hinweise.length > 0) ausgabe.push(hinweise.map(h => `> ${h.replace(/\n/g, '\n> ')}`).join('\n>\n'))

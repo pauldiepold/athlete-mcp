@@ -14,7 +14,7 @@ Die Umbenennung ist **ausdrücklich nur die Oberfläche**: Bounded Context, Rout
 _Avoid_: Steuerung / Steuerungsplan (in Nutzerflächen), Logbuch, Tagebuch (das Buch trägt auch die Vorausplanung, nicht nur den Rückblick)
 
 **Woche**:
-Die Einträge einer Kalenderwoche, adressiert über den Wochen-Key im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar); im Store heißt er `kw`, als Parameter von `get_week` und im Eintrag `woche`. Ihr Status ist der Status ihres *Wochenkopfs*. `get_week` stellt je Tag Coach-Plan, Körperdaten (kompakt) und Aktivitäten daneben, dazu die Summe der Woche, zuerst die Läufe, darunter je andere Sportart eine Zeile; was als Laufen zählt, sagt `istLauf` im Garmin-Kontext ([ADR-0013](../../docs/adr/0013-plan-und-ist-werden-beim-lesen-dazugeholt.md), Issue #110). Die Zusammensetzung steht einmal in `woche.ts`; woher Ist und Coach-Plan kommen, verdrahtet `web/server/utils/wochenQuellen.ts` über die Read-Throughs von Garmin und die Stelle der Coach-Plan-Tools. Ist Final Surge nicht verbunden, hat der Athlet keinen Coach-Plan (Entscheidung vom 10.12.2026, #94). Ist es verbunden und für die Woche steht nichts drin, sagt die Woche „für diese Woche nichts eingetragen“, so dass sich alle drei Lagen (nicht verbunden, ausgefallen, leer) unterscheiden lassen. `list_weeks` nennt jede Woche mit altem Markdown, eigenem Eintrag oder Aktivität im Archiv (#110).
+Die Einträge einer Kalenderwoche, adressiert über den Wochen-Key im ISO-Format `YYYY-Www` (z. B. `2026-W25`, sortierbar); im Store heißt er `kw`, als Parameter von `get_week` und im Eintrag `woche`. Ihr Status ist der Status ihres *Wochenkopfs*. `get_week` stellt je Tag Coach-Plan, Körperdaten (kompakt) und Aktivitäten daneben, dazu die Summe der Woche, zuerst die Läufe, darunter je andere Sportart eine Zeile; was als Laufen zählt, sagt `istLauf` im Garmin-Kontext ([ADR-0013](../../docs/adr/0013-plan-und-ist-werden-beim-lesen-dazugeholt.md), Issue #110). Die Zusammensetzung steht einmal in `woche.ts`; woher Ist und Coach-Plan kommen, verdrahtet `web/server/utils/wochenQuellen.ts` über die Read-Throughs von Garmin und die Stelle der Coach-Plan-Tools. Ist Final Surge nicht verbunden, hat der Athlet keinen Coach-Plan (Entscheidung vom 10.12.2026, #94). Ist es verbunden und für die Woche steht nichts drin, sagt die Woche „für diese Woche nichts eingetragen“, so dass sich alle drei Lagen (nicht verbunden, ausgefallen, leer) unterscheiden lassen. Unter ihrer Überschrift nennt `get_week` den Block, der in ihr läuft (Woche n von m), und die Termine, die sie berühren. `list_weeks` nennt jede Woche mit altem Markdown, eigenem Eintrag oder Aktivität im Archiv (#110).
 Die Weboberfläche zeigt die Woche aus demselben `leseWoche` an, sie stellt nur dar (#92). Bearbeiten im Browser gibt es nicht mehr: Geschrieben wird nur von Claude ([ADR-0011](../../docs/adr/0011-claude-ist-einziger-schreiber-des-trainingsbuchs.md)).
 _Avoid_: Wochenlog, Wochen-Key (in Nutzerflächen)
 
@@ -38,7 +38,7 @@ _Avoid_: Abschnitt, Key
 
 **Art**:
 Was ein Eintrag ist. Eine **Kern-Art** sprechen Verfahren und Web gezielt an. Alles andere ist ein **Thema** mit einem Titel von Claude.
-- Kern-Arten der Grundlagen: Konfiguration, Profil, Form, Baseline (je einmal) · Rennen, Block, Regel, Beobachtung, Begriff, Offener Punkt, Entscheidung, Beschwerde.
+- Kern-Arten der Grundlagen: Konfiguration, Profil, Form, Baseline (je einmal) · Rennen, Block, Termin, Regel, Beobachtung, Begriff, Offener Punkt, Entscheidung, Beschwerde.
 - Kern-Arten der Woche: Wochenkopf, Tag, Bewertung, Meldung, Rückblick, dazu Entscheidung, Offener Punkt und Beobachtung.
 - „Je einmal“ und alle anderen Obergrenzen zählen jeden Eintrag, der nicht *verworfen* ist. Ein neuer Stand ist eine neue Fassung desselben Eintrags, kein zweiter Eintrag.
 Die Arten mit ihren Feldern und Prüfungen stehen in der **Art-Registry** (`src/steuerung/arten.ts`, [ADR-0015](../../docs/adr/0015-art-registry-als-einzige-quelle-der-pruefregeln.md)), nicht hier. Dieses Glossar sagt, was eine Art bedeutet, die Registry, was für sie gilt.
@@ -67,6 +67,10 @@ _Avoid_: Verbotsliste
 **Block**:
 Ein zusammenhängender Zeitraum der Vorbereitung mit *einem* Zweck, als Kalenderwochen von–bis (`von_kw`, `bis_kw`), optional mit Zielrennen (Verweis auf einen Eintrag der Art Rennen). Auch eine Regeneration ist ein Block. Blöcke überschneiden sich nicht, Lücken sind erlaubt. Phasen (Grundlage, Spezifik, Taper) stehen im Text des Blocks. Ein Eintrag mit Block gilt nur für ihn, einer ohne gilt dauerhaft. Ob ein Block **läuft**, **kommt** oder **vorbei** ist, wird aus `von_kw`/`bis_kw` und der heutigen Woche abgeleitet, nicht gespeichert: Einen Status „geplant“ gibt es nicht (#112). Die Verfahrensantwort nennt die Lage an jedem Block, und was für einen kommenden Block gilt, steht unter ihm („Gilt ab KWxx“) statt bei den geltenden Einträgen. Ist ein Block vorbei und gelten noch Einträge für ihn, steht das unter *Zu klären*.
 _Avoid_: Zyklus, Plan, Trainingsplan (Final Surge), Archiv
+
+**Termin**:
+Ein befristeter Zeitraum, der den Plan betrifft: Urlaub, Reise, Trainingslager, Dienstreise; ein Feiertag nur, wenn er den Plan ändert. Er hat einen ersten und einen letzten Tag (`datum`, `bis`), ein eintägiger nur den ersten. Er gehört nicht ins Profil, das beschreibt, was dauerhaft gilt. Ob er **läuft**, **kommt** oder **vorbei** ist, wird wie beim Block abgeleitet; ist er vorbei, fällt er von selbst aus den Grundlagen, ohne erledigt zu werden.
+_Avoid_: Abwesenheit (als Thema), Kalender
 
 ### Kern-Arten mit eigener Bedeutung
 
@@ -111,7 +115,7 @@ Nach außen heißen sie `get_playbook` und `get_playbook_onboarding`: Tool-Namen
 _Avoid_: Skill, Prompt, Anleitung (das ist die Fläche für den Menschen), Playbook (nur der Tool-Name)
 
 **Zu klären**:
-Ein kurzer Block in der Verfahrensantwort, den der Server berechnet: was im Buch aufgeräumt werden muss, z. B. ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis (Feld `ergebnis`), eine vergangene Woche, deren Wochenkopf nicht erledigt ist, ein Eintrag, der länger als eine Woche *vorgeschlagen* ist, oder ein fälliges *Aufräumen*. Er hält das Buch sauber, ohne dass Claude von selbst daran denken muss. Claude spricht ihn in jedem Trainingschat an, höchstens zwei Punkte, am Ende der Antwort.
+Ein kurzer Block in der Verfahrensantwort, den der Server berechnet: was im Buch aufgeräumt werden muss, z. B. ein vorbeigegangener Block mit noch geltenden Einträgen, ein gelaufenes Rennen ohne Ergebnis (Feld `ergebnis`), eine vergangene Woche, deren Wochenkopf nicht erledigt ist, ein Eintrag, der länger als eine Woche *vorgeschlagen* ist, oder ein fälliges *Aufräumen*. Er hält das Buch sauber, ohne dass Claude von selbst daran denken muss. Claude spricht ihn in jedem Trainingschat an, höchstens drei Punkte als nummerierte Liste am Ende der Antwort, nur was der Athlet gleich beantworten kann.
 _Avoid_: Warnungen, Aufgaben
 
 **Aufräumen**:

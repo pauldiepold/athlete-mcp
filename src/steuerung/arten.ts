@@ -36,6 +36,7 @@ export const ARTEN = [
   'baseline',
   'rennen',
   'block',
+  'termin',
   'regel',
   'beobachtung',
   'begriff',
@@ -72,6 +73,7 @@ export const FELDER = [
   'urheber',
   'woche',
   'datum',
+  'bis',
   'aktivitaet_id',
   'block',
   'von_kw',
@@ -97,6 +99,8 @@ export interface Stand {
   urheber: Urheber
   woche: string | null
   datum: string | null
+  /** Letzter Tag eines Termins, `YYYY-MM-DD`; fehlt er, ist es nur `datum`. */
+  bis: string | null
   aktivitaet_id: number | null
   block: string | null
   von_kw: string | null
@@ -104,7 +108,7 @@ export interface Stand {
   zielrennen: string | null
   /** Distanz eines Rennens in km. */
   distanz_km: number | null
-  /** Zielzeit eines Rennens, `H:MM:SS` oder `M:SS`. */
+  /** Zielzeit eines Rennens, `H:MM:SS` oder `M:SS`: die Marke selbst, „unter“ oder „ca.“ steht im Text. */
   zielzeit: string | null
   /** Ergebnis eines gelaufenen Rennens, `H:MM:SS` oder `M:SS`. */
   ergebnis: string | null
@@ -180,6 +184,13 @@ export interface ArtBeschreibung {
    * Adresse des Eintrags in der Woche, deshalb zählt es auch beim Duplikat-Schutz mit.
    */
   wocheAusDatum?: boolean
+  /**
+   * Der Eintrag ist ein Zeitraum in Tagen, `datum` bis `bis` (fehlt `bis`: ein Tag). Seine
+   * Lage (läuft, kommt, vorbei) wird daraus abgeleitet (`terminLage`): Vorbei fällt er ohne
+   * Zutun aus dem Anhang der Verfahren, und `get_week` zeigt ihn im Kopf jeder Woche, die
+   * er berührt.
+   */
+  zeitraumInTagen?: boolean
   /** `datum` ist ein Zeitpunkt (`YYYY-MM-DDTHH:MM`); das Datum allein ist auch erlaubt. */
   datumMitUhrzeit?: boolean
   /**
@@ -339,6 +350,22 @@ export const ARTEN_BESCHRIEBEN: Record<Art, ArtBeschreibung> = {
     sperrbar: false,
     imVerfahren: 'voll-solange-laufend',
     zuKlaeren: 'block-vorbei',
+  },
+  /**
+   * Termin: ein befristeter Zeitraum, der den Plan betrifft (Urlaub, Reise, Camp), von
+   * `datum` bis `bis`. Er steht nicht im Profil, weil er ein Ende hat: Ist er vorbei, fällt
+   * er aus den Grundlagen, ohne dass Claude ihn erledigen muss — deshalb auch nichts unter
+   * *Zu klären*. Ein eintägiger Termin lässt `bis` weg.
+   */
+  termin: {
+    bezeichnung: 'Termin',
+    bedeutung: 'Urlaub, Reise, Camp mit Datum; nicht ins Profil',
+    gruppe: 'Termine',
+    reihenfolge: 57,
+    felder: { ...GRUNDFELDER, datum: 'pflicht', bis: 'erlaubt' },
+    sperrbar: false,
+    imVerfahren: 'kompakt',
+    zeitraumInTagen: true,
   },
   /**
    * Beschwerde: eine aktive gesundheitliche Einschränkung (Wade, Rücken), die vor jeder
@@ -699,6 +726,8 @@ export const PRUEFUNGEN = {
   // Blöcke überschneiden sich nicht (Glossar *Block*): Sonst gälten in einer Woche die
   // Einträge zweier Blöcke mit verschiedenem Zweck. Verworfene zählen nicht.
   'block.ueberschneidung': 'Zwei nicht verworfene Blöcke teilen sich eine Woche.',
+  // Ein Termin, der nach seinem letzten Tag beginnt, berührte keinen Tag.
+  'termin.datum-nicht-nach-bis': 'Ein Termin, dessen datum nach seinem bis liegt.',
   // Bei Tag und Meldung ergibt sich die Woche aus dem Datum (ISO 8601, `isoWoche`). Eine
   // abweichende Woche hieße, der Eintrag stünde in einer Woche, zu der sein Datum nicht
   // gehört, und fehlte in der richtigen.
@@ -809,6 +838,10 @@ const FORMATE: Partial<Record<Feld, { gilt: (wert: unknown) => boolean, satz: st
   datum: {
     gilt: istKalendertag,
     satz: 'Das Datum hat die Form YYYY-MM-DD und ist ein Tag im Kalender, z. B. 2027-04-04.',
+  },
+  bis: {
+    gilt: istKalendertag,
+    satz: 'Der letzte Tag hat die Form YYYY-MM-DD, z. B. 2027-01-02.',
   },
   aktivitaet_id: {
     gilt: w => Number.isInteger(w) && (w as number) > 0,
@@ -994,6 +1027,11 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
       melde(v, 'bis_kw', 'block.von-nicht-nach-bis', `Der Block beginnt ${String(von)} und endet ${String(bis)}, also vor seinem Beginn. \`von_kw\` ist die erste, \`bis_kw\` die letzte Woche; ein Block aus einer Woche hat beide gleich.`)
     }
 
+    const { datum, bis: letzter } = v.nachher
+    if (b.zeitraumInTagen && istKalendertag(datum) && istKalendertag(letzter) && String(datum) > String(letzter)) {
+      melde(v, 'bis', 'termin.datum-nicht-nach-bis', `Der Termin beginnt ${String(datum)} und endet ${String(letzter)}, also vor seinem Beginn. \`bis\` ist der letzte Tag; ein eintägiger Termin lässt \`bis\` weg.`)
+    }
+
     if (eingabe.sperre === true && v.nachher.status !== 'verworfen') {
       melde(v, 'sperre', 'sperre.nur-verworfen', 'Gesperrt wird nur ein verworfener Eintrag. Setze zugleich `status: verworfen` oder lass die Sperre weg.')
     }
@@ -1037,7 +1075,7 @@ function pruefeGesamtbestand(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
   // Woche sind zwei Tage, keine Wiederholung. Ebenso die Aktivität bei der Bewertung.
   const schluessel = (e: Endstand) => JSON.stringify([
     e.art, String(e.titel).trim(), e.woche ?? null,
-    ...(beschreibung(e.art)?.wocheAusDatum ? [e.datum ?? null] : []),
+    ...(beschreibung(e.art)?.wocheAusDatum || beschreibung(e.art)?.zeitraumInTagen ? [e.datum ?? null] : []),
     ...(beschreibung(e.art)?.datumAusAktivitaet ? [e.aktivitaet_id ?? null] : []),
   ])
   const erster = new Map<string, Endstand>()

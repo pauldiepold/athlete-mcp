@@ -24,6 +24,7 @@ interface FassungsZeile {
   urheber: string
   woche: string | null
   datum: string | null
+  bis: string | null
   aktivitaet_id: number | null
   block: string | null
   von_kw: string | null
@@ -45,6 +46,7 @@ function standAus(z: FassungsZeile): Stand {
     urheber: z.urheber as Urheber,
     woche: z.woche,
     datum: z.datum,
+    bis: z.bis,
     aktivitaet_id: z.aktivitaet_id,
     block: z.block,
     von_kw: z.von_kw,
@@ -67,9 +69,9 @@ export interface Speicherauftrag {
 
 const FASSUNG_EINFUEGEN
   = 'INSERT INTO steuerung_fassung (user_id, eintrag_id, nr, zeitpunkt, warum, titel, text, status, urheber, '
-    + 'woche, datum, aktivitaet_id, block, von_kw, bis_kw, zielrennen, distanz_km, zielzeit, ergebnis, aufgeraeumt, schluessel, sperre) '
+    + 'woche, datum, aktivitaet_id, block, von_kw, bis_kw, zielrennen, distanz_km, zielzeit, ergebnis, aufgeraeumt, bis, schluessel, sperre) '
     + 'VALUES (?, ?, (SELECT COALESCE(MAX(nr), 0) + 1 FROM steuerung_fassung WHERE user_id = ? AND eintrag_id = ?), '
-    + '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    + '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 
 export class TrainingsbuchStore {
   constructor(private readonly db: D1Database) {}
@@ -136,7 +138,7 @@ export class TrainingsbuchStore {
         userId, id, userId, id, zeitpunkt, warum,
         stand.titel, stand.text, stand.status, stand.urheber, stand.woche, stand.datum, stand.aktivitaet_id,
         stand.block, stand.von_kw, stand.bis_kw, stand.zielrennen,
-        stand.distanz_km, stand.zielzeit, stand.ergebnis, stand.aufgeraeumt, stand.schluessel ? 1 : 0, stand.sperre ? 1 : 0,
+        stand.distanz_km, stand.zielzeit, stand.ergebnis, stand.aufgeraeumt, stand.bis, stand.schluessel ? 1 : 0, stand.sperre ? 1 : 0,
       )
 
     const neueIds: string[] = []

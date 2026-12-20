@@ -1,20 +1,31 @@
 /**
- * Wo ein Block zeitlich liegt, aus seinen Kalenderwochen und der Woche des Stichtags
- * (Issue #112): **läuft**, **kommt** oder **vorbei**. Abgeleitet, nie gespeichert — ein
- * Status „geplant“ müsste Claude von Hand umstellen, und vergäße es, liefen zwei Blöcke
- * zugleich (Glossar *Block*).
+ * Wo ein Block oder Termin zeitlich liegt (Issue #112): **läuft**, **kommt** oder
+ * **vorbei** — beim Block aus seinen Kalenderwochen und der Woche des Stichtags, beim
+ * Termin aus seinen Tagen und dem Stichtag. Abgeleitet, nie gespeichert — ein Status
+ * „geplant“ müsste Claude von Hand umstellen, und vergäße es, liefen zwei Blöcke zugleich
+ * (Glossar *Block*), und ein vergangener Urlaub stünde weiter in den Grundlagen.
  *
- * Rein: Die Woche des Stichtags kommt herein, `YYYY-Www` ist als Text sortierbar.
+ * Rein: Der Stichtag kommt herein, `YYYY-Www` und `YYYY-MM-DD` sind als Text sortierbar.
  */
 
 import type { Stand } from './arten'
 
-export type BlockLage = 'läuft' | 'kommt' | 'vorbei'
+export type Lage = 'läuft' | 'kommt' | 'vorbei'
 
 /** Die Lage eines Blocks in der Woche `kw`; `null`, wenn ihm von oder bis fehlt. */
-export function blockLage({ von_kw: von, bis_kw: bis }: Pick<Stand, 'von_kw' | 'bis_kw'>, kw: string): BlockLage | null {
+export function blockLage({ von_kw: von, bis_kw: bis }: Pick<Stand, 'von_kw' | 'bis_kw'>, kw: string): Lage | null {
   if (!von || !bis) return null
-  if (kw < von) return 'kommt'
-  if (kw > bis) return 'vorbei'
+  return zwischen(von, bis, kw)
+}
+
+/** Die Lage eines Termins am Tag `heute`; ohne `bis` ist er nur `datum`, ohne Datum `null`. */
+export function terminLage({ datum, bis }: Pick<Stand, 'datum' | 'bis'>, heute: string): Lage | null {
+  if (!datum) return null
+  return zwischen(datum, bis ?? datum, heute)
+}
+
+function zwischen(von: string, bis: string, stichtag: string): Lage {
+  if (stichtag < von) return 'kommt'
+  if (stichtag > bis) return 'vorbei'
   return 'läuft'
 }

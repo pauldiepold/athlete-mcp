@@ -122,3 +122,12 @@ export function tageVonBis(von: string, bis: string): string[] {
 export function wochentagNr(datum: string): number {
   return (new Date(`${datum}T00:00:00Z`).getUTCDay() + 6) % 7;
 }
+
+/**
+ * Wie viele Wochen `bis` nach `von` liegt (beide `YYYY-Www`, negativ: davor) — für
+ * „Woche n von m“ eines Blocks, auch über einen Jahreswechsel mit W53.
+ */
+export function wochenAbstand(von: string, bis: string): number {
+  const tage = (Date.parse(wochenZeitraum(bis).von) - Date.parse(wochenZeitraum(von).von)) / 86_400_000;
+  return Math.round(tage / 7);
+}
