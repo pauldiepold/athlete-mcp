@@ -106,6 +106,41 @@ describe("importiereAktivitaeten", () => {
     expect(archiv.blobs.get(1001)).toMatchObject({ original: null, verlaeufe: null });
   });
 
+  it.each([404, 410])("behandelt ein FIT mit HTTP %i wie „kein FIT“ — Eckdaten ohne Runden, Tag abgefragt", async (status) => {
+    const archiv = speicherArchiv();
+    const quelle = garminAttrappe([AKTIVITAET_LAUF]);
+    quelle.getAktivitaetFit.mockRejectedValue(new GarminAbrufFehler(status, "/download-service/files/activity/1001"));
+
+    const bilanz = await importiereAktivitaeten({
+      quelle,
+      store: archiv,
+      userId: "paul",
+      start: "2026-03-02",
+      end: "2026-03-02",
+    });
+
+    expect(bilanz).toEqual({ gefunden: 1, importiert: 1, gescheitert: [] });
+    expect(archiv.zeilen.get(1001)).toMatchObject({ laps: [], has_streams: false });
+    expect(archiv.blobs.get(1001)).toMatchObject({ original: null, verlaeufe: null });
+    expect([...archiv.tage]).toEqual(["2026-03-02"]);
+  });
+
+  it("wiederholt dagegen ein FIT, das mit HTTP 500 scheitert", async () => {
+    const archiv = speicherArchiv();
+
+    const bilanz = await importiereAktivitaeten({
+      quelle: garminAttrappe([AKTIVITAET_LAUF], [1001]),
+      store: archiv,
+      userId: "paul",
+      start: "2026-03-02",
+      end: "2026-03-02",
+      logFehler: () => {},
+    });
+
+    expect(bilanz.gescheitert).toHaveLength(1);
+    expect(archiv.zeilen.has(1001)).toBe(false);
+  });
+
   it("bricht ab, wenn Garmin den Key ablehnt — jede weitere Aktivität liefe in dasselbe", async () => {
     const quelle = garminAttrappe([AKTIVITAET_LAUF, AKTIVITAET_KRAFT]);
     quelle.getAktivitaetDetail.mockRejectedValue(new GarminKeyUngueltig(401));

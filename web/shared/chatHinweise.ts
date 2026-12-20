@@ -43,7 +43,7 @@ export const CHAT_HINWEISE: ChatHinweis[] = [
     titel: 'Lass die Woche planen',
     text: 'Aus dem Coach-Plan, deiner Erholungslage und dem, was ihr zuletzt '
       + 'besprochen habt, entsteht ein Wochenentwurf — den du danach hier im '
-      + 'Trainingsbuch nachlesen und ändern kannst.',
+      + 'Trainingsbuch nachlesen kannst; geändert wird im Gespräch mit Claude.',
     satz: 'Lass uns die kommende Woche planen.',
   },
   {
