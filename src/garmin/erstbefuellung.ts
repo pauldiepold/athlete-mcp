@@ -395,6 +395,8 @@ export interface StartOptionen {
   heute: string;
   /** Nur für Tests: die Uhr. */
   jetzt?: Date;
+  /** Nur diese Monate (`YYYY-MM`) einreihen, soweit in ihnen etwas fehlt. Default: alle. */
+  nurMonate?: string[];
 }
 
 /**
@@ -427,15 +429,16 @@ export async function starteErstbefuellung({
   userId,
   heute,
   jetzt = new Date(),
+  nurMonate,
 }: StartOptionen): Promise<ErstbefuellungLauf | null> {
   const bisher = await leseErstbefuellung(kv, userId, jetzt);
   if (bisher?.status === "laeuft") return bisher;
 
   // Einmal das ganze Jahr lesen statt je Monat: zwei D1-Abfragen statt 26.
   const offen = new Set(await offeneErstbefuellungsTage(archive, userId, heute));
-  const monate = erstbefuellungsMonate(heute).filter((m) =>
-    [...offen].some((d) => d >= m.start && d <= m.end),
-  );
+  const monate = erstbefuellungsMonate(heute)
+    .filter((m) => !nurMonate || nurMonate.includes(m.monat))
+    .filter((m) => [...offen].some((d) => d >= m.start && d <= m.end));
   if (monate.length === 0) return null;
 
   const auftrag: ErstbefuellungAuftrag = {
@@ -450,6 +453,63 @@ export async function starteErstbefuellung({
   });
 
   return erstbefuellungsStand(auftrag, new Map(), jetzt);
+}
+
+/**
+ * Was das Nachladen beim Lesen bewirkt hat — das, was die Antwort dem Athleten sagt:
+ * `angestossen` — ein neuer Lauf holt die Monate mit offenen Tagen;
+ * `laeuft` — ein Lauf läuft schon, er holt es mit (kein zweiter);
+ * `nichts` — es wurde nichts angestoßen (nichts im Fenster offen, oder der letzte Lauf
+ * ist gescheitert und wird nicht ungefragt wiederholt).
+ */
+export type NachladenErgebnis = "angestossen" | "laeuft" | "nichts";
+
+/** Die Monate (`YYYY-MM`) des Erstbefüllungs-Fensters, in die `tage` fallen — neueste zuerst. */
+export function monateMitTagen(tage: string[], heute: string): string[] {
+  return erstbefuellungsMonate(heute)
+    .filter((m) => tage.some((d) => d >= m.start && d <= m.end))
+    .map((m) => m.monat);
+}
+
+/**
+ * Der Anstoß aus dem **Lesepfad** (Issue #113, Auslöser „Lesen mit Lücken"): Ein
+ * Tool-Aufruf hat Tage gefunden, die sein Budget nicht mehr holen konnte, und überlässt
+ * sie der Erstbefüllung — für genau die Monate, in denen `offeneTage` liegen und die im
+ * Fenster stehen. Älteres bleibt dem Athleten und „noch einmal abrufen".
+ *
+ * Er teilt die Sperre mit dem Knopf und stört dessen Fälle nicht:
+ * - **läuft** schon ein Lauf: nichts wird eingereiht, `laeuft`;
+ * - **gescheitert** (kein Monat kam durch): kein stiller Neustart — jeder Lesezugriff
+ *   liefe sonst wieder in dasselbe, das Garmin gerade ablehnt; der Knopf der Startseite
+ *   bleibt der Weg, `nichts`;
+ * - **abgebrochen**: wie ein Klick — fortgesetzt wird mit **allen** Monaten, in denen
+ *   noch etwas fehlt, nicht nur mit denen der Frage. Ein auf diese Monate verengter
+ *   Auftrag ersetzte den abgebrochenen im KV, und die Startseite verlöre, was dort noch
+ *   offen ist;
+ * - **fertig** oder noch nie gelaufen: ein schmaler Auftrag für die Monate der Frage.
+ *
+ * Wirft wie `starteErstbefuellung`; der Aufrufer im Lesepfad schluckt, denn die Daten
+ * sind da und die Antwort wichtiger als der Anstoß.
+ */
+export async function starteNachladen(
+  optionen: Omit<StartOptionen, "nurMonate"> & { offeneTage: string[] },
+): Promise<NachladenErgebnis> {
+  const { offeneTage, ...start } = optionen;
+  const jetzt = start.jetzt ?? new Date();
+  const bisher = await leseErstbefuellung(start.kv, start.userId, jetzt);
+  if (bisher?.status === "laeuft") return "laeuft";
+  if (bisher?.status === "gescheitert") return "nichts";
+
+  const imFenster = offeneTage.filter((d) => d >= erstbefuellungStart(start.heute) && d <= start.heute);
+  const nurMonate = monateMitTagen(imFenster, start.heute);
+  if (nurMonate.length === 0) return "nichts";
+
+  const lauf = await starteErstbefuellung({
+    ...start,
+    jetzt,
+    ...(bisher?.status === "abgebrochen" ? {} : { nurMonate }),
+  });
+  return lauf ? "angestossen" : "nichts";
 }
 
 /**

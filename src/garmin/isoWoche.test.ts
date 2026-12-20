@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isValidKw } from "../steuerung/steuerungStore.js";
-import { isoWoche, tageVor, wochenTage, wochenZeitraum } from "./isoWoche.js";
+import { isoWoche, tageVor, wochenAbstand, wochenTage, wochenZeitraum } from "./isoWoche.js";
 
 /** Jeder Kalendertag von `von` bis `bis` (inklusive). */
 function tageVon(von: string, bis: string): string[] {
@@ -175,5 +175,15 @@ describe("tageVor", () => {
     expect(tageVor("2026-12-10", 14)).toBe("2026-11-26");
     expect(tageVor("2027-01-05", 14)).toBe("2026-12-22");
     expect(tageVor("2024-03-01", 1)).toBe("2024-02-29");
+  });
+});
+
+describe("wochenAbstand", () => {
+  it("zählt die Wochen zwischen zwei Kalenderwochen, auch über ein Jahr mit 53 Wochen", () => {
+    expect(wochenAbstand("2026-W49", "2026-W49")).toBe(0);
+    expect(wochenAbstand("2026-W49", "2026-W52")).toBe(3);
+    // 2026 hat eine W53: W50, 51, 52, 53, dann 2027-W01.
+    expect(wochenAbstand("2026-W50", "2027-W01")).toBe(4);
+    expect(wochenAbstand("2027-W01", "2026-W50")).toBe(-4);
   });
 });

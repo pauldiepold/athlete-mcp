@@ -102,8 +102,32 @@ export function wochenTage(kw: string): string[] {
 
 /**
  * Der Tag `tage` Kalendertage vor `datum` — für Fristen des Trainingsbuchs, etwa
- * „seit mehr als 14 Tagen vorgeschlagen“ unter *Zu klären*.
+ * „seit mehr als 7 Tagen vorgeschlagen“ unter *Zu klären*.
  */
 export function tageVor(datum: string, tage: number): string {
   return versetzt(datum, -tage);
+}
+
+/**
+ * Alle Kalendertage von `von` bis `bis` (beide inklusive), aufsteigend — für Ausgaben,
+ * die je Tag eines Zeitraums eine Zeile schreiben, auch für Tage ohne Daten.
+ */
+export function tageVonBis(von: string, bis: string): string[] {
+  const tage: string[] = [];
+  for (let d = von; d <= bis; d = versetzt(d, 1)) tage.push(d);
+  return tage;
+}
+
+/** Der Wochentag von `datum` als Zahl, Montag = 0 bis Sonntag = 6 (ISO 8601). */
+export function wochentagNr(datum: string): number {
+  return (new Date(`${datum}T00:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+/**
+ * Wie viele Wochen `bis` nach `von` liegt (beide `YYYY-Www`, negativ: davor) — für
+ * „Woche n von m“ eines Blocks, auch über einen Jahreswechsel mit W53.
+ */
+export function wochenAbstand(von: string, bis: string): number {
+  const tage = (Date.parse(wochenZeitraum(bis).von) - Date.parse(wochenZeitraum(von).von)) / 86_400_000;
+  return Math.round(tage / 7);
 }

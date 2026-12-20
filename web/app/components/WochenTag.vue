@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TagDerWoche } from '@shared/steuerung/woche'
-import { dauerText, kmText } from '~/utils/trainingsbuchAnzeige'
+import { kmText } from '@shared/zahl'
+import { dauerText } from '~/utils/trainingsbuchAnzeige'
 
 // Ein Tag der Woche, nur zum Lesen (Issue #92): Coach-Plan, das vereinbarte Soll,
 // Körperdaten kurz, die Aktivitäten mit dem, was darunter steht. Die Struktur kommt aus

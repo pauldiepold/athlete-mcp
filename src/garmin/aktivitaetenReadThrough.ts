@@ -60,6 +60,12 @@ export interface AktivitaetenRangeErgebnis {
   hinweise: string[];
   /** Ob wegen des Budgets noch Aktivitäten des Zeitraums fehlen (aufgeschoben oder gar nicht gesucht). */
   unvollstaendig: boolean;
+  /**
+   * Die Tage, die wegen des Budgets noch offen sind (aufgeschoben oder gar nicht
+   * gesucht), aufsteigend; leer, wenn `unvollstaendig` falsch ist. Ein Stück, dessen
+   * Suche scheiterte, zählt nicht dazu — das sagt schon sein eigener Hinweis.
+   */
+  offeneTage: string[];
 }
 
 function aufzaehlung(tage: string[]): string {
@@ -94,6 +100,7 @@ export async function getAktivitaetenRange({
   let aufgeschoben = 0;
   let nichtGesucht = 0;
   let budget = hoechstens;
+  const gescheiterteTage = new Set<string>();
   // Neueste Stücke zuerst: Ist der Import je Abruf begrenzt, soll das Budget bei den
   // jüngsten Einheiten landen — nach denen wird gerade gefragt.
   for (const stueck of zeitraumStuecke(gebraucht).reverse()) {
@@ -115,6 +122,7 @@ export async function getAktivitaetenRange({
       }
     } catch (err) {
       console.error(`Live-Abruf Aktivitäten ${userId} ${stueck.start}–${stueck.end}:`, err);
+      for (const t of stueck.tage) gescheiterteTage.add(t);
       hinweise.push(
         `Der Live-Abruf der Aktivitäten für ${stueck.tage.length === 1 ? "" : "die Tage "}${aufzaehlung(stueck.tage)} ist fehlgeschlagen. Geliefert wird, was archiviert ist — Aktivitäten dieser Tage fehlen darin möglicherweise.`,
       );
@@ -141,5 +149,13 @@ export async function getAktivitaetenRange({
     );
   }
 
-  return { aktivitaeten: await store.readRange(userId, start, end), hinweise, unvollstaendig };
+  // Welche Tage offen blieben, sagt das Archiv nach dem Lauf: Ein Stück mit
+  // aufgeschobenen Aktivitäten hat die Tage davor schon markiert.
+  let offeneTage: string[] = [];
+  if (unvollstaendig) {
+    const jetztAbgefragt = await store.abgefragteTage(userId, start, end);
+    offeneTage = gebraucht.filter((d) => !jetztAbgefragt.has(d) && !gescheiterteTage.has(d));
+  }
+
+  return { aktivitaeten: await store.readRange(userId, start, end), hinweise, unvollstaendig, offeneTage };
 }

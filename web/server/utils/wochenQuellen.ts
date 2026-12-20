@@ -3,7 +3,7 @@
  * Verdrahtung der vorhandenen Lesewege, keine eigene Lese-Logik (ADR-0013).
  *
  * - **Ist:** Aktivitäten und Körperdaten über dieselben Read-Throughs wie
- *   `get_activities` und `get_body_metrics_range` — ältere Tage aus dem Archiv, Lücken
+ *   `get_activities` und `get_body_metrics` — ältere Tage aus dem Archiv, Lücken
  *   sowie heute und gestern immer live. Ohne gültigen Key kommen dieselben Hinweise.
  * - **Coach-Plan:** über `coachPlanZeitraum`, die Stelle der Coach-Plan-Tools.
  *
@@ -67,7 +67,11 @@ export function wochenQuellen(
       ]).then(([a, k]) => ({
         aktivitaeten: a.aktivitaeten,
         koerperdaten: k.koerperdaten,
-        hinweise: [...a.hinweise, ...(a.unvollstaendig ? ['Noch nicht alle Aktivitäten dieser Woche sind von Garmin geholt; die Summe ist zu niedrig. Die Woche noch einmal lesen holt die nächsten.'] : []), ...k.hinweise],
+        // Dass die Woche unvollständig ist und wie sie voll wird, steht schon in den
+        // Hinweisen der Aktivitäten (samt Nachladen im Hintergrund, Issue #113); die
+        // Summe trägt es zusätzlich selbst.
+        hinweise: [...a.hinweise, ...k.hinweise],
+        offeneTageAnzahl: a.offeneTageAnzahl,
       }))
 
       let ergebnis: IstDesZeitraums | typeof TIMEOUT

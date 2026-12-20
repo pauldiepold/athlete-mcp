@@ -79,6 +79,13 @@ export const CHAT_HINWEISE: ChatHinweis[] = [
       + 'weiteren Chat.',
     satz: 'Meine Grundlagen stimmen nicht mehr ganz — lass uns die durchgehen.',
   },
+  {
+    titel: 'Räum dein Trainingsbuch auf',
+    text: 'Mit der Zeit doppelt sich manches, und Altes gilt nicht mehr. Claude geht '
+      + 'die Grundlagen durch, zeigt dir, was es zusammenfassen oder streichen würde, '
+      + 'und ändert erst nach deinem Okay.',
+    satz: 'Räum mein Trainingsbuch auf.',
+  },
 ]
 
 /**

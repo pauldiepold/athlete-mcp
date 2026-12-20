@@ -39,7 +39,3 @@ export function dauerText(sekunden: number | null): string | null {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${rest}` : `${m}:${rest}`
 }
 
-/** Kilometer mit Komma, eine Nachkommastelle. */
-export function kmText(km: number): string {
-  return `${km.toFixed(1).replace('.', ',')} km`
-}

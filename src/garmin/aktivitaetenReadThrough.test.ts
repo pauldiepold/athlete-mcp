@@ -160,4 +160,68 @@ describe("getAktivitaetenRange", () => {
     expect(budgets).toEqual([5, 4]);
     expect(unvollstaendig).toBe(false);
   });
+
+  it("nennt die offenen Tage: nur die, deren Aktivitäten aufgeschoben wurden", async () => {
+    const { archiv, importiere } = mitBudget();
+
+    const { offeneTage } = await getAktivitaetenRange({
+      store: archiv,
+      importiere,
+      hoechstens: 1,
+      userId: "paul",
+      start: "2026-01-30",
+      end: HEUTE,
+      heute: HEUTE,
+    });
+
+    // Gestern ist geholt; die Aktivität vom 10.2. blieb liegen, ihr Tag ist der einzige offene.
+    expect(archiv.tage.has("2026-03-01")).toBe(true);
+    expect(offeneTage).toEqual(["2026-02-10"]);
+  });
+
+  it("nennt alle Tage eines nicht gesuchten Stücks als offen", async () => {
+    const { archiv, importiere } = mitBudget();
+
+    const { offeneTage } = await getAktivitaetenRange({
+      store: archiv,
+      importiere,
+      hoechstens: 1,
+      userId: "paul",
+      start: "2025-12-01",
+      end: HEUTE,
+      heute: HEUTE,
+    });
+
+    expect(offeneTage[0]).toBe("2025-12-01");
+    expect(offeneTage).toContain("2026-02-10");
+    expect(offeneTage).not.toContain("2026-03-01");
+    expect(offeneTage).toEqual([...offeneTage].sort());
+  });
+
+  it("liefert keine offenen Tage, wenn nichts aufgeschoben wurde", async () => {
+    const { lies } = aufbau();
+
+    const { unvollstaendig, offeneTage } = await lies("2026-02-09", "2026-02-11");
+
+    expect(unvollstaendig).toBe(false);
+    expect(offeneTage).toEqual([]);
+  });
+
+  it("zählt Tage eines gescheiterten Stücks nicht als offen — dazu steht ein eigener Hinweis da", async () => {
+    const archiv = speicherArchiv();
+
+    const { offeneTage, hinweise } = await getAktivitaetenRange({
+      store: archiv,
+      importiere: async () => {
+        throw new Error("Garmin down");
+      },
+      userId: "paul",
+      start: "2026-02-09",
+      end: "2026-02-11",
+      heute: HEUTE,
+    });
+
+    expect(offeneTage).toEqual([]);
+    expect(hinweise[0]).toContain("fehlgeschlagen");
+  });
 });

@@ -2,7 +2,7 @@
 
 Status: accepted (Review der Spec #94) — ergänzt [ADR-0010](./0010-trainingsbuch-aus-eintraegen-mit-fassungen.md).
 
-Was für eine Art gilt, steht an **einer** Stelle: in einer typisierten Registry unter `src/steuerung/arten.ts`. Dazu gehören ihre Pflichtfelder, erlaubten und verbotenen Felder, Obergrenzen, Status-Sonderfälle, ob sie gesperrt werden kann, ob sie in die Verfahrensantwort gehört, wo sie im Lieferformat steht und wie sie am Nutzer heißt. Jede Art und jede Prüfung trägt einen Kommentar, der sagt, warum sie gilt. Alles, was Arten kennen muss, liest aus der Registry und hält keine eigene Liste:
+Was für eine Art gilt, steht an **einer** Stelle: in einer typisierten Registry unter `src/steuerung/arten.ts`. Dazu gehören ihre Pflichtfelder, erlaubten und verbotenen Felder, Obergrenzen, Status-Sonderfälle, ob sie gesperrt werden kann, ob und wie (ganz oder als Zeile, #112) sie in die Verfahrensantwort gehört, wo sie im Lieferformat steht, wie sie am Nutzer heißt und in wenigen Wörtern, was sie ist (für die Beschreibung des Schreib-Tools, #112). Jede Art und jede Prüfung trägt einen Kommentar, der sagt, warum sie gilt. Alles, was Arten kennen muss, liest aus der Registry und hält keine eigene Liste:
 
 - die Prüfung im Schreib-Tool,
 - das Eingabeschema des Schreib-Tools (Enum der Arten) und der Teil seiner Beschreibung, der Felder je Art nennt,

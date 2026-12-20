@@ -9,9 +9,12 @@
  */
 
 import { isoWoche } from '../garmin/isoWoche'
+import { BETREIBER_NAME, PRODUKTNAME } from '../produkt'
 import { datumInBerlin } from '../zeitzone'
-import { artDes, beschreibung, FELDER, gesetzt, imVerfahren, pruefeAufruf, wocheAusDatum } from './arten'
+import { artDes, artenMit, beschreibung, FELDER, geltend, gesetzt, pruefeAufruf, verfahrensform, wocheAusDatum } from './arten'
 import type { Art, Eintrag, Feld, Stand, Status, Verstoss, Vorhaben } from './arten'
+import { terminVorbei } from './lage'
+import { grundlagenMarkdown } from './grundlagenAnhang'
 import { gruppiert, kopf, standDatum, stufeHerab } from './lieferformat'
 import { SteuerungStore } from './steuerungStore'
 import { TrainingsbuchStore } from './trainingsbuchStore'
@@ -167,11 +170,11 @@ export class Trainingsbuch {
 
     const teile = [
       `Gespeichert: ${gespeichert.length === 1 ? '1 Eintrag' : `${gespeichert.length} Einträge`}.`,
-      ...gespeichert.map(kopf),
+      ...gespeichert.map(e => kopf(e)),
     ]
     if (umzugAbschliessen) {
       teile.push('Umzug abgeschlossen: Die Verfahren liefern ab jetzt die neuen Grundlagen. Die alten bleiben mit '
-        + '`get_training_profile` und `legacy: true` abrufbar.')
+        + '`get_training_foundations` und `legacy: true` abrufbar.')
     }
     for (const e of aufgehoben) {
       teile.push(`Sperre an ${e.id} aufgehoben: „${e.stand.titel}“ ist nicht mehr verworfen und damit kein gesperrter Fehler mehr.`)
@@ -199,7 +202,7 @@ export class Trainingsbuch {
 
   /**
    * Hat der Athlet Grundlagen aus Einträgen: mindestens einen Eintrag ohne Woche, der
-   * nicht verworfen ist? Daran hängen `get_training_profile` (Einträge statt des alten
+   * nicht verworfen ist? Daran hängen `get_training_foundations` (Einträge statt des alten
    * Markdowns) und der Schritt „Einstieg“ der Einrichtung, der ab #90 Einträge schreibt.
    */
   async hatGrundlagen(): Promise<boolean> {
@@ -226,20 +229,36 @@ export class Trainingsbuch {
   }
 
   /**
-   * Der Anhang der Verfahren für Woche und Saison. Im Umzug: die Umzugsanleitung, die
-   * alten Wochen, die schon angelegten Einträge und die alten Grundlagen
-   * (`umzugsAnhang`). Sonst die geltenden Grundlagen (`grundlagenAnhang`). `null`, wenn
-   * es nichts anzuhängen gibt. `get_training_profile` liefert denselben Text.
+   * Der Anhang von `get_playbook`. Im Umzug: die Umzugsanleitung, die alten Wochen, die
+   * schon angelegten Einträge und die alten Grundlagen (`umzugsAnhang`). Sonst die
+   * geltenden Grundlagen, kompakt (`grundlagenAnhang`, Nachtrag #112 zu ADR-0012).
+   * `null`, wenn es nichts anzuhängen gibt.
    */
   async verfahrensAnhang(umzugsanleitung: string): Promise<string | null> {
-    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang()
+    return (await this.imUmzug()) ? this.umzugsAnhang(umzugsanleitung) : this.grundlagenAnhang(true)
+  }
+
+  /**
+   * Was `get_training_foundations` liefert. Nach dem Umzug die geltenden Grundlagen, alle
+   * ganz. Im Umzug nur, was der Prüfschritt braucht (`umzugsPruefung`): Anleitung und
+   * alte Grundlagen hat Claude dann schon aus `get_playbook`, sie noch einmal zu
+   * schicken, kostete in der dritten Abnahme rund 50 KB und versteckte die Prüfliste.
+   * `umzug` sagt dem Tool, welche Form es ist; `text` ist nach dem Umzug `null`, wenn es
+   * keine geltenden Grundlagen gibt.
+   */
+  async grundlagenGanz(): Promise<{ umzug: true, text: string } | { umzug: false, text: string | null }> {
+    return (await this.imUmzug())
+      ? { umzug: true, text: await this.umzugsPruefung() }
+      : { umzug: false, text: await this.grundlagenAnhang(false) }
   }
 
   /**
    * Der Anhang im Umzug (Spec #94, Issue #95): zuerst, was zu tun ist, dann die Anleitung,
-   * die alten Wochen (neueste zuerst; die letzten vier liest Claude mit), die Einträge, die
-   * ein früherer Chat schon angelegt hat — alle ohne Woche, auch verworfene, damit ein
-   * fortgesetzter Umzug sieht, welche Stufe fertig ist —, und am Ende die alten Grundlagen.
+   * die alten Wochen (neueste zuerst; welche Claude liest, sagt die Anleitung), die
+   * Prüfliste, die Einträge, die ein früherer Chat schon angelegt hat — alle ohne Woche,
+   * auch verworfene, damit ein fortgesetzter Umzug sieht, welche Stufe fertig ist —, und
+   * am Ende die alten Grundlagen. In der Anleitung stehen Platzhalter für Betreiber und
+   * Produkt, damit sie nicht an zwei Stellen gepflegt werden.
    */
   private async umzugsAnhang(umzugsanleitung: string): Promise<string> {
     const [legacy, wochen, eintraege] = await Promise.all([
@@ -252,18 +271,19 @@ export class Trainingsbuch {
     return [
       '# Trainingsbuch: Umzug der Grundlagen',
       'Die Grundlagen dieses Athleten stehen noch im alten Format. Bevor du mit ihnen weiterarbeitest, '
-      + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Eine dringende Frage des Athleten '
-      + 'beantwortest du vorher.',
-      umzugsanleitung.trim(),
+      + 'ziehst du sie nach der Umzugsanleitung unten in Einträge um. Das hat Vorrang: Eine Frage des '
+      + 'Athleten beantwortest du vorher kurz und nur lesend, geschrieben wird erst nach dem Abschluss.',
+      umzugsanleitung.trim().replaceAll('{BETREIBER}', BETREIBER_NAME).replaceAll('{PRODUKT}', PRODUKTNAME),
       '## Alte Wochen',
       neuesteZuerst.length > 0
-        ? `Im alten Format, die neueste zuerst. Die letzten vier liest du mit get_week: ${neuesteZuerst.join(', ')}.`
+        ? `Im alten Format, die neueste zuerst: ${neuesteZuerst.join(', ')}. Welche du liest, sagt Schritt 2 der Vorbereitung.`
         : 'Es gibt keine Wochen im alten Format.',
+      ...(angelegt.length > 0 ? ['## Vor dem Abschluss prüfen', pruefliste(angelegt)] : []),
       '## Schon angelegte Einträge',
       angelegt.length > 0
         ? `Ein früherer Chat hat schon ${angelegt.length === 1 ? 'einen Eintrag' : `${angelegt.length} Einträge`} angelegt. `
           + 'Mach bei der ersten Stufe weiter, die hier noch fehlt; Vorhandenes änderst du über die ID.\n\n'
-          + gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
+          + eintraegeAmStueck(angelegt)
         : 'Noch keine. Der Umzug beginnt mit Stufe 1.',
       '## Alte Grundlagen',
       stufeHerab(legacy.trim()),
@@ -271,39 +291,64 @@ export class Trainingsbuch {
   }
 
   /**
+   * Der Prüfschritt des Umzugs (Stufe 7 in `umzug.md`): die Prüfliste und darunter alle
+   * angelegten Einträge am Stück, sonst nichts.
+   */
+  private async umzugsPruefung(): Promise<string> {
+    const angelegt = (await this.store.eintraege(this.userId)).filter(e => e.stand.woche === null)
+    return [
+      '# Trainingsbuch: Umzug prüfen',
+      'Der Umzug läuft noch. Hier stehen nur die Prüfliste und die angelegten Einträge; die Anleitung '
+      + 'bringt get_playbook, die alten Grundlagen get_training_foundations mit `legacy: true`.',
+      ...(angelegt.length > 0
+        ? ['## Vor dem Abschluss prüfen', pruefliste(angelegt), '## Angelegte Einträge', eintraegeAmStueck(angelegt)]
+        : ['Noch ist kein Eintrag angelegt. Der Umzug beginnt mit Stufe 1.']),
+    ].join('\n\n')
+  }
+
+  /**
    * Der Anhang nach dem Umzug (ADR-0012), in dieser Reihenfolge: *Zu klären* (fehlt, wenn
    * nichts zu klären ist), die geltenden Grundlagen — Einträge ohne Woche, aktiv oder
-   * vorgeschlagen, nur Arten, die ins Verfahren gehören — und die Titel der Sperren.
-   * `null`, wenn es nichts davon gibt.
+   * vorgeschlagen, nur Arten, die ins Verfahren gehören, kompakt oder ganz
+   * (`grundlagenMarkdown`) — und die Titel der Sperren. `null`, wenn es nichts davon gibt.
    */
-  private async grundlagenAnhang(): Promise<string | null> {
+  private async grundlagenAnhang(kompakt: boolean): Promise<string | null> {
     const [eintraege, fassungen] = await Promise.all([
       this.store.eintraege(this.userId),
       this.store.fassungen(this.userId),
     ])
-    const klaeren = zuKlaeren(eintraege, fassungen, datumInBerlin(this.jetzt()))
+    const heute = datumInBerlin(this.jetzt())
+    // Ein vergangener Termin fällt ohne Zutun heraus, wie Erledigtes (Glossar *Termin*).
     const grundlagen = eintraege.filter(e =>
       e.stand.woche === null
-      && (e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen')
-      && imVerfahren(e.art),
+      && geltend(e)
+      && verfahrensform(e.art) !== false
+      && !terminVorbei(e, heute),
     )
+    // Gemessen wird immer die kompakte Form, wie sie in get_playbook steht: auch
+    // get_training_foundations nennt so dieselbe Länge (Glossar *Aufräumen*).
+    const kompaktGrundlagen = grundlagen.length > 0 ? grundlagenMarkdown(grundlagen, { heute, kompakt: true }) : ''
+    const klaeren = zuKlaeren(eintraege, fassungen, heute, { grundlagenZeichen: kompaktGrundlagen.length })
     const sperren = eintraege.filter(e => e.stand.sperre)
     if (klaeren.length === 0 && grundlagen.length === 0 && sperren.length === 0) return null
 
     const teile = [
       '# Trainingsbuch: Grundlagen dieses Athleten',
       'Die geltenden Einträge ohne Woche (aktiv und vorgeschlagen), im Format von '
-      + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}.`,
+      + `${TOOL_SCHREIBEN}; Erledigtes und Verworfenes findet ${TOOL_SUCHEN}. `
+      + (kompakt ? KOMPAKT_SATZ : 'Alle stehen ganz da.')
+      + ' Blöcke und Termine tragen ihre Lage ab heute: läuft, kommt oder vorbei.',
     ]
     if (klaeren.length > 0) {
       teile.push(
         '## Zu klären',
-        'Was im Trainingsbuch liegen geblieben ist. Sprich es im Gespräch an, wenn es passt, '
-        + 'und schreib erst, wenn der Athlet geantwortet hat:\n'
+        'Was im Trainingsbuch liegen geblieben ist. Sprich in jedem Trainingschat höchstens drei Punkte an, '
+        + 'als kurze nummerierte Liste am Ende deiner Antwort, nur was der Athlet jetzt beantworten kann, '
+        + 'und schreib erst, wenn er geantwortet hat:\n'
         + klaeren.map(z => `- ${z}`).join('\n'),
       )
     }
-    if (grundlagen.length > 0) teile.push(gruppiert(grundlagen))
+    if (grundlagen.length > 0) teile.push(kompakt ? kompaktGrundlagen : grundlagenMarkdown(grundlagen, { heute, kompakt }))
     if (sperren.length > 0) {
       teile.push(
         '## Sperren',
@@ -313,4 +358,39 @@ export class Trainingsbuch {
     }
     return teile.join('\n\n')
   }
+}
+
+/**
+ * Was in der kompakten Verfahrensantwort ganz steht und wo der Rest ist (Nachtrag #112 zu
+ * ADR-0012). Die Arten kommen aus der Registry, nicht aus einer Liste hier.
+ */
+const KOMPAKT_SATZ = `Ganz stehen ${artenMit(b => b.imVerfahren === 'voll')} da, `
+  + `dazu ${artenMit(b => b.imVerfahren === 'voll-solange-laufend')}, solange er läuft. `
+  + 'Alles andere steht als eine Zeile mit Titel, ID und Anfang des Texts; den ganzen Text liefert '
+  + `${TOOL_SUCHEN} (etwa mit \`art\`) oder get_training_foundations.`
+
+/** Die angelegten Einträge des Umzugs nach Gruppen, eine Ebene tiefer als ihre Überschrift. */
+function eintraegeAmStueck(angelegt: Eintrag[]): string {
+  return gruppiert(angelegt).replace(/^## /gm, '### ').replace(/^### (?=[^\n]*\nid: )/gm, '#### ')
+}
+
+/** Beim Umzug höchstens so viele Sperren, damit Platz für neue bleibt (`umzug.md`). */
+const SPERREN_IM_UMZUG = 7
+
+/**
+ * Die Prüfliste vor dem Abschluss des Umzugs (Nachtrag zu #110). Stufe für Stufe sieht
+ * Claude die Grundlagen nie am Stück; hier steht das Ganze darunter, deshalb hier der
+ * Prüfauftrag. Die Zahl der Sperren rechnet der Server, die Doppelungen sieht nur Claude.
+ */
+function pruefliste(angelegt: Eintrag[]): string {
+  const sperren = angelegt.filter(e => e.stand.sperre).length
+  const zahl = `${sperren === 1 ? 'Eine Sperre' : `${sperren} Sperren`} angelegt, beim Umzug höchstens ${SPERREN_IM_UMZUG}.`
+  return [
+    'Bevor du `umzug_abgeschlossen: true` setzt, lies die Einträge unten am Stück und prüfe sie gegen die Umzugsanleitung:',
+    '- **Doppelungen** nach „Jede Aussage nur einmal“.',
+    '- **Sperren** nach Stufe 5: keine, die nur verneint, was eine Regel oder das Profil schon sagt, '
+    + 'außer der Fehler ist trotz der Regel wiederholt passiert (mindestens zweimal).',
+    `- **Anzahl:** ${sperren > SPERREN_IM_UMZUG ? `${zahl} Nimm bei den schwächsten die Sperre zurück.` : zahl}`,
+    'Korrekturen und `umzug_abgeschlossen: true` schickst du in einem Schreibaufruf.',
+  ].join('\n')
 }

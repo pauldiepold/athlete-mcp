@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { isValidKw } from '@shared/steuerung/steuerungStore'
+import { unvollstaendigMarke } from '@shared/garmin/unvollstaendigeWochen'
 import { summenZeilen } from '@shared/steuerung/woche'
-import { dauerText, kmText } from '~/utils/trainingsbuchAnzeige'
+import { kmText } from '@shared/zahl'
+import { dauerText } from '~/utils/trainingsbuchAnzeige'
 
 // Eine Woche des Trainingsbuchs, nur zum Lesen (Issue #92). Zusammengesetzt wie im
 // Lese-Tool `get_week` (dieselbe `leseWoche` auf dem Server); hier liegt nur die
@@ -56,6 +58,7 @@ const hatEigenes = computed(() => !!w.value && (
               <template v-if="i > 0"> · </template>
               {{ s.sport }}: {{ s.aktivitaeten }} · {{ kmText(s.distanz_km) }} · {{ dauerText(s.dauer_s) }}
             </template>
+            <template v-if="w.summe.offeneTageAnzahl"> · {{ unvollstaendigMarke(w.summe.offeneTageAnzahl) }}</template>
             <template v-if="w.coachPlan.lage === 'nicht-verbunden'"> · ohne Coach-Plan</template>
             <template v-else-if="w.coachPlan.lage === 'leer'"> · im Coach-Plan nichts eingetragen</template>
           </p>

@@ -21,6 +21,7 @@
  * aufgelöste Athlet kommt als Grant-`props` an (`resolveMcpAthlet`).
  */
 
+import type { ErstbefuellungNachricht } from '@shared/garmin/erstbefuellung'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 
 export default defineEventHandler(async (event) => {
@@ -44,6 +45,7 @@ export default defineEventHandler(async (event) => {
     kv: env.SESSION_KV,
     db: env.ATHLETE_DB,
     bucket: env.ACTIVITY_BUCKET,
+    erstbefuellungQueue: env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>,
     origin: requestOrigin(event),
   })
 

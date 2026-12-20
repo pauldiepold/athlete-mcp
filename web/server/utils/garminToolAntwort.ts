@@ -1,6 +1,5 @@
 /**
- * Was hinter den Garmin-Tools passiert — den Körperdaten (`get_body_metrics`,
- * `get_body_metrics_range`) wie den Aktivitäten (`get_activities`, `get_training_load`):
+ * Was hinter den Garmin-Tools passiert — den Körperdaten (`get_body_metrics`) wie den Aktivitäten (`get_activities`, `get_training_volume`):
  * Zugang prüfen, archive-first lesen, live nachladen, die Verbindung dabei beobachten
  * und die Hinweise für Claude dazuschreiben.
  *
@@ -14,14 +13,20 @@ import { buildDashboardLinks } from '@shared/dashboardLink'
 import { AktivitaetArchive } from '@shared/garmin/aktivitaetArchive'
 import { getAktivitaetenRange, IMPORT_JE_ABRUF } from '@shared/garmin/aktivitaetenReadThrough'
 import { importiereAktivitaeten } from '@shared/garmin/aktivitaetImport'
+import { erstbefuellungsArchive, erstbefuellungStart, starteNachladen } from '@shared/garmin/erstbefuellung'
+import type { NachladenErgebnis } from '@shared/garmin/erstbefuellung'
 import { GarminClient } from '@shared/garmin/garminClient'
 import { GarminTokenQuelle, istGueltig, leseGarminEintrag } from '@shared/garmin/garminZugang'
+import type { Aktivitaet } from '@shared/garmin/formatAktivitaet'
 import type { GarminEintrag, GarminZugang } from '@shared/garmin/garminZugang'
 import { ablaufHinweisFaellig, keyAbgelaufenAm, keyLaeuftAb } from '@shared/garmin/keyAblauf'
 import { KoerperdatenArchive } from '@shared/garmin/koerperdatenArchive'
+import { koerperdatenTageszeilen } from '@shared/garmin/koerperdatenZeile'
 import { fetchKoerperdatenLive, garminFehlerMeldung } from '@shared/garmin/koerperdatenLive'
 import { getKoerperdatenRange } from '@shared/garmin/koerperdatenReadThrough'
 import type { Koerperdaten } from '@shared/garmin/formatKoerperdaten'
+import { unvollstaendigeWochen, unvollstaendigHinweis } from '@shared/garmin/unvollstaendigeWochen'
+import type { UnvollstaendigeWoche } from '@shared/garmin/unvollstaendigeWochen'
 import { meldeErfolg, meldeFehler } from '@shared/verbindungen'
 import { datumInBerlin } from '@shared/zeitzone'
 
@@ -140,6 +145,11 @@ function ablaufHinweise(origin: string, ablauf: string): string[] {
   return ablaufHinweisFaellig(ablauf) ? [ablaufHinweis(origin, ablauf)] : []
 }
 
+/** Die Hinweise als ein Text-Block, leer ohne Hinweise. */
+function hinweisBlock(hinweise: string[]) {
+  return hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []
+}
+
 /**
  * Die Antwort der Garmin-Tools: Hinweise als eigener Text-Block VOR dem JSON, das JSON
  * selbst bleibt nackt (bei den Körperdaten ein Array, wie die Verfahren es erwarten).
@@ -148,7 +158,7 @@ function ablaufHinweise(origin: string, ablauf: string): string[] {
 export function antwortMitHinweisen(hinweise: string[], daten: unknown) {
   return {
     content: [
-      ...(hinweise.length ? [{ type: 'text' as const, text: hinweise.join('\n') }] : []),
+      ...hinweisBlock(hinweise),
       ...(daten !== null ? [{ type: 'text' as const, text: JSON.stringify(daten, null, 2) }] : []),
     ],
   }
@@ -205,11 +215,26 @@ export function heute({ jetzt }: Pick<McpKontext, 'jetzt'>): string {
   return datumInBerlin(jetzt ? jetzt() : new Date())
 }
 
-/** Die Körperdaten für [start, end] als Antwort eines Garmin-Tools. */
-export async function garminKoerperdatenAntwort(kontext: McpKontext, start: string, end: string) {
+/** Der Satz über den Tageszeilen von `get_body_metrics`: was da steht und was `details` bringt. */
+const TAGESZEILEN_KOPF = 'Körperdaten je Tag, eine Zeile wie in get_week. Body-Battery-Ereignisse, Schlafphasen, '
+  + 'HRV-Baseline und VO2max liefert `details: true` als JSON.'
+
+/**
+ * Die Körperdaten für [start, end] als Antwort eines Garmin-Tools: standardmäßig je Tag
+ * eine Zeile (`koerperdatenTageszeilen`, dieselbe wie in `get_week`), mit `details` das
+ * volle JSON. Die Hinweise stehen in beiden Formen vorne.
+ */
+export async function garminKoerperdatenAntwort(kontext: McpKontext, start: string, end: string, { details = false } = {}) {
   const { hinweise, koerperdaten, ohneKey } = await garminKoerperdatenZeitraum(kontext, start, end)
-  // Ohne Key und ohne Archiv: nur die Erklärung, kein leeres JSON.
-  return antwortMitHinweisen(hinweise, ohneKey && koerperdaten.length === 0 ? null : koerperdaten)
+  // Ohne Key und ohne Archiv: nur die Erklärung, keine leeren Daten.
+  if (ohneKey && koerperdaten.length === 0) return antwortMitHinweisen(hinweise, null)
+  if (details) return antwortMitHinweisen(hinweise, koerperdaten)
+  return {
+    content: [
+      ...hinweisBlock(hinweise),
+      { type: 'text' as const, text: [TAGESZEILEN_KOPF, ...koerperdatenTageszeilen(koerperdaten, start, end)].join('\n') },
+    ],
+  }
 }
 
 /**
@@ -251,16 +276,50 @@ export async function garminKoerperdatenZeitraum(
 }
 
 /**
+ * Stößt das Nachladen der offenen Tage an (Issue #113): Liegen sie im Fenster der
+ * Erstbefüllung, holt die Queue sie im Hintergrund. **Schluckt jeden Fehler** — die
+ * Daten sind gelesen, und eine Queue, die gerade nicht antwortet, darf die Antwort
+ * nicht zum Fehler machen; sie sagt dann das bisherige „noch einmal abrufen".
+ */
+async function stosseNachladenAn(kontext: McpKontext, offeneTage: string[]): Promise<NachladenErgebnis> {
+  const { userId, kv, db, bucket, erstbefuellungQueue } = kontext
+  if (offeneTage.length === 0 || !erstbefuellungQueue) return 'nichts'
+  try {
+    return await starteNachladen({
+      kv,
+      queue: erstbefuellungQueue,
+      archive: erstbefuellungsArchive(db, bucket),
+      userId,
+      heute: heute(kontext),
+      jetzt: kontext.jetzt ? kontext.jetzt() : new Date(),
+      offeneTage,
+    })
+  }
+  catch (err) {
+    console.error(`Nachladen ${userId} nicht angestoßen:`, err)
+    return 'nichts'
+  }
+}
+
+/**
  * Die Aktivitäten eines Zeitraums samt Hinweisen — der gemeinsame Lesepfad von
- * `get_activities` und `get_training_load` (Issue #77). Beobachtet die Verbindung wie
+ * `get_activities` und `get_training_volume` (Issue #77). Beobachtet die Verbindung wie
  * die Körperdaten (`garminLiveBeobachter`). `unvollstaendig` heißt: Das Import-Budget
- * reichte nicht für alle Aktivitäten des Zeitraums.
+ * reichte nicht für alle Aktivitäten des Zeitraums; `wochen` sind dann die einzelnen Wochen
+ * mit offenen Tagen, `offeneTage` deren Zahl in Tagen, und der Hinweis dazu steht schon in
+ * `hinweise` — samt dem Nachladen im Hintergrund, soweit es angestoßen wurde.
  */
 export async function garminAktivitaetenZeitraum(
   kontext: McpKontext,
   start: string,
   end: string,
-) {
+): Promise<{
+  hinweise: string[]
+  aktivitaeten: Aktivitaet[]
+  unvollstaendig: boolean
+  wochen: UnvollstaendigeWoche[]
+  offeneTageAnzahl: number
+}> {
   const { userId, kv, db, bucket, origin } = kontext
   const archiv = new AktivitaetArchive(db, bucket)
   const lage = garminLage(await leseGarminEintrag(kv, userId))
@@ -271,6 +330,8 @@ export async function garminAktivitaetenZeitraum(
       hinweise: [ohneGueltigenKey(origin, lage, archiviert.length > 0)],
       aktivitaeten: archiviert,
       unvollstaendig: false,
+      wochen: [],
+      offeneTageAnzahl: 0,
     }
   }
   const { zugang } = lage
@@ -278,7 +339,7 @@ export async function garminAktivitaetenZeitraum(
   const client = new GarminClient(new GarminTokenQuelle(kv, userId))
   const live = garminLiveBeobachter(kv, userId)
 
-  const { aktivitaeten, hinweise, unvollstaendig } = await getAktivitaetenRange({
+  const { aktivitaeten, hinweise, unvollstaendig, offeneTage } = await getAktivitaetenRange({
     store: archiv,
     importiere: (von, bis, tage, hoechstens) => live.versuch(() => importiereAktivitaeten({
       quelle: client,
@@ -298,10 +359,18 @@ export async function garminAktivitaetenZeitraum(
 
   await live.melde()
 
+  const wochen = unvollstaendigeWochen(offeneTage)
+  const nachladen = await stosseNachladenAn(kontext, offeneTage)
+  const unvollstaendigText = wochen.length > 0
+    ? [unvollstaendigHinweis(wochen, nachladen, { aelterAlsJahr: offeneTage.some(d => d < erstbefuellungStart(heute(kontext))) })]
+    : []
+
   return {
-    hinweise: [...ablaufHinweise(origin, zugang.ablauf), ...hinweise],
+    hinweise: [...ablaufHinweise(origin, zugang.ablauf), ...unvollstaendigText, ...hinweise],
     aktivitaeten,
     unvollstaendig,
+    wochen,
+    offeneTageAnzahl: offeneTage.length,
   }
 }
 

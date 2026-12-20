@@ -7,7 +7,7 @@
  * Die Wochen setzt `woche.ts` zusammen, für Claude und für das Web dasselbe Modul.
  */
 
-import { inGruppen, lieferGruppe, traegtWochenstatus } from './arten'
+import { geltend, inGruppen, lieferGruppe, traegtWochenstatus } from './arten'
 import type { Eintrag, Fassung } from './arten'
 import { SteuerungStore } from './steuerungStore'
 import { Trainingsbuch } from './trainingsbuch'
@@ -31,8 +31,6 @@ export interface Grundlagen {
   imUmzug: boolean
 }
 
-const gilt = (e: Eintrag) => e.stand.status === 'aktiv' || e.stand.status === 'vorgeschlagen'
-
 export async function leseGrundlagen(db: D1Database, userId: string): Promise<Grundlagen> {
   const store = new TrainingsbuchStore(db)
   const [eintraege, fassungen, legacy, imUmzug] = await Promise.all([
@@ -49,8 +47,8 @@ export async function leseGrundlagen(db: D1Database, userId: string): Promise<Gr
 
   const gruppen: GrundlagenGruppe[] = inGruppen(ohneWoche, e => e.art).map(({ gruppe, glieder }) => ({
     gruppe,
-    geltend: glieder.filter(gilt).map(mitFassungen),
-    frueher: glieder.filter(e => !gilt(e)).map(mitFassungen),
+    geltend: glieder.filter(geltend).map(mitFassungen),
+    frueher: glieder.filter(e => !geltend(e)).map(mitFassungen),
   }))
 
   return { gruppen, legacy: legacy.trim() ? legacy : null, imUmzug }
