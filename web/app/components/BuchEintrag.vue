@@ -16,6 +16,10 @@ const etikett = computed(() => STATUS_ETIKETT[stand.value.status])
 const uhrzeit = computed(() => props.mitUhrzeit && stand.value.datum?.length === 16 ? stand.value.datum.slice(11) : null)
 // Neueste zuerst; der erste ist der jetzige Stand.
 const staende = computed(() => [...(props.eintrag.fassungen ?? [])].reverse())
+// Wer in *Vertretung* geschrieben hat, steht unaufdringlich dabei: am Eintrag für den
+// jetzigen Stand, in den früheren Ständen je Fassung.
+const vertreterName = useVertreterNamen()
+const jetztVertreten = computed(() => vertreterName(staende.value[0]?.vertreter ?? null))
 </script>
 
 <template>
@@ -24,7 +28,7 @@ const staende = computed(() => [...(props.eintrag.fassungen ?? [])].reverse())
       <span v-if="uhrzeit" class="text-sm text-muted tabular-nums">{{ uhrzeit }}</span>
       <span class="font-medium">{{ stand.titel }}</span>
       <UBadge v-if="etikett" :color="etikett.farbe" variant="subtle" size="sm">{{ etikett.text }}</UBadge>
-      <span class="text-xs text-dimmed">{{ URHEBER_TEXT[stand.urheber] ?? '' }}</span>
+      <span class="text-xs text-dimmed">{{ URHEBER_TEXT[stand.urheber] ?? '' }}<template v-if="jetztVertreten"> · über {{ jetztVertreten }}</template></span>
     </div>
     <MarkdownPreview v-if="stand.text" :source="stand.text" class="mt-1 text-sm" />
     <details v-if="staende.length > 1" class="mt-2 text-sm">
@@ -32,7 +36,7 @@ const staende = computed(() => [...(props.eintrag.fassungen ?? [])].reverse())
       <ol class="mt-2 space-y-2 border-l border-default pl-3">
         <li v-for="(f, i) in staende" :key="f.nr">
           <div class="text-xs text-muted">
-            {{ i === 0 ? 'Jetzt' : 'Stand' }} vom {{ datumDeutsch(f.zeitpunkt) }}<template v-if="f.warum"> · warum: {{ f.warum }}</template>
+            {{ i === 0 ? 'Jetzt' : 'Stand' }} vom {{ datumDeutsch(f.zeitpunkt) }}<template v-if="f.vertreter"> · über {{ vertreterName(f.vertreter) }}</template><template v-if="f.warum"> · warum: {{ f.warum }}</template>
           </div>
           <template v-if="i > 0">
             <div>{{ f.stand.titel }}<span v-if="STATUS_ETIKETT[f.stand.status]" class="text-muted"> ({{ STATUS_ETIKETT[f.stand.status]!.text }})</span></div>

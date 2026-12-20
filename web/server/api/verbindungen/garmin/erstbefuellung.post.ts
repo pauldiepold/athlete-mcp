@@ -18,7 +18,7 @@ import { istVerbunden } from '@shared/verbindungen'
  * fehlenden Key scheitert.
  */
 export default defineEventHandler(async (event) => {
-  const { userId, env } = await resolveAthlet(event)
+  const { userId, env } = await resolveAthletZumSchreiben(event)
 
   if (!(await istVerbunden(env.SESSION_KV, userId, 'garmin'))) {
     throw athletenFehler(

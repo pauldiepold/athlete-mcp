@@ -45,6 +45,10 @@ Der Betreiber des Systems — stellt Invite-Codes aus und sieht die Admin-Fläch
 Das Wort gilt **im Repo**; in Nutzerflächen heißt er seit Issue #59 „die Person, die dich eingeladen hat" — ein Athlet, der einen Code bekommt, kennt keine Rolle, sondern einen Menschen.
 _Avoid_: Admin, Betreiber, Operator (in Nutzerflächen)
 
+**Vertretung**:
+Der Operator arbeitet für eine Weile mit den Daten eines anderen Athleten, in seinem eigenen Claude und in seiner eigenen Weboberfläche. Gedacht für Freunde auf dem kostenlosen Plan, deren Kontingent etwa für den Umzug nicht reicht, und fürs gemeinsame Planen. Er startet sie in `/admin`, und sie liegt **an seinem Konto** (`user:<id>:vertretung`), nicht im Grant: Alle seine Connectoren und Sessions schalten zugleich um. Sie endet nach **drei Stunden** von selbst, weil das Vergessen der eigentliche Fehler ist, den sie erlaubt; solange sie läuft, steht ein Banner über jeder Seite. Claude erfährt sie aus einem Satz vor jeder Tool-Antwort: wessen Buch es ist und dass der Operator am Chat sitzt, nicht der Athlet. Die Weboberfläche zeigt in dieser Zeit die Daten des Athleten und **schreibt nichts**; die Freigabe eines Connectors bleibt immer beim eigenen Konto, sonst bekäme ein in Vertretung eingerichteter Connector einen dauerhaften Grant auf ein fremdes. Was Claude so schreibt, trägt an jeder Fassung den Vertreter. Eine Zustimmung des Athleten verlangt das System nicht; die Operator-Rolle reicht.
+_Avoid_: Impersonation, annehmen, Ansicht als, sudo
+
 **Konto**:
 Die `userId` samt Fachdaten in D1 und Einträgen im KV. Entsteht ausschließlich durch Einlösen eines Invite-Codes.
 _Avoid_: Account

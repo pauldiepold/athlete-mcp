@@ -13,6 +13,7 @@ import { fehlerMeldung } from '#shared/fehlerMeldung'
 //
 // Der Zugang läuft über den Guard in server/middleware/admin.ts, der bei jedem Request
 // neu rechnet; hier gibt es kein zweites Urteil.
+import { anzeigenameOder } from '@shared/identitaet'
 import type { Konto, OffenerInvite } from '@shared/identitaet'
 
 const toast = useToast()
@@ -64,6 +65,21 @@ async function codeErzeugen() {
 }
 
 const verfahrenLabel = { google: 'Google', apple: 'Apple' } as const
+
+// Die *Vertretung*: ein Konto wählen, und Claude wie diese Oberfläche liefern drei
+// Stunden lang dessen Daten. Das eigene Konto bietet keinen Knopf an.
+const { user } = useUserSession()
+const { vertretung, starte, beende } = useVertretung()
+const startetFuer = ref<string | null>(null)
+
+async function vertreten(konto: Konto) {
+  startetFuer.value = konto.userId
+  try {
+    await starte(konto.userId, anzeigenameOder(konto.profil, konto.userId))
+  } finally {
+    startetFuer.value = null
+  }
+}
 </script>
 
 <template>
@@ -148,7 +164,13 @@ const verfahrenLabel = { google: 'Google', apple: 'Apple' } as const
 
         <!-- Konten -->
         <section>
-          <h2 class="mb-4 text-lg font-semibold">Konten</h2>
+          <h2 class="mb-1 text-lg font-semibold">Konten</h2>
+          <p class="mb-4 max-w-2xl text-sm text-muted">
+            „Vertreten" schaltet dein Claude und diese Oberfläche für drei Stunden auf die
+            Daten des Kontos um, etwa für einen Umzug oder die gemeinsame Saisonplanung.
+            Claude erfährt dabei, dass du am Chat sitzt; jede Fassung, die es so schreibt,
+            trägt deinen Namen.
+          </p>
 
           <p v-if="!data?.konten.length" class="text-muted">
             Noch kein Konto eingelöst.
@@ -173,6 +195,30 @@ const verfahrenLabel = { google: 'Google', apple: 'Apple' } as const
                 </UBadge>
 
                 <code class="font-mono text-xs text-dimmed">{{ konto.userId }}</code>
+
+                <template v-if="konto.userId !== user?.userId">
+                  <UButton
+                    v-if="vertretung?.athlet === konto.userId"
+                    size="sm"
+                    color="warning"
+                    variant="subtle"
+                    icon="i-lucide-log-out"
+                    @click="beende"
+                  >
+                    Vertretung beenden
+                  </UButton>
+                  <UButton
+                    v-else
+                    size="sm"
+                    color="neutral"
+                    variant="subtle"
+                    icon="i-lucide-user-round-cog"
+                    :loading="startetFuer === konto.userId"
+                    @click="vertreten(konto)"
+                  >
+                    Vertreten
+                  </UButton>
+                </template>
               </div>
             </UCard>
           </div>

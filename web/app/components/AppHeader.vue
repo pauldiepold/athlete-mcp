@@ -98,5 +98,6 @@ const menue = computed(() => [
         </UDropdownMenu>
       </div>
     </UContainer>
+    <VertretungsBanner v-if="user?.operator" />
   </header>
 </template>
