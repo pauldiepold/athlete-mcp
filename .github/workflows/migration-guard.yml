@@ -1,0 +1,50 @@
+# Prüft neue D1-Migrationen eines PRs auf destruktive Statements, siehe .claude/rules/umgebungen.md.
+# Eigener Workflow, damit Label-Events nicht den ganzen CI-Job (typecheck/lint/test) neu starten.
+# Override: PR-Label "destructive-migration" (bewusster Contract-Schritt).
+name: Migration Guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migration-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  migration-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Neue Migrationen prüfen
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          OVERRIDE: ${{ contains(github.event.pull_request.labels.*.name, 'destructive-migration') }}
+        run: |
+          # Erst in eine Variable: So bricht ein Fehler von git den Check ab, statt als „keine Migrationen“ zu gelten.
+          neue=$(git diff --name-only --diff-filter=A "origin/${BASE_REF}...HEAD" -- 'server/db/migrations/sqlite/*.sql')
+
+          if [ -z "$neue" ]; then
+            echo "Keine neuen Migrationen in diesem PR."
+            exit 0
+          fi
+          mapfile -t files <<< "$neue"
+
+          echo "Neue Migrationen:"
+          printf '  %s\n' "${files[@]}"
+
+          if [ "$OVERRIDE" = "true" ]; then
+            node scripts/migration-guard.ts --allow-destructive "${files[@]}"
+          else
+            node scripts/migration-guard.ts "${files[@]}"
+          fi

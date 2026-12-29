@@ -4,7 +4,7 @@ import { datumDeutsch, STATUS_ETIKETT, URHEBER_TEXT } from '~/utils/trainingsbuc
 
 // Ein Eintrag des Trainingsbuchs, nur zum Lesen (Issue #92): Titel, Etikett, wer es
 // gesagt hat, der Text und auf Klick die früheren Stände mit ihrem Warum. Am Nutzer
-// heißen Fassungen „frühere Stände“ (Sprache am Nutzer, shared/steuerung/CONTEXT.md).
+// heißen Fassungen „frühere Stände“ (Sprache am Nutzer, shared/steuerung/GLOSSARY.md).
 const props = defineProps<{
   eintrag: EintragMitFassungen
   /** Uhrzeit statt Titelzeile voranstellen (Meldungen unter einer Aktivität). */

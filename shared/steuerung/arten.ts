@@ -16,7 +16,7 @@
  * nach ihr heißt.
  *
  * Framework-frei: kennt weder MCP noch D1. Was eine Art *bedeutet*, steht im Glossar
- * (`CONTEXT.md`), wann Claude sie schreibt, im Verfahren.
+ * (`GLOSSARY.md`), wann Claude sie schreibt, im Verfahren.
  */
 
 import { isoWoche, istKalenderwoche } from '../garmin/isoWoche'
@@ -26,7 +26,7 @@ import { isoWoche, istKalenderwoche } from '../garmin/isoWoche'
  * die der Woche und `thema` für alles außerhalb des Kerns. Das Enum ist von Anfang an
  * vollständig, damit sich das Tool-Schema nicht mit jedem Ticket ändert — eine
  * geänderte Werkzeugliste sieht ein Athlet erst in einem neuen Chat (der Connector
- * muss dafür nicht neu eingerichtet werden, CONTEXT-MAP, Issue #89).
+ * muss dafür nicht neu eingerichtet werden, GLOSSARY-MAP, Issue #89).
  * Seit #96 ist jede Art in `ARTEN_BESCHRIEBEN` beschrieben; der Typ erzwingt das.
  */
 export const ARTEN = [

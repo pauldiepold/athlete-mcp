@@ -3,7 +3,7 @@
 // Navigation, damit sie beim Scrollen immer erreichbar bleibt. Das sticky Gerüst und
 // das Konto-Menü kommen aus AppHeader; hier die athletenspezifischen Zonen:
 //   links  – Umschalter zwischen Körperdaten und Trainingsbuch
-//            (der Kontext heißt im Repo weiter `steuerung`, siehe shared/steuerung/CONTEXT.md)
+//            (der Kontext heißt im Repo weiter `steuerung`, siehe shared/steuerung/GLOSSARY.md)
 //   rechts – Actions-Slot (z. B. Speichern), nur im Edit-Kontext gefüllt
 //
 // **Zwei Knöpfe statt drei:** „Start" ist verschwunden, weil die Wortmarke links
