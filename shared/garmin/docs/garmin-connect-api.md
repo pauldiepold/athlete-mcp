@@ -66,7 +66,7 @@ D1-Schema. Verifiziert am 2026-06-14 gegen Pauls echtes Konto.
 
 > **Fixtures bleiben lokal, nicht im Repo.** Die rohen Antworten
 > (`garmin-data/spike-out/`) und die getrimmten Metrik-Fixtures
-> (`src/garmin/__fixtures__/`) enthalten echte Gesundheitsdaten und sind
+> (`shared/garmin/__fixtures__/`) enthalten echte Gesundheitsdaten und sind
 > gitignored. Sie dienen Pauls lokalen `formatKoerperdaten`-Tests; die für die
 > Implementierung nötige **Struktur** ist hier unten dokumentiert (Endpoints,
 > Fehlerformen, Zielform). Wer ohne diese lokalen Dateien testen will, baut

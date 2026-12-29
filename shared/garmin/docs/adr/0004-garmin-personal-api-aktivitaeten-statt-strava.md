@@ -6,7 +6,7 @@ Ersetzt den Zugangsteil von [ADR-0001](./0001-koerperdaten-live-api-archive-firs
 
 ## Live-Stichprobe (29.11.2026, Pauls Konto)
 
-Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten liegen gitignored unter `src/garmin/__fixtures__/personal/`.
+Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten liegen gitignored unter `shared/garmin/__fixtures__/personal/`.
 
 - **Token:** `POST …/personal-api-key/token` mit `Authorization: ApiKey <key>` liefert ein JWT mit 24 h Laufzeit (`exp`-Claim). Einen Refresh-Token gibt es nicht. **Ein zweiter Token entwertet den ersten nicht.** Damit können dev und prod denselben Key nutzen. Das Ablaufdatum des **Keys** liefert die API nicht.
 - **Zeitfenster:** `v2/dailysummaries` über 365 Tage und HRV-Range über 365 Tage funktionieren in je einer Abfrage. Schlaf-Summaries gehen bis maximal 31 Tage. Bei der Aktivitätssuche ergibt `limit=1000` eine 500, also paginieren wir mit ≤ 100.
@@ -51,8 +51,8 @@ Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten lieg
 **Strava und Doku**
 - Strava wird nicht angebunden. Die Annahme „das Ist kommt über Strava" (CONTEXT-MAP, [finalsurge ADR-0001](../../../finalsurge/docs/adr/0001-nur-plan-keine-ist-daten.md), Verfahren) wird ersetzt: Das Ist liefert Garmin. Claudes eigener Strava-Connector bleibt optional für Beschreibungen und Social-Kontext.
 
-**dev**
-- Gleicher Key wie prod. Das ist verifiziert unschädlich. dev hat weiter keinen Cron, nur den Read-Through.
+**Staging** (bis Dezember 2026: dev)
+- Gleicher Key wie prod. Das ist verifiziert unschädlich. Staging hat weiter keinen Cron, nur den Read-Through.
 
 ## Considered Options
 
@@ -95,4 +95,4 @@ Was bei der Umsetzung dazukam, weil die Entscheidungen oben es offenließen:
 - **Sperre:** Ein laufender Auftrag sperrt einen zweiten, bis er fertig ist oder sich sechs Stunden lang nicht bewegt hat (dann *abgebrochen*, fortsetzbar). Die 15-Minuten-TTL entfällt. Ist ein jüngerer Auftrag im KV zu sehen, überspringt der Consumer die Nachrichten des älteren.
 - **Der 30-Tage-Lauf über `waitUntil` (#81) entfällt.** Die Queue beginnt sofort mit dem laufenden Monat; ein paralleler Vorlauf hätte dieselben Tage doppelt bei Garmin angefragt.
 - **Offene Tage** zählen seit #78 beide Datentypen über das ganze Jahr. Ein Bestandsathlet mit Körperdaten seit 2024, aber ohne Aktivitäten, sieht so auf der Startseite den Knopf, der sein Jahr nachholt.
-- **Consumer am Provider vorbei, nicht über Nitro:** Nitros `queue`-Export gibt den Batch per `waitUntil` an einen Hook und kehrt sofort zurück. Die Queue hielte ihn dann für erledigt, bevor eine Nachricht quittiert ist. `web/worker/index.ts` ruft den Consumer aus `src/` deshalb direkt auf.
+- **Consumer am Provider vorbei, nicht über Nitro:** Nitros `queue`-Export gibt den Batch per `waitUntil` an einen Hook und kehrt sofort zurück. Die Queue hielte ihn dann für erledigt, bevor eine Nachricht quittiert ist. `worker/index.ts` ruft den Consumer aus `src/` deshalb direkt auf.

@@ -1,6 +1,6 @@
-# web
+# Architektur
 
-**Das** Deployable des Projekts (ADR-0007): Nuxt-Oberfläche, MCP-Endpunkt und
+Das eine Deployable des Projekts (ADR-0007): Nuxt-Oberfläche, MCP-Endpunkt und
 Körperdaten-Cron in einem Cloudflare-Worker. Vorher lag der MCP-Teil in einem eigenen
 Worker daneben.
 
@@ -12,7 +12,7 @@ Worker daneben.
   DCR und `/oauth/token` bringt der Provider mit; die Consent-Fläche liegt als
   gewöhnliche Nuxt-Seite unter `/authorize`.
 - **Körperdaten-Cron** — Nitro-Task (`server/tasks/koerperdaten.ts`); die Fachlichkeit
-  liegt in `@shared/garmin/koerperdatenCron`.
+  liegt in `#shared/garmin/koerperdatenCron`.
 
 Dazu zwei Athleten-Flächen hinter der Session, für alle unter denselben Pfaden,
 umschaltbar über die Kopfzeile:
@@ -27,13 +27,13 @@ umschaltbar über die Kopfzeile:
   Die Woche setzt derselbe `leseWoche` zusammen wie das Lese-Tool `get_week`; alte
   Grundlagen und Wochen im Markdown-Format bleiben lesbar.
 
-Siehe `../docs/adr/0004-eigenstaendiges-nuxt-frontend-monorepo-browser-editing.md`
-und `../docs/adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md`.
+Siehe `./adr/0004-eigenstaendiges-nuxt-frontend-monorepo-browser-editing.md`
+und `./adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md`.
 
-## Architektur (Kurz)
+## Bausteine
 
 - **Geteilte Module statt Duplikat:** `SteuerungStore` und die Identitäts-Funktionen
-  werden via `@shared`-Alias direkt aus `../src` importiert — Single Source of Truth
+  werden via `#shared`-Alias direkt aus `shared/` importiert — Single Source of Truth
   fürs Schema, keine Drift (`nuxt.config.ts`).
 - **Auth server-seitig, an einer Stelle — aber zwei Ausweise:** Die Browser-Flächen
   hängen an der **Session** (`resolveAthlet`), der MCP-Endpunkt am **Bearer-Token**
@@ -43,14 +43,14 @@ und `../docs/adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md`.
   D1/KV-Bindings landen nie im Client-Bundle.
 - **Körperdaten nur lesend, nur aus dem Archiv:** die Browser-Routes lesen über
   dasselbe `KoerperdatenArchive` wie die MCP-Tools, ohne Live-Abruf bei Garmin. Der Bereichs-Endpunkt liefert die
-  bereits abgeleiteten Serien **und Kennzahlen** (`@shared/garmin/koerperdatenSerien`),
+  bereits abgeleiteten Serien **und Kennzahlen** (`#shared/garmin/koerperdatenSerien`),
   nicht die Rohblobs.
 - **Der Körperdaten-Index wird nicht in der Vue-Schicht gerechnet:** Verlauf, aktueller
-  Stand und Beitragsaufschlüsselung kommen fertig aus `@shared/garmin/koerperdatenIndex`.
+  Stand und Beitragsaufschlüsselung kommen fertig aus `#shared/garmin/koerperdatenIndex`.
   Die gesamte Bewertungspolitik (Gewichte, Schwellen, Renormalisierung) liegt dort in
   `KALIBRIERUNG` an einer Stelle — eine Änderung fasst die Oberfläche nicht an. Die
   Fläche zeigt ihn als **Rechnung mit sichtbaren Bestandteilen**, nicht als Urteil, und
-  beansprucht keine Tagesform-Einschätzung (`../docs/adr/0006-…`).
+  beansprucht keine Tagesform-Einschätzung (`./adr/0006-…`).
 - **Was die Startseite zeigt, ist eine reine Funktion:** `shared/startseitenZustand.ts`
   (Reihenfolge der vier Körperdaten-Fälle, dazu der Hinweis auf ein löchriges Fenster —
   ein Hinweis **neben** der Kachelzeile statt eines fünften Falls, und nur für Lücken,
@@ -72,35 +72,27 @@ und `../docs/adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md`.
 - **Kacheln ohne Client-JS:** die Mini-Kurven (`MiniKurve`) und das HRV-Baseline-Band
   (`BaselineBand`) sind serverseitig gerendertes Inline-SVG — sie stehen beim ersten
   Rendern da, ohne Chart-Bibliothek.
-- **Eine `wrangler.jsonc` fürs ganze Repo:** sie liegt hier. Die **Top-Level-Config
-  ist die Testumgebung** `dev.training.pauldiepold.de` mit **eigener** D1 und eigenem
-  KV, bewusst **ohne** `triggers.crons` — zwei Läufe gegen dieselben Garmin-Konten
-  wären ein Rate-Limit-Risiko. Die Produktion `training.pauldiepold.de` steht in
-  `env.production` und braucht das ausdrückliche `--env production` (`deploy:prod`):
-  Ein `wrangler deploy` ohne Flag trifft weiter dev.
-- **Last-Write-Wins:** kein Konflikt-Handling zwischen Browser- und Agent-Schreibzugriff
-  (ADR-0004).
+- **Eine `wrangler.jsonc`:** oben nur Gemeinsames, darunter `env.staging` und
+  `env.production`. Die Skripte nennen immer eine davon. Staging läuft bewusst **ohne**
+  `triggers.crons`: Zwei Läufe gegen dieselben Garmin-Konten wären ein
+  Rate-Limit-Risiko.
 
-## Entwicklung
+## Lokal arbeiten
 
-```bash
-pnpm install
-pnpm dev          # http://localhost:3000
-```
-
-`wrangler.jsonc` setzt `"remote": true` für KV und D1: auch im lokalen `nuxt dev`
-(via `nitro-cloudflare-dev`) werden die **echten** dev-Ressourcen gelesen, nichts lokal
-dupliziert. Erfordert wrangler-Auth (OAuth-Login bzw. `CLOUDFLARE_API_TOKEN`).
+`pnpm dev` hängt über `nitro-cloudflare-dev` an den **echten Ressourcen von Staging**
+(`"remote": true`), eine lokale Kopie gibt es nicht. Es braucht `wrangler login`.
+`CF_DEV_ENV=production pnpm dev` hängt den localhost an die Produktion, mit
+Schreibzugriff.
 
 **`pnpm dev` kennt den OAuth-Wrapper nicht.** Der Nitro-Dev-Server startet Nuxt direkt,
 also läuft `worker/index.ts` nicht mit: `/mcp` antwortet mangels Grant-Props 401 und
 `/authorize` mit einem 500er, der genau das sagt. Alles, was den Authorization Server
-berührt, wird über `pnpm dev:cron` (das baut und startet `wrangler dev`) oder auf
-`dev.training.pauldiepold.de` geprüft — den vollen Durchlauf mit claude.ai ohnehin nur
-dort, weil Claude eine erreichbare Origin braucht.
+berührt, wird über `pnpm dev:cron` (das baut und startet `wrangler dev`) oder auf Staging
+geprüft — den vollen Durchlauf mit claude.ai ohnehin nur dort, weil Claude eine
+erreichbare Origin braucht.
 
 ```bash
-pnpm dev:cron     # nuxt build && wrangler dev --test-scheduled
+pnpm dev:cron     # nuxt build && wrangler dev --env staging --test-scheduled
 
 # Cron hinter dem Wrapper:
 curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"
@@ -108,11 +100,4 @@ curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"
 # Der Anfang des OAuth-Flows:
 curl -i -X POST http://localhost:8787/mcp          # 401 + www-authenticate
 curl http://localhost:8787/.well-known/oauth-authorization-server
-```
-
-## Build & Deploy
-
-```bash
-pnpm typecheck    # nuxt typecheck (vue-tsc)
-pnpm deploy:dev   # nuxt build && wrangler deploy → dev.training.pauldiepold.de
 ```

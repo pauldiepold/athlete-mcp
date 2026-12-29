@@ -8,7 +8,7 @@ Final Surges `WorkoutList` liefert pro Eintrag sowohl die geplante Coach-Vorgabe
 
 ## Nachtrag (Issue #77): Das Ist kommt von Garmin
 
-Seit [src/garmin/ADR-0004](../../../garmin/docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md) besitzt nicht mehr der Strava-Connector die absolvierten Läufe, sondern der Garmin-Kontext dieses Servers (`get_activities` mit Runden aus dem FIT-Original). Die Entscheidung hier bleibt und wird dadurch eher schärfer: Final Surge = Plan, Garmin = Ist. Final Surges Ist-Daten weiter zu verwerfen heißt, dass es für das Ist genau eine Quelle gibt — genau das, was dieses ADR wollte. Claudes eigener Strava-Connector bleibt optional für Beschreibungen, ist aber keine Ist-Quelle mehr.
+Seit [shared/garmin/ADR-0004](../../../garmin/docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md) besitzt nicht mehr der Strava-Connector die absolvierten Läufe, sondern der Garmin-Kontext dieses Servers (`get_activities` mit Runden aus dem FIT-Original). Die Entscheidung hier bleibt und wird dadurch eher schärfer: Final Surge = Plan, Garmin = Ist. Final Surges Ist-Daten weiter zu verwerfen heißt, dass es für das Ist genau eine Quelle gibt — genau das, was dieses ADR wollte. Claudes eigener Strava-Connector bleibt optional für Beschreibungen, ist aber keine Ist-Quelle mehr.
 
 ## Nachtrag (Issue #110): Aus der Uhr übernommene Läufe sind kein Coach-Plan
 

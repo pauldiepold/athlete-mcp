@@ -2,7 +2,7 @@
 
 Status: accepted (Abnahme #99) — ändert [ADR-0008](./0008-verfahren-ueber-den-connector-statt-installierter-skills.md) und [ADR-0012](./0012-verfahrensantwort-traegt-die-grundlagen-des-athleten.md) in einem Punkt: Statt `get_playbook_week` und `get_playbook_season` gibt es nur noch `get_playbook`. Der Einstieg (`get_playbook_onboarding`) bleibt ein eigenes Tool.
 
-Wochensteuerung, Makroperiodisierung und die Buchregeln (`trainingsbuch.md`) sind ein Text: `src/steuerung/verfahren/training.md`. Die Antwort trägt wie bisher den Garmin-Vorspann und die Grundlagen des Athleten.
+Wochensteuerung, Makroperiodisierung und die Buchregeln (`trainingsbuch.md`) sind ein Text: `shared/steuerung/verfahren/training.md`. Die Antwort trägt wie bisher den Garmin-Vorspann und die Grundlagen des Athleten.
 
 ## Warum
 

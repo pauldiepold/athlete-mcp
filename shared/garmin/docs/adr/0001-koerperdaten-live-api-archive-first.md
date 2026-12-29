@@ -21,7 +21,7 @@ Garmin-Körperdaten werden über die **inoffizielle Connect-App-API als JSON** b
 - **Risiko inoffizielle API:** ToS-Grauzone, kann jederzeit brechen. Das Archiv (D1) entkoppelt die Historie von der Verfügbarkeit der API.
 - **Token-Lebenszyklus (Spike-verifiziert):** Garmin nutzt das **DI-OAuth2-Modell**. Das Bündel ist `di_token` (kurzlebig, Bearer) + `di_refresh_token` (langlebig) + `di_client_id`. Der Worker refresht über einen **Standard-OAuth2-Refresh-Grant** (`POST diauth.garmin.com/di-oauth2-service/oauth/token`, `grant_type=refresh_token`) — headless, ohne MFA, ohne OAuth1. Reißt der Refresh-Token ab, ist ein erneuter lokaler Seed-Login nötig (MFA).
 - **Seed-Login ist die fragile Stelle:** Garmin/Cloudflare rate-limitet den Login (429) und resettet curl-Impersonation-Verbindungen. Verlässlich war im Spike nur der Web-SSO-Embed-Flow. Das betrifft ausschließlich das einmalige CLI-Seeding, nicht den laufenden Worker (der nur refresht).
-- **Garmin liefert nur Körperdaten, keine absolvierten Läufe** — die bleiben beim Strava-Connector (siehe [src/finalsurge/docs/adr/0001](../../../finalsurge/docs/adr/0001-nur-plan-keine-ist-daten.md)).
+- **Garmin liefert nur Körperdaten, keine absolvierten Läufe** — die bleiben beim Strava-Connector (siehe [shared/finalsurge/docs/adr/0001](../../../finalsurge/docs/adr/0001-nur-plan-keine-ist-daten.md)).
 
 ## Nachtrag (Issue #76): Zugang über die Personal API
 
