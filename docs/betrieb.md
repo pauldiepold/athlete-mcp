@@ -76,34 +76,39 @@ nicht als Repo-Secrets, damit PR-Läufe sie nie sehen:
 | `CLOUDFLARE_API_TOKEN` | API-Token, Berechtigungen siehe unten |
 | `CLOUDFLARE_ACCOUNT_ID` | Account-ID des Cloudflare-Kontos |
 
-Je Environment ein eigener Token mit denselben Rechten. Pflege: Repo → Settings → Environments.
+Je Environment ein eigener **Account-Token** (`cfat_…`), kein User-Token aus dem
+Profil: Er hängt an keinem Benutzerkonto und lässt sich auf einzelne Worker begrenzen.
+Pflege: Repo → Settings → Environments.
 
-**Berechtigungen des Tokens** (Template „Edit Cloudflare Workers", plus D1):
-
-| Typ | Ressource | Zugriff |
+| Environment | Name des Tokens | Worker |
 |---|---|---|
-| Konto | Workers-Skripte | Bearbeiten |
-| Konto | Workers KV-Speicher | Bearbeiten |
-| Konto | Workers R2-Speicher | Bearbeiten |
-| Konto | D1 | Bearbeiten |
-| Konto | Queues | Bearbeiten |
-| Konto | Kontoeinstellungen | Lesen |
-| Konto | Workers Tail | Lesen |
-| Benutzer | Benutzerdetails, Mitgliedschaften | Lesen |
-| Zone | Workers-Routen | Bearbeiten |
+| `staging` | `athlete-mcp GitHub Actions staging` | `athlete-staging` |
+| `production` | `athlete-mcp GitHub Actions production` | `athlete` |
 
-Kontoressourcen: nur das eigene Konto. Zonenressourcen: nur `pauldiepold.de`. Ohne
-IP-Filter, weil die GitHub-Runner wechselnde Adressen haben.
+**Berechtigungen**, je Token drei Policies (geprüft am 29.12.2026):
 
-> **Tragweite:** Cloudflare lässt Workers, D1 und KV nicht pro Worker
-> einschränken. Der Token im Environment `staging` kann also auch die Produktion
-> deployen und die Produktions-D1 beschreiben. Die Trennung leistet allein der
-> Workflow (Produktion nur von `main`). Deshalb gilt: **Änderungen
-> an `.github/workflows/` in einem PR immer selbst lesen.** Ein Workflow auf einem
-> Branch kann das Environment `staging` benutzen.
+| Geltungsbereich | Berechtigung | wofür |
+|---|---|---|
+| Specified Workers: der Worker der Umgebung | Individual Workers: Editor | Deploy |
+| Entire Account | D1: Edit | Migrationen |
+| Entire Account | Queues: Edit | Consumer beim Deploy |
+| Domain `pauldiepold.de` | Workers Routes: Edit | Custom Domain |
 
-Token rotieren: im Cloudflare-Dashboard neuen Token mit denselben Rechten anlegen,
-in beiden Environments ersetzen, alten Token löschen.
+Mehr braucht der Deploy nicht, auch nichts für KV und R2. Kein IP-Filter, weil die
+GitHub-Runner wechselnde Adressen haben.
+
+> **Tragweite:** Der Token aus `staging` kann den Produktions-Worker nicht deployen.
+> D1, Queues und Workers Routes lassen sich aber nicht auf eine Umgebung begrenzen:
+> Er kann die Produktions-D1 (und jede andere Datenbank im Konto) beschreiben, Queues
+> ändern und Routen der Zone anfassen. Deshalb gilt: **Änderungen an
+> `.github/workflows/` in einem PR immer selbst lesen.** Ein Workflow auf einem Branch
+> kann das Environment `staging` benutzen.
+
+Token anlegen: Cloudflare-Dashboard → Manage account → Account API tokens → Create
+token → Start from scratch. Die Worker müssen schon existieren. Zum Rotieren einen
+neuen Token mit denselben Rechten anlegen, im Environment ersetzen
+(`gh secret set CLOUDFLARE_API_TOKEN --env <umgebung>`), den Deploy neu laufen lassen
+und erst dann den alten löschen. Ein geändertes Recht wirkt ohne neues Secret.
 
 ### 2. Worker-Secrets (zur Laufzeit)
 
@@ -288,8 +293,7 @@ pnpm exec wrangler queues create athlete-mcp-erstbefuellung-dlq
 ```
 
 - Ohne die Queue scheitert der Deploy (Binding auf eine nicht vorhandene Queue).
-- Der Deploy-Token braucht dafür zusätzlich **Konto · Queues · Bearbeiten** (Tabelle
-  oben).
+- Der Deploy-Token braucht dafür **Queues: Edit** (Tabelle oben).
 - `retry_delay` ist an beiden Consumern auf 300 s gesetzt: Stürzt ein Lauf ab (OOM,
   CPU, Wall-Timeout), wiederholt die Queue ihn frühestens nach fünf Minuten statt
   elfmal ohne Pause. Die Pausen nach gemeldeten Fehlern (1 Minute, verdoppelt) kommen

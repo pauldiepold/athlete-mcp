@@ -24,3 +24,5 @@ Der kürzere Weg wäre ein Cloudflare-Token in der Cloud-Umgebung gewesen. Er sc
 - **Migrationen laufen bei jedem Deploy mit**, vor dem Upload und gegen die Zielumgebung. Eine Migration in einem Feature-Branch erreicht die dev-D1, sobald der Branch nach dev deployt wird. Das ist gewollt, aber nicht rückgängig zu machen.
 - **Was weiter lokal bleibt:** Worker-Secrets setzen, `spiegel:dev`, Backfill, Invite-Bootstrap im KV. Alles, was Cloudflare-Daten liest oder schreibt, ohne zu deployen, braucht weiter `wrangler login` am eigenen Rechner.
 - **Eine Session sieht dev nicht.** Die eigenen Domains sind in der Claude-Umgebung nicht freigegeben. Ob ein Deploy *funktioniert*, prüft der Mensch.
+
+**Nachtrag 29.12.2026:** Deploy-Rechte lassen sich inzwischen auf einzelne Worker begrenzen (Account-Token, `docs/betrieb.md`). D1 gilt weiter fürs ganze Konto, die Entscheidung bleibt.
