@@ -19,8 +19,8 @@
 export function parseOperatorSubs(roh: string | null | undefined): string[] {
   return (roh ?? '')
     .split(',')
-    .map((eintrag) => eintrag.trim())
-    .filter((eintrag) => eintrag.length > 0)
+    .map(eintrag => eintrag.trim())
+    .filter(eintrag => eintrag.length > 0)
 }
 
 /**

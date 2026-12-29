@@ -61,19 +61,36 @@ function umschalten() {
         :class="erledigt ? 'bg-success/15 text-success' : 'bg-elevated text-muted'"
         aria-hidden="true"
       >
-        <UIcon v-if="erledigt" name="i-lucide-check" class="size-4" />
-        <template v-else>{{ nummer }}</template>
+        <UIcon
+          v-if="erledigt"
+          name="i-lucide-check"
+          class="size-4"
+        />
+        <template v-else>
+          {{ nummer }}
+        </template>
       </div>
 
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <!-- Eine Überschrift wäre hier falsch ausgezeichnet: `<h3>` ist Fluss- und
              keine Phrasen-Auszeichnung und darf nicht in einem `<button>` stehen. Die
              Struktur trägt die Liste (`ul`/`li`) samt `aria-expanded`. -->
-        <span class="font-medium" :class="erledigt && 'text-muted'">{{ titel }}</span>
-        <UBadge v-if="optional && !erledigt" color="neutral" variant="subtle" size="sm">
+        <span
+          class="font-medium"
+          :class="erledigt && 'text-muted'"
+        >{{ titel }}</span>
+        <UBadge
+          v-if="optional && !erledigt"
+          color="neutral"
+          variant="subtle"
+          size="sm"
+        >
           Optional
         </UBadge>
-        <span v-if="erledigt" class="text-sm text-success">Erledigt</span>
+        <span
+          v-if="erledigt"
+          class="text-sm text-success"
+        >Erledigt</span>
       </div>
 
       <UIcon
@@ -83,7 +100,10 @@ function umschalten() {
       />
     </button>
 
-    <div v-if="offen" class="mt-2 flex flex-col gap-3 pl-9 text-sm text-muted">
+    <div
+      v-if="offen"
+      class="mt-2 flex flex-col gap-3 pl-9 text-sm text-muted"
+    >
       <slot />
     </div>
   </li>

@@ -36,7 +36,10 @@ const auszug = computed(() => data.value?.auszug ?? '')
   <div
     class="mt-3 flex h-14 items-center gap-3 rounded-lg border border-default bg-elevated/50 px-3 text-sm sm:gap-4 sm:px-4"
   >
-    <UIcon name="i-lucide-notebook-pen" class="size-5 shrink-0 text-dimmed" />
+    <UIcon
+      name="i-lucide-notebook-pen"
+      class="size-5 shrink-0 text-dimmed"
+    />
 
     <div class="flex min-w-0 flex-1 items-baseline gap-2">
       <span class="shrink-0 font-medium">{{ wochenTitel(kw) }}</span>

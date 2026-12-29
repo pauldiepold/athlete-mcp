@@ -70,7 +70,9 @@ function oeffneTag(tag: string) {
   <div>
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-semibold">Körperdaten</h1>
+        <h1 class="text-xl font-semibold">
+          Körperdaten
+        </h1>
         <!-- Der Untertitel sagt, was diese Fläche ist — nicht, wie man sie bedient.
              Bedienhinweise stehen dort, wo sie gelten (siehe über den Verläufen). -->
         <p class="text-sm text-muted">
@@ -78,10 +80,17 @@ function oeffneTag(tag: string) {
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <p v-if="data" class="mr-1 text-sm text-muted tabular-nums">
+        <p
+          v-if="data"
+          class="mr-1 text-sm text-muted tabular-nums"
+        >
           {{ kurz(data.von) }} – {{ kurz(data.bis) }}
         </p>
-        <ZeitraumUmschalter :zeitraum="zeitraum" :kw="kw" :wochen="wochenKws" />
+        <ZeitraumUmschalter
+          :zeitraum="zeitraum"
+          :kw="kw"
+          :wochen="wochenKws"
+        />
       </div>
     </div>
 
@@ -89,14 +98,19 @@ function oeffneTag(tag: string) {
          eigenen Zeile unter der Zeitraum-Wahl: das ist keine weitere Zeitraum-Wahl,
          sondern ein Wechsel der Fläche, und stünde er dazwischen, läse er sich wie
          ein vierter Ausschnitt. -->
-    <div v-if="kw" class="mb-4 flex justify-end">
+    <div
+      v-if="kw"
+      class="mb-4 flex justify-end"
+    >
       <UButton
         :to="`/steuerung/${kw}`"
         color="neutral"
         variant="ghost"
         size="xs"
         trailing-icon="i-lucide-arrow-right"
-      >{{ kw }} im Trainingsbuch öffnen</UButton>
+      >
+        {{ kw }} im Trainingsbuch öffnen
+      </UButton>
     </div>
 
     <template v-if="data">
@@ -114,7 +128,10 @@ function oeffneTag(tag: string) {
            wofür er gilt — als Untertitel der Seite hätte er wie deren Beschreibung
            ausgesehen, obwohl er nur eine Geste erklärt. -->
       <p class="mb-2 flex items-center gap-1.5 text-xs text-dimmed">
-        <UIcon name="i-lucide-mouse-pointer-click" class="size-3.5 shrink-0" />
+        <UIcon
+          name="i-lucide-mouse-pointer-click"
+          class="size-3.5 shrink-0"
+        />
         Ein Klick auf einen Tag im Verlauf öffnet seine Details.
       </p>
 

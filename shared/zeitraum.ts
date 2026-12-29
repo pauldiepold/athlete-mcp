@@ -6,9 +6,9 @@
  * `null` steht für „Alles": kein festes Fenster, sondern der Verlauf ab dem ersten
  * archivierten Tag.
  */
-export const ZEITRAEUME = { '30': 30, '90': 90, alles: null } as const
+export type ZeitraumName = '30' | '90' | 'alles'
 
-export type ZeitraumName = keyof typeof ZEITRAEUME
+export const ZEITRAEUME = { 30: 30, 90: 90, alles: null } as const satisfies Record<ZeitraumName, number | null>
 
 /** Der Standard beim Öffnen der Seite: der Ausschnitt, der die meisten Fragen trägt. */
 export const ZEITRAUM_STANDARD: ZeitraumName = '30'

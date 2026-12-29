@@ -99,7 +99,8 @@ export async function takeAuthState(
   try {
     const state = JSON.parse(roh) as AuthState
     return { redirectTo: sichererZielpfad(state.redirectTo) }
-  } catch {
+  }
+  catch {
     return null
   }
 }

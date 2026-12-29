@@ -6,7 +6,7 @@
 // woanders enden — in Claudes Connector-Dialog und im Chat. Wer dort feststellt, dass
 // nichts eingefügt wurde, muss den Text ablesen können; er ist deshalb auch
 // markierbar, nicht bloß ein Icon mit Tooltip.
-const props = defineProps<{ text: string; label: string }>()
+const props = defineProps<{ text: string, label: string }>()
 
 const { kopiert, kopieren } = useKopieren(() => props.text)
 </script>

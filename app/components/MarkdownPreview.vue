@@ -10,8 +10,11 @@ const html = computed(() => marked.parse(props.source, { gfm: true, async: false
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vue/no-v-html -->
-  <div class="markdown-prose" v-html="html" />
+  <!-- eslint-disable vue/no-v-html -->
+  <div
+    class="markdown-prose"
+    v-html="html"
+  />
 </template>
 
 <style scoped>

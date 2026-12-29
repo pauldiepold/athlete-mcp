@@ -45,14 +45,23 @@ const events = computed(() => data.value?.tag?.body_battery?.events ?? [])
     <UContainer class="w-full max-w-5xl flex-1 py-6">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 class="text-xl font-semibold">{{ langesDatum }}</h1>
-          <p class="text-sm text-muted">Alles, was für diesen Tag archiviert ist.</p>
+          <h1 class="text-xl font-semibold">
+            {{ langesDatum }}
+          </h1>
+          <p class="text-sm text-muted">
+            Alles, was für diesen Tag archiviert ist.
+          </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           <!-- Zurück auf die Verläufe und nicht auf `/`: Von dort kommt jeder, der
                hier landet — der Weg hierher ist ein Klick auf einen Tag im Chart. -->
-          <UButton to="/dashboard" color="neutral" variant="ghost" size="sm">
+          <UButton
+            to="/dashboard"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+          >
             ‹ Körperdaten
           </UButton>
           <!-- Die Brücke in die Steuerung: der Wochen-Key kommt aus isoWoche, damit
@@ -70,19 +79,27 @@ const events = computed(() => data.value?.tag?.body_battery?.events ?? [])
       </div>
 
       <template v-if="data">
-        <div v-if="!data.tag" class="rounded-lg border border-default p-8 text-center">
+        <div
+          v-if="!data.tag"
+          class="rounded-lg border border-default p-8 text-center"
+        >
           <p class="text-sm text-muted">
             Für diesen Tag ist nichts archiviert — vermutlich wurde die Uhr nicht
             getragen.
           </p>
         </div>
 
-        <div v-else class="space-y-4">
+        <div
+          v-else
+          class="space-y-4"
+        >
           <!-- Der Kern: beide Spuren auf einer 24-Stunden-Achse. Ein Tag ohne
                Readings oder ohne Ereignisse bleibt hier leer, aber intakt. -->
           <UCard :ui="{ body: 'p-3 sm:p-4' }">
             <template #header>
-              <h2 class="text-sm font-medium sm:text-base">Tagesverlauf</h2>
+              <h2 class="text-sm font-medium sm:text-base">
+                Tagesverlauf
+              </h2>
             </template>
 
             <TagesZeitachse
@@ -94,7 +111,9 @@ const events = computed(() => data.value?.tag?.body_battery?.events ?? [])
 
           <UCard :ui="{ body: 'p-3 sm:p-4' }">
             <template #header>
-              <h2 class="text-sm font-medium sm:text-base">Rohwerte</h2>
+              <h2 class="text-sm font-medium sm:text-base">
+                Rohwerte
+              </h2>
             </template>
 
             <TagesRohwerte :tag="data.tag" />

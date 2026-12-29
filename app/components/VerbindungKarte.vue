@@ -68,7 +68,8 @@ async function fertig() {
   aktualisiertGerade.value = true
   try {
     await props.aktualisieren()
-  } finally {
+  }
+  finally {
     aktualisiertGerade.value = false
     offen.value = false
   }
@@ -90,15 +91,22 @@ const koerperGefuellt = computed(
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 class="font-semibold">{{ verbindung.name }}</h3>
-          <p class="text-sm text-muted">{{ wofuer }}</p>
+          <h3 class="font-semibold">
+            {{ verbindung.name }}
+          </h3>
+          <p class="text-sm text-muted">
+            {{ wofuer }}
+          </p>
         </div>
         <div class="flex items-center gap-3">
           <span
             class="flex items-center gap-1.5 text-sm font-medium"
             :class="zustandsAnzeige.klasse"
           >
-            <UIcon :name="zustandsAnzeige.icon" class="size-4" />
+            <UIcon
+              :name="zustandsAnzeige.icon"
+              class="size-4"
+            />
             {{ zustandsAnzeige.label }}
           </span>
 
@@ -137,12 +145,21 @@ const koerperGefuellt = computed(
       :description="verbindung.meldung ?? undefined"
     />
 
-    <div v-if="aktualisiertGerade" class="flex items-center gap-2 text-sm text-muted">
-      <UIcon name="i-lucide-loader-circle" class="size-5 shrink-0 animate-spin" />
+    <div
+      v-if="aktualisiertGerade"
+      class="flex items-center gap-2 text-sm text-muted"
+    >
+      <UIcon
+        name="i-lucide-loader-circle"
+        class="size-5 shrink-0 animate-spin"
+      />
       <p>Geschafft — wir schließen die Verbindung gerade ab.</p>
     </div>
 
-    <slot v-else-if="offen" :fertig="fertig" />
+    <slot
+      v-else-if="offen"
+      :fertig="fertig"
+    />
 
     <!-- Zugeklappt bleibt der Körper leer: Der Knopf steht oben beim Zustand, und eine
          zweite Fläche für dieselbe Handlung wäre nur die Frage, welche gilt. -->
@@ -153,7 +170,10 @@ const koerperGefuellt = computed(
     <template v-if="$slots.fuss">
       <!-- Der Trenner nur, wenn über ihm etwas steht — sonst begänne der Körper mit
            einem Strich direkt unter dem Kopf. -->
-      <USeparator v-if="offen || verbindung.zustand === 'kaputt'" class="my-4" />
+      <USeparator
+        v-if="offen || verbindung.zustand === 'kaputt'"
+        class="my-4"
+      />
       <slot name="fuss" />
     </template>
   </UCard>

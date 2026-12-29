@@ -63,10 +63,10 @@ export interface IstDesZeitraums {
  * #94): Ist Final Surge nicht verbunden, hat der Athlet keinen Coach-Plan; antwortet es
  * nicht, fehlt er gerade. Beides ist ein Satz, kein Fehler.
  */
-export type CoachPlan =
-  | { lage: 'da', workouts: PlannedWorkout[] }
-  | { lage: 'nicht-verbunden', satz: string }
-  | { lage: 'ausgefallen', satz: string }
+export type CoachPlan
+  = | { lage: 'da', workouts: PlannedWorkout[] }
+    | { lage: 'nicht-verbunden', satz: string }
+    | { lage: 'ausgefallen', satz: string }
 
 /** Woher die Woche Ist und Coach-Plan bekommt. Beide werden parallel gefragt. */
 export interface WochenQuellen {
@@ -450,7 +450,7 @@ export function wocheAlsMarkdown(w: Woche, { runden = false }: { runden?: boolea
   const ohneTage = w.legacy !== null && !hatEigene(w)
   const einleitung = ohneTage
     ? 'Darüber steht der alte Text dieser Woche, er bleibt, wie er ist. Darunter steht statt der Tage die Summe aus Garmin; '
-      + 'die einzelnen Aktivitäten liefert get_activities. Sobald die Woche einen neuen Eintrag hat, stehen hier wieder die Tage.'
+    + 'die einzelnen Aktivitäten liefert get_activities. Sobald die Woche einen neuen Eintrag hat, stehen hier wieder die Tage.'
     : (w.legacy ? 'Darüber steht der alte Text dieser Woche, er bleibt, wie er ist; neue Einträge kommen hier dazu. ' : '')
       + `Die Einträge stehen im Format von ${TOOL_SCHREIBEN}; Verworfenes findet ${TOOL_SUCHEN}. `
       + 'Je Tag stehen Coach-Plan, Körperdaten und die Aktivitäten aus Garmin daneben; unter jeder Aktivität ihre Meldungen und ihre Bewertung.'

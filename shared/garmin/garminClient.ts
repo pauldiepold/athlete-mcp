@@ -18,27 +18,27 @@ import type {
   RawKoerperdatenZeitraum,
   RawMaxMet,
   RawSleepSummary,
-} from "./formatKoerperdaten";
-import { GarminKeyUngueltig, PERSONAL_API_BASIS } from "./garminZugang";
-import type { TokenQuelle } from "./garminZugang";
-import type { RawAktivitaetSuche } from "./formatAktivitaet";
+} from './formatKoerperdaten'
+import { GarminKeyUngueltig, PERSONAL_API_BASIS } from './garminZugang'
+import type { TokenQuelle } from './garminZugang'
+import type { RawAktivitaetSuche } from './formatAktivitaet'
 
 /**
  * Seitengröße der Aktivitätssuche. `limit=1000` beantwortet Garmin mit einer 500
  * (ADR-0004); 100 trägt, und geblättert wird über `start`.
  */
-export const AKTIVITAETEN_JE_SEITE = 100;
+export const AKTIVITAETEN_JE_SEITE = 100
 
 /**
  * Die längste Spanne, die ein einzelner Abruf abdecken darf. Die Schlaf-Summaries sind
  * laut Spec auf 31 Tage begrenzt (Dailies und HRV vertragen ein Jahr) — der engste
  * Endpunkt bestimmt die Stückgröße, damit ein Zeitraum für alle vier gleich bleibt.
  */
-export const HOECHSTENS_TAGE_JE_ABRUF = 31;
+export const HOECHSTENS_TAGE_JE_ABRUF = 31
 
 /** Tage von `start` bis `end`, beide inklusive. */
 function spanne(start: string, end: string): number {
-  return (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000 + 1;
+  return (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000 + 1
 }
 
 /**
@@ -52,14 +52,14 @@ export class GarminAbrufFehler extends Error {
     readonly status: number,
     pfad: string,
   ) {
-    super(`Garmin Personal API HTTP ${status} (${pfad.split("?")[0]})`);
-    this.name = "GarminAbrufFehler";
+    super(`Garmin Personal API HTTP ${status} (${pfad.split('?')[0]})`)
+    this.name = 'GarminAbrufFehler'
   }
 }
 
 /** Ob Garmin „zu viele Anfragen" gesagt hat. */
 export function istRateLimit(err: unknown): boolean {
-  return err instanceof GarminAbrufFehler && err.status === 429;
+  return err instanceof GarminAbrufFehler && err.status === 429
 }
 
 export class GarminClient {
@@ -78,33 +78,33 @@ export class GarminClient {
    * mehr auffällt (ADR-0003).
    */
   async getKoerperdaten(start: string, end: string): Promise<RawKoerperdatenZeitraum> {
-    const tage = spanne(start, end);
+    const tage = spanne(start, end)
     if (!(tage >= 1 && tage <= HOECHSTENS_TAGE_JE_ABRUF)) {
       throw new Error(
         `Zeitraum ${start} bis ${end} umfasst ${tage} Tage — erlaubt sind 1 bis ${HOECHSTENS_TAGE_JE_ABRUF}.`,
-      );
+      )
     }
-    const bereich = `startDate=${start}&endDate=${end}`;
+    const bereich = `startDate=${start}&endDate=${end}`
 
     const dailies = await this.get<{ data?: RawDailySummary[] }>(
       `/usersummary-service/v2/dailysummaries?${bereich}`,
-    );
+    )
     const schlaf = await this.get<RawSleepSummary[]>(
       `/sleep-service/sleep/dailySleepSummariesByDate?${bereich}`,
-    );
+    )
     const hrv = await this.get<{ hrvSummaries?: RawHrvSummary[] }>(
       `/hrv-service/hrv/daily/${start}/${end}`,
-    );
+    )
     const vo2max = await this.get<RawMaxMet[]>(
       `/metrics-service/metrics/maxmet/daily/${start}/${end}`,
-    );
+    )
 
     return {
       dailies: dailies?.data ?? [],
       schlaf: Array.isArray(schlaf) ? schlaf : [],
       hrv: hrv?.hrvSummaries ?? [],
       vo2max: Array.isArray(vo2max) ? vo2max : [],
-    };
+    }
   }
 
   /**
@@ -113,15 +113,15 @@ export class GarminClient {
    * eine Woche passt in eine Seite, ein Jahr braucht mehrere.
    */
   async sucheAktivitaeten(start: string, end: string): Promise<RawAktivitaetSuche[]> {
-    const alle: RawAktivitaetSuche[] = [];
+    const alle: RawAktivitaetSuche[] = []
     for (let versatz = 0; ; versatz += AKTIVITAETEN_JE_SEITE) {
       const seite = await this.get<RawAktivitaetSuche[]>(
-        `/activitylist-service/activities/search/activities?startDate=${start}&endDate=${end}` +
-          `&limit=${AKTIVITAETEN_JE_SEITE}&start=${versatz}`,
-      );
-      const treffer = Array.isArray(seite) ? seite : [];
-      alle.push(...treffer);
-      if (treffer.length < AKTIVITAETEN_JE_SEITE) return alle;
+        `/activitylist-service/activities/search/activities?startDate=${start}&endDate=${end}`
+        + `&limit=${AKTIVITAETEN_JE_SEITE}&start=${versatz}`,
+      )
+      const treffer = Array.isArray(seite) ? seite : []
+      alle.push(...treffer)
+      if (treffer.length < AKTIVITAETEN_JE_SEITE) return alle
     }
   }
 
@@ -130,16 +130,16 @@ export class GarminClient {
    * archiviert, nicht gelesen (es enthält weder Runden noch Verläufe, ADR-0004).
    */
   async getAktivitaetDetail(id: number): Promise<string> {
-    const res = await this.abrufMitNeuTausch(`/activity-service/activity/${id}`);
-    return res.text();
+    const res = await this.abrufMitNeuTausch(`/activity-service/activity/${id}`)
+    return res.text()
   }
 
   /** Das FIT-Original einer Aktivität: ein ZIP mit genau einer `.fit`, als Bytes. */
   async getAktivitaetFit(id: number): Promise<Uint8Array> {
     // Mit `Accept: application/json` antwortet der download-service mit 406 — das ZIP
     // ist kein JSON. Live geprüft am 29.11.2026.
-    const res = await this.abrufMitNeuTausch(`/download-service/files/activity/${id}`, "*/*");
-    return new Uint8Array(await res.arrayBuffer());
+    const res = await this.abrufMitNeuTausch(`/download-service/files/activity/${id}`, '*/*')
+    return new Uint8Array(await res.arrayBuffer())
   }
 
   /**
@@ -153,30 +153,30 @@ export class GarminClient {
    * einmal 401, gilt der Key ebenso als ungültig.
    */
   private async get<T>(pfad: string): Promise<T | null> {
-    const body = await (await this.abrufMitNeuTausch(pfad)).text();
-    return body.trim() === "" ? null : (JSON.parse(body) as T);
+    const body = await (await this.abrufMitNeuTausch(pfad)).text()
+    return body.trim() === '' ? null : (JSON.parse(body) as T)
   }
 
   /** Der Abruf samt Neu-Tausch bei 401 und Fehler bei jedem anderen Nicht-2xx. */
   private async abrufMitNeuTausch(
     pfad: string,
-    accept: string = "application/json",
+    accept: string = 'application/json',
   ): Promise<Response> {
-    let res = await this.abruf(pfad, await this.tokens.token(), accept);
+    let res = await this.abruf(pfad, await this.tokens.token(), accept)
     if (res.status === 401) {
-      res = await this.abruf(pfad, await this.tokens.token({ erzwingen: true }), accept);
-      if (res.status === 401) throw new GarminKeyUngueltig(401);
+      res = await this.abruf(pfad, await this.tokens.token({ erzwingen: true }), accept)
+      if (res.status === 401) throw new GarminKeyUngueltig(401)
     }
 
     if (!res.ok) {
-      throw new GarminAbrufFehler(res.status, pfad);
+      throw new GarminAbrufFehler(res.status, pfad)
     }
-    return res;
+    return res
   }
 
   private abruf(pfad: string, token: string, accept: string): Promise<Response> {
     return fetch(`${this.basis}${pfad}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: accept },
-    });
+    })
   }
 }

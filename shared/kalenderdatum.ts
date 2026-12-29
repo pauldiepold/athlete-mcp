@@ -9,12 +9,12 @@
  */
 
 /** `YYYY-MM-DD` — die Form, ohne Kalenderprüfung. Für Schemas, die das Muster zeigen sollen. */
-export const DATUM_MUSTER = /^\d{4}-\d{2}-\d{2}$/;
+export const DATUM_MUSTER = /^\d{4}-\d{2}-\d{2}$/
 
 /** Ist das ein Datum `YYYY-MM-DD`, das es im Kalender gibt? */
 export function istKalenderdatum(wert: string): boolean {
-  if (!DATUM_MUSTER.test(wert)) return false;
-  const d = new Date(`${wert}T00:00:00Z`);
+  if (!DATUM_MUSTER.test(wert)) return false
+  const d = new Date(`${wert}T00:00:00Z`)
   // Ein 31.11. wird von `Date` still zum 1.12. — der Rückweg verrät es.
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === wert;
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === wert
 }

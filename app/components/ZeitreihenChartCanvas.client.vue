@@ -284,5 +284,10 @@ const options = computed(() => {
   <!-- Basistyp bar: gemischte Charts (Balken plus Linie) brauchen einen Basistyp,
        den einzelne Datensätze überschreiben. Der Zeiger zeigt an, dass jeder Tag
        anklickbar ist (Issue #27). -->
-  <ChartComponent type="bar" class="cursor-pointer" :data="data" :options="options" />
+  <ChartComponent
+    type="bar"
+    class="cursor-pointer"
+    :data="data"
+    :options="options"
+  />
 </template>

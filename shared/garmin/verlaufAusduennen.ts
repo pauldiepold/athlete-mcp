@@ -14,37 +14,37 @@
  * in km — m/s tauchen in keiner Antwort auf (Verfahren, Einheiten-Konvention).
  */
 
-import { paceAus, runde } from "./fitAktivitaet";
-import type { Verlaeufe } from "./fitAktivitaet";
+import { paceAus, runde } from './fitAktivitaet'
+import type { Verlaeufe } from './fitAktivitaet'
 
 export interface AusgeduennteVerlaeufe {
-  start: string;
+  start: string
   /** Wie viele Punkte jede Spalte hat. */
-  points: number;
+  points: number
   /** Wie viele es vor dem Ausdünnen waren. */
-  original_points: number;
-  time_s: number[];
-  distance_km: (number | null)[];
-  heart_rate: (number | null)[];
-  pace: (string | null)[];
-  altitude_m: (number | null)[];
-  cadence_spm: (number | null)[];
-  power_w: (number | null)[];
+  original_points: number
+  time_s: number[]
+  distance_km: (number | null)[]
+  heart_rate: (number | null)[]
+  pace: (string | null)[]
+  altitude_m: (number | null)[]
+  cadence_spm: (number | null)[]
+  power_w: (number | null)[]
 }
 
 function mittel(werte: (number | null)[]): number | null {
-  const da = werte.filter((v): v is number => v !== null);
-  return da.length ? da.reduce((a, b) => a + b, 0) / da.length : null;
+  const da = werte.filter((v): v is number => v !== null)
+  return da.length ? da.reduce((a, b) => a + b, 0) / da.length : null
 }
 
 function letzter(werte: (number | null)[]): number | null {
-  for (let i = werte.length - 1; i >= 0; i--) if (werte[i] != null) return werte[i]!;
-  return null;
+  for (let i = werte.length - 1; i >= 0; i--) if (werte[i] != null) return werte[i]!
+  return null
 }
 
 /** `M:SS` je km aus m/s (also Meter je eine Sekunde); `null` bei Stillstand. */
 function paceAusTempo(mps: number | null): string | null {
-  return paceAus(mps, 1);
+  return paceAus(mps, 1)
 }
 
 /**
@@ -52,8 +52,8 @@ function paceAusTempo(mps: number | null): string | null {
  * Auflösung — umgerechnet, aber nicht gemittelt.
  */
 export function verlaufAusduennen(v: Verlaeufe, aufloesung: number): AusgeduennteVerlaeufe {
-  const n = v.time_s.length;
-  const ziel = Math.max(1, Math.min(Math.floor(aufloesung), n));
+  const n = v.time_s.length
+  const ziel = Math.max(1, Math.min(Math.floor(aufloesung), n))
 
   const aus: AusgeduennteVerlaeufe = {
     start: v.start,
@@ -66,22 +66,22 @@ export function verlaufAusduennen(v: Verlaeufe, aufloesung: number): Ausgeduennt
     altitude_m: [],
     cadence_spm: [],
     power_w: [],
-  };
-  if (n === 0) return aus;
+  }
+  if (n === 0) return aus
 
   for (let i = 0; i < ziel; i++) {
-    const von = Math.floor((i * n) / ziel);
-    const bis = Math.floor(((i + 1) * n) / ziel);
-    const ab = <T>(spalte: T[]) => spalte.slice(von, bis);
+    const von = Math.floor((i * n) / ziel)
+    const bis = Math.floor(((i + 1) * n) / ziel)
+    const ab = <T>(spalte: T[]) => spalte.slice(von, bis)
 
-    const meter = letzter(ab(v.distance_m));
-    aus.time_s.push(v.time_s[von]!);
-    aus.distance_km.push(runde(meter === null ? null : meter / 1000, 2));
-    aus.heart_rate.push(runde(mittel(ab(v.heart_rate)), 0));
-    aus.pace.push(paceAusTempo(mittel(ab(v.speed_mps))));
-    aus.altitude_m.push(runde(mittel(ab(v.altitude_m)), 1));
-    aus.cadence_spm.push(runde(mittel(ab(v.cadence_spm)), 0));
-    aus.power_w.push(runde(mittel(ab(v.power_w)), 0));
+    const meter = letzter(ab(v.distance_m))
+    aus.time_s.push(v.time_s[von]!)
+    aus.distance_km.push(runde(meter === null ? null : meter / 1000, 2))
+    aus.heart_rate.push(runde(mittel(ab(v.heart_rate)), 0))
+    aus.pace.push(paceAusTempo(mittel(ab(v.speed_mps))))
+    aus.altitude_m.push(runde(mittel(ab(v.altitude_m)), 1))
+    aus.cadence_spm.push(runde(mittel(ab(v.cadence_spm)), 0))
+    aus.power_w.push(runde(mittel(ab(v.power_w)), 0))
   }
-  return aus;
+  return aus
 }

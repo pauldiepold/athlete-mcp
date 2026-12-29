@@ -62,8 +62,8 @@ export const START_FLAECHE: Flaeche = {
  */
 export function flaecheFuerPfad(pfad: string): Bereich | undefined {
   if (pfad === '/') return 'start'
-  return [...ATHLET_FLAECHEN].find((f) =>
-    f.pfade.some((p) => p !== '/' && (pfad === p || pfad.startsWith(`${p}/`))),
+  return [...ATHLET_FLAECHEN].find(f =>
+    f.pfade.some(p => p !== '/' && (pfad === p || pfad.startsWith(`${p}/`))),
   )?.bereich
 }
 

@@ -96,27 +96,50 @@ function zumVerlauf() {
     @keydown.enter.prevent="zumVerlauf"
     @keydown.space.prevent="zumVerlauf"
   >
-    <p class="truncate text-muted" :class="gross ? 'text-sm' : 'text-xs'">{{ titel }}</p>
+    <p
+      class="truncate text-muted"
+      :class="gross ? 'text-sm' : 'text-xs'"
+    >
+      {{ titel }}
+    </p>
 
     <p
       class="mt-0.5 font-semibold tabular-nums"
       :class="gross ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl'"
     >
-      {{ wertText }}<span v-if="einheit && kennzahl.wert !== null" class="ml-1 text-xs font-normal text-muted">{{ einheit }}</span>
+      {{ wertText }}<span
+        v-if="einheit && kennzahl.wert !== null"
+        class="ml-1 text-xs font-normal text-muted"
+      >{{ einheit }}</span>
     </p>
 
-    <p class="mt-0.5 text-dimmed tabular-nums" :class="gross ? 'text-sm' : 'text-xs'">
-      <template v-if="deltaText">{{ deltaText }} zum 7-Tage-Schnitt</template>
-      <template v-else>{{ leerText ?? 'keine Messung im Zeitraum' }}</template>
+    <p
+      class="mt-0.5 text-dimmed tabular-nums"
+      :class="gross ? 'text-sm' : 'text-xs'"
+    >
+      <template v-if="deltaText">
+        {{ deltaText }} zum 7-Tage-Schnitt
+      </template>
+      <template v-else>
+        {{ leerText ?? 'keine Messung im Zeitraum' }}
+      </template>
     </p>
 
     <!-- Platz für Zusätze einzelner Marker, z. B. das HRV-Baseline-Band. Klicks
          bleiben hier: Der Aufklapper des Index sitzt in diesem Slot, und wer ihn
          öffnet, will nicht gleichzeitig weggescrollt werden. -->
-    <div class="mt-2" @click.stop @keydown.stop>
+    <div
+      class="mt-2"
+      @click.stop
+      @keydown.stop
+    >
       <slot />
     </div>
 
-    <MiniKurve class="mt-2" :werte="serie" :strich="strich" />
+    <MiniKurve
+      class="mt-2"
+      :werte="serie"
+      :strich="strich"
+    />
   </UCard>
 </template>

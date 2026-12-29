@@ -13,35 +13,35 @@
  * zum Laufen.
  */
 
-import type { Aktivitaet } from "./formatAktivitaet";
-import { dauer } from "../zahl";
-import { isoWoche } from "./isoWoche";
+import type { Aktivitaet } from './formatAktivitaet'
+import { dauer } from '../zahl'
+import { isoWoche } from './isoWoche'
 
 export interface WochenUmfang {
   /** Wochen-Key `YYYY-Www`. */
-  week: string;
-  sport: string;
-  count: number;
-  distance_km: number;
-  duration_s: number;
+  week: string
+  sport: string
+  count: number
+  distance_km: number
+  duration_s: number
   /** Dieselbe Zeit als `H:MM:SS`. */
-  duration: string;
-  elevation_gain_m: number;
+  duration: string
+  elevation_gain_m: number
   /**
    * Summe der Sekunden in HF-Zone 1–5; `null`, wenn keine Aktivität dieser Zeile
    * Zonenzeiten trug.
    */
-  hr_time_in_zone_s: number[] | null;
+  hr_time_in_zone_s: number[] | null
 }
 
 /** Aktivitäten (beliebige Reihenfolge) → eine Zeile je Woche und Sportart, aufsteigend. */
 export function trainingsUmfang(aktivitaeten: Aktivitaet[]): WochenUmfang[] {
-  const zeilen = new Map<string, WochenUmfang>();
+  const zeilen = new Map<string, WochenUmfang>()
 
   for (const a of aktivitaeten) {
-    const week = isoWoche(a.date);
-    const schluessel = `${week}|${a.sport}`;
-    let z = zeilen.get(schluessel);
+    const week = isoWoche(a.date)
+    const schluessel = `${week}|${a.sport}`
+    let z = zeilen.get(schluessel)
     if (!z) {
       z = {
         week,
@@ -49,28 +49,28 @@ export function trainingsUmfang(aktivitaeten: Aktivitaet[]): WochenUmfang[] {
         count: 0,
         distance_km: 0,
         duration_s: 0,
-        duration: "",
+        duration: '',
         elevation_gain_m: 0,
         hr_time_in_zone_s: null,
-      };
-      zeilen.set(schluessel, z);
+      }
+      zeilen.set(schluessel, z)
     }
 
-    z.count++;
-    z.distance_km += a.distance_km ?? 0;
-    z.duration_s += a.duration_s ?? 0;
-    z.elevation_gain_m += a.elevation_gain_m ?? 0;
+    z.count++
+    z.distance_km += a.distance_km ?? 0
+    z.duration_s += a.duration_s ?? 0
+    z.elevation_gain_m += a.elevation_gain_m ?? 0
     if (a.hr_time_in_zone_s) {
-      const summe = z.hr_time_in_zone_s ?? [0, 0, 0, 0, 0];
-      z.hr_time_in_zone_s = summe.map((s, i) => s + (a.hr_time_in_zone_s![i] ?? 0));
+      const summe = z.hr_time_in_zone_s ?? [0, 0, 0, 0, 0]
+      z.hr_time_in_zone_s = summe.map((s, i) => s + (a.hr_time_in_zone_s![i] ?? 0))
     }
   }
 
   return [...zeilen.values()]
-    .map((z) => ({
+    .map(z => ({
       ...z,
       distance_km: Math.round(z.distance_km * 100) / 100,
       duration: dauer(z.duration_s, { stundenImmer: true }),
     }))
-    .sort((a, b) => a.week.localeCompare(b.week) || a.sport.localeCompare(b.sport));
+    .sort((a, b) => a.week.localeCompare(b.week) || a.sport.localeCompare(b.sport))
 }

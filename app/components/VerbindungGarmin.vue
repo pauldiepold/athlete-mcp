@@ -64,24 +64,36 @@ async function hinterlegen() {
     key.value = ''
     abgeschlossen.value = true
     emit('fertig')
-  } catch (e) {
+  }
+  catch (e) {
     fehler.value = fehlerMeldung(
       e,
       'Das Hinterlegen hat nicht geklappt. Bitte versuch es noch einmal.',
     )
-  } finally {
+  }
+  finally {
     sendet.value = false
   }
 }
 </script>
 
 <template>
-  <div v-if="abgeschlossen" class="flex items-center gap-2 text-sm text-muted">
-    <UIcon name="i-lucide-loader-circle" class="size-5 shrink-0 animate-spin" />
+  <div
+    v-if="abgeschlossen"
+    class="flex items-center gap-2 text-sm text-muted"
+  >
+    <UIcon
+      name="i-lucide-loader-circle"
+      class="size-5 shrink-0 animate-spin"
+    />
     <p>Geschafft — wir schließen die Verbindung gerade ab.</p>
   </div>
 
-  <form v-else class="flex flex-col gap-4" @submit.prevent="hinterlegen">
+  <form
+    v-else
+    class="flex flex-col gap-4"
+    @submit.prevent="hinterlegen"
+  >
     <UAlert
       v-if="vorUmstieg"
       color="warning"
@@ -116,7 +128,10 @@ async function hinterlegen() {
       </li>
     </ol>
 
-    <UFormField label="Personal API Key" required>
+    <UFormField
+      label="Personal API Key"
+      required
+    >
       <UInput
         v-model="key"
         type="password"
@@ -126,7 +141,10 @@ async function hinterlegen() {
       />
     </UFormField>
 
-    <UFormField label="Laufzeit" required>
+    <UFormField
+      label="Laufzeit"
+      required
+    >
       <USelect
         v-model="laufzeit"
         :items="laufzeiten"
@@ -148,7 +166,9 @@ async function hinterlegen() {
         type="submit"
         :loading="sendet"
         :disabled="!key.trim() || !laufzeit"
-      >Verbinden</UButton>
+      >
+        Verbinden
+      </UButton>
     </div>
 
     <UCollapsible>
@@ -165,7 +185,9 @@ async function hinterlegen() {
       <template #content>
         <dl class="mt-1 space-y-2 text-sm text-muted">
           <div>
-            <dt class="font-medium text-default">Was ist ein Personal API Key?</dt>
+            <dt class="font-medium text-default">
+              Was ist ein Personal API Key?
+            </dt>
             <dd>
               Ein Schlüssel, der nur zum Lesen deiner Garmin-Daten taugt. Dein Passwort
               sehen wir nie, und du kannst den Key bei Garmin jederzeit löschen. Die Seite
@@ -173,18 +195,24 @@ async function hinterlegen() {
             </dd>
           </div>
           <div>
-            <dt class="font-medium text-default">Was passiert danach?</dt>
+            <dt class="font-medium text-default">
+              Was passiert danach?
+            </dt>
             <dd>
               Wir holen deine Aktivitäten und Körperdaten des letzten Jahres nach, die
               neuesten Monate zuerst. Danach kommt Neues von selbst. {{ ABLAUF_HINWEIS_TAGE }} Tage vor Ablauf erinnern wir dich.
             </dd>
           </div>
           <div>
-            <dt class="font-medium text-default">Warum die Laufzeit?</dt>
+            <dt class="font-medium text-default">
+              Warum die Laufzeit?
+            </dt>
             <dd>Garmin verrät uns nicht, wann der Key abläuft — wir rechnen es daraus.</dd>
           </div>
           <div>
-            <dt class="font-medium text-default">Der Key wird nicht angenommen?</dt>
+            <dt class="font-medium text-default">
+              Der Key wird nicht angenommen?
+            </dt>
             <dd>
               Meist fehlt am Anfang oder Ende ein Zeichen. Noch einmal vollständig kopieren
               oder bei Garmin einen neuen anlegen.

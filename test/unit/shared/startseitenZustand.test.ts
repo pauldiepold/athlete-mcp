@@ -97,7 +97,6 @@ describe('zeigtKoerperdaten', () => {
     expect(zeigtKoerperdaten('keine-daten', false)).toBe(false)
     expect(zeigtKoerperdaten('nicht-verbunden', false)).toBe(false)
   })
-
 })
 
 describe('zeigtLueckenHinweis', () => {

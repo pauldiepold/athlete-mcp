@@ -4,17 +4,17 @@
  * inklusive Bearer-Auth, Query-Params und Fehlerbehandlung (success=false → Fehler).
  */
 
-import type { RawWorkout } from "./formatWorkout";
+import type { RawWorkout } from './formatWorkout'
 
-const BASE_URL = "https://beta.finalsurge.com/api";
+const BASE_URL = 'https://beta.finalsurge.com/api'
 
 export interface Session {
-  userKey: string;
-  token: string;
+  userKey: string
+  token: string
 }
 
 export interface SessionProvider {
-  getSession(): Promise<Session>;
+  getSession(): Promise<Session>
 }
 
 /**
@@ -29,7 +29,7 @@ export interface SessionProvider {
  * Ohne die Trennung bekam ein Ausfall bei Final Surge dieselbe Auskunft wie ein
  * Tippfehler — und der Athlet tippte sein korrektes Passwort immer wieder neu.
  */
-export type FinalSurgeLoginGrund = "zugangsdaten" | "nicht_erreichbar";
+export type FinalSurgeLoginGrund = 'zugangsdaten' | 'nicht_erreichbar'
 
 /**
  * Ein gescheiterter Final-Surge-Login mit **zwei** Meldungen — dieselbe Trennung wie
@@ -42,23 +42,23 @@ export class FinalSurgeLoginFehler extends Error {
     readonly grund: FinalSurgeLoginGrund,
     readonly httpStatus?: number,
   ) {
-    super(message);
-    this.name = "FinalSurgeLoginFehler";
+    super(message)
+    this.name = 'FinalSurgeLoginFehler'
   }
 
   get benutzerMeldung(): string {
-    return FINALSURGE_LOGIN_MELDUNG[this.grund];
+    return FINALSURGE_LOGIN_MELDUNG[this.grund]
   }
 }
 
 export const FINALSURGE_LOGIN_MELDUNG: Record<FinalSurgeLoginGrund, string> = {
   zugangsdaten:
-    "Final Surge hat die Anmeldung abgelehnt. Bitte prüf E-Mail-Adresse und " +
-    "Passwort — es sind die Daten von Final Surge, nicht die dieser Seite.",
+    'Final Surge hat die Anmeldung abgelehnt. Bitte prüf E-Mail-Adresse und '
+    + 'Passwort — es sind die Daten von Final Surge, nicht die dieser Seite.',
   nicht_erreichbar:
-    "Final Surge antwortet gerade nicht wie erwartet. Das liegt nicht an dir — " +
-    "bitte versuch es in ein paar Minuten noch einmal.",
-};
+    'Final Surge antwortet gerade nicht wie erwartet. Das liegt nicht an dir — '
+    + 'bitte versuch es in ein paar Minuten noch einmal.',
+}
 
 /**
  * Loggt sich per E-Mail/Passwort ein und liefert user_key + Bearer-Token.
@@ -72,25 +72,26 @@ export async function login(
   password: string,
   baseUrl: string = BASE_URL,
 ): Promise<Session> {
-  let res: Response;
+  let res: Response
   try {
     res = await fetch(`${baseUrl}/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email,
         password,
-        deviceManufacturer: "",
-        deviceModel: "MCPServer",
-        deviceOperatingSystem: "Linux",
+        deviceManufacturer: '',
+        deviceModel: 'MCPServer',
+        deviceOperatingSystem: 'Linux',
       }),
-    });
-  } catch (err) {
+    })
+  }
+  catch (err) {
     // Netz weg, DNS, TLS: Hier hat niemand ein Passwort geprüft.
     throw new FinalSurgeLoginFehler(
       `Final-Surge-Login ohne Antwort: ${String(err)}`,
-      "nicht_erreichbar",
-    );
+      'nicht_erreichbar',
+    )
   }
 
   if (!res.ok) {
@@ -99,47 +100,48 @@ export async function login(
     throw new FinalSurgeLoginFehler(
       `Final-Surge-Login HTTP ${res.status}`,
       res.status === 401 || res.status === 403
-        ? "zugangsdaten"
-        : "nicht_erreichbar",
+        ? 'zugangsdaten'
+        : 'nicht_erreichbar',
       res.status,
-    );
+    )
   }
 
   let body: {
-    success?: boolean;
-    error_description?: string;
-    data?: { user_key?: string; token?: string };
-  };
+    success?: boolean
+    error_description?: string
+    data?: { user_key?: string, token?: string }
+  }
   try {
-    body = (await res.json()) as typeof body;
-  } catch {
+    body = (await res.json()) as typeof body
+  }
+  catch {
     throw new FinalSurgeLoginFehler(
-      "Final-Surge-Login: Antwort ist kein JSON",
-      "nicht_erreichbar",
+      'Final-Surge-Login: Antwort ist kein JSON',
+      'nicht_erreichbar',
       res.status,
-    );
+    )
   }
 
   // Der Normalfall bei falschen Daten: HTTP 200 mit `success: false`. Deshalb hängt die
   // Einordnung nicht am Status, sondern an diesem Feld.
   if (!body.success) {
     throw new FinalSurgeLoginFehler(
-      `Final-Surge-Login abgelehnt: ${body.error_description ?? "unbekannt"}`,
-      "zugangsdaten",
+      `Final-Surge-Login abgelehnt: ${body.error_description ?? 'unbekannt'}`,
+      'zugangsdaten',
       res.status,
-    );
+    )
   }
 
   if (!body.data?.user_key || !body.data?.token) {
     // Angenommen, aber ohne Token — daran ist nichts zu prüfen und nichts zu tippen.
     throw new FinalSurgeLoginFehler(
-      "Final-Surge-Login: Antwort ohne user_key/token",
-      "nicht_erreichbar",
+      'Final-Surge-Login: Antwort ohne user_key/token',
+      'nicht_erreichbar',
       res.status,
-    );
+    )
   }
 
-  return { userKey: body.data.user_key, token: body.data.token };
+  return { userKey: body.data.user_key, token: body.data.token }
 }
 
 export class FinalSurgeClient {
@@ -153,34 +155,34 @@ export class FinalSurgeClient {
    * Holt die Session über den SessionProvider — Auth bleibt hier versteckt.
    */
   async getWorkouts(start: string, end: string): Promise<RawWorkout[]> {
-    const { userKey, token } = await this.sessions.getSession();
+    const { userKey, token } = await this.sessions.getSession()
 
-    const url = new URL(`${this.baseUrl}/WorkoutList`);
-    url.searchParams.set("scope", "USER");
-    url.searchParams.set("scopekey", userKey);
-    url.searchParams.set("startdate", start);
-    url.searchParams.set("enddate", end);
+    const url = new URL(`${this.baseUrl}/WorkoutList`)
+    url.searchParams.set('scope', 'USER')
+    url.searchParams.set('scopekey', userKey)
+    url.searchParams.set('startdate', start)
+    url.searchParams.set('enddate', end)
 
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
-    });
+    })
 
     if (!res.ok) {
-      throw new Error(`Final-Surge-WorkoutList HTTP ${res.status}`);
+      throw new Error(`Final-Surge-WorkoutList HTTP ${res.status}`)
     }
 
     const body = (await res.json()) as {
-      success?: boolean;
-      error_description?: string;
-      data?: RawWorkout[];
-    };
+      success?: boolean
+      error_description?: string
+      data?: RawWorkout[]
+    }
 
     if (!body.success) {
       throw new Error(
-        `Final-Surge-WorkoutList fehlgeschlagen: ${body.error_description ?? "unbekannt"}`,
-      );
+        `Final-Surge-WorkoutList fehlgeschlagen: ${body.error_description ?? 'unbekannt'}`,
+      )
     }
 
-    return body.data ?? [];
+    return body.data ?? []
   }
 }

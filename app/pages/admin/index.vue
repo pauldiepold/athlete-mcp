@@ -34,7 +34,8 @@ async function kopieren(text: string, label: string) {
   try {
     await navigator.clipboard.writeText(text)
     toast.add({ title: `${label} kopiert`, color: 'success', icon: 'i-lucide-check' })
-  } catch {
+  }
+  catch {
     toast.add({ title: 'Kopieren fehlgeschlagen', color: 'error', icon: 'i-lucide-x' })
   }
 }
@@ -53,13 +54,15 @@ async function codeErzeugen() {
     gebundenAn.value = ''
     await refresh()
     await kopieren(invite.code, 'Invite-Code')
-  } catch (e) {
+  }
+  catch (e) {
     toast.add({
       title: fehlerMeldung(e, 'Code konnte nicht erzeugt werden'),
       color: 'error',
       icon: 'i-lucide-x',
     })
-  } finally {
+  }
+  finally {
     erzeugt.value = false
   }
 }
@@ -76,7 +79,8 @@ async function vertreten(konto: Konto) {
   startetFuer.value = konto.userId
   try {
     await starte(konto.userId, anzeigenameOder(konto.profil, konto.userId))
-  } finally {
+  }
+  finally {
     startetFuer.value = null
   }
 }
@@ -95,20 +99,33 @@ async function vertreten(konto: Konto) {
         title="Die Admin-Daten konnten nicht geladen werden"
         :description="fehlerMeldung(error, 'Unbekannter Fehler')"
       />
-      <div v-else-if="pending" class="text-muted">Lade …</div>
+      <div
+        v-else-if="pending"
+        class="text-muted"
+      >
+        Lade …
+      </div>
 
       <template v-else>
         <!-- Einladen -->
         <section class="mb-10">
-          <h1 class="mb-1 text-xl font-semibold">Einladen</h1>
+          <h1 class="mb-1 text-xl font-semibold">
+            Einladen
+          </h1>
           <p class="mb-4 max-w-2xl text-sm text-muted">
             Ohne Konto-Angabe entsteht beim Einlösen ein neues Konto. Mit Konto-Angabe
             wird das bestehende Konto auf die neue Identität umgestellt — seine
             bisherige Anmeldung gilt danach nicht mehr.
           </p>
 
-          <form class="flex flex-wrap items-end gap-3" @submit.prevent="codeErzeugen">
-            <UFormField label="Konto (optional)" class="w-72">
+          <form
+            class="flex flex-wrap items-end gap-3"
+            @submit.prevent="codeErzeugen"
+          >
+            <UFormField
+              label="Konto (optional)"
+              class="w-72"
+            >
               <UInput
                 v-model="gebundenAn"
                 placeholder="z. B. paul — leer für ein neues Konto"
@@ -117,7 +134,11 @@ async function vertreten(konto: Konto) {
                 class="w-full"
               />
             </UFormField>
-            <UButton type="submit" :loading="erzeugt" icon="i-lucide-plus">
+            <UButton
+              type="submit"
+              :loading="erzeugt"
+              icon="i-lucide-plus"
+            >
               Code erzeugen
             </UButton>
           </form>
@@ -125,15 +146,25 @@ async function vertreten(konto: Konto) {
 
         <!-- Offene Codes -->
         <section class="mb-10">
-          <h2 class="mb-1 text-lg font-semibold">Offene Codes</h2>
+          <h2 class="mb-1 text-lg font-semibold">
+            Offene Codes
+          </h2>
           <p class="mb-4 max-w-2xl text-sm text-muted">
             Jeder Code ist einmalig und läuft nach 14 Tagen ab. Eingelöste Codes stehen
             nicht hier, sondern unten als Konto mit Identität.
           </p>
 
-          <p v-if="!data?.invites.length" class="text-muted">Kein offener Code.</p>
+          <p
+            v-if="!data?.invites.length"
+            class="text-muted"
+          >
+            Kein offener Code.
+          </p>
 
-          <div v-else class="flex flex-col gap-2">
+          <div
+            v-else
+            class="flex flex-col gap-2"
+          >
             <UCard
               v-for="invite in data.invites"
               :key="invite.code"
@@ -164,7 +195,9 @@ async function vertreten(konto: Konto) {
 
         <!-- Konten -->
         <section>
-          <h2 class="mb-1 text-lg font-semibold">Konten</h2>
+          <h2 class="mb-1 text-lg font-semibold">
+            Konten
+          </h2>
           <p class="mb-4 max-w-2xl text-sm text-muted">
             „Vertreten" schaltet dein Claude und diese Oberfläche für drei Stunden auf die
             Daten des Kontos um, etwa für einen Umzug oder die gemeinsame Saisonplanung.
@@ -172,14 +205,26 @@ async function vertreten(konto: Konto) {
             trägt deinen Namen.
           </p>
 
-          <p v-if="!data?.konten.length" class="text-muted">
+          <p
+            v-if="!data?.konten.length"
+            class="text-muted"
+          >
             Noch kein Konto eingelöst.
           </p>
 
-          <div v-else class="flex flex-col gap-3">
-            <UCard v-for="konto in data.konten" :key="konto.userId">
+          <div
+            v-else
+            class="flex flex-col gap-3"
+          >
+            <UCard
+              v-for="konto in data.konten"
+              :key="konto.userId"
+            >
               <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <UIcon name="i-lucide-user-round" class="size-5 shrink-0 text-muted" />
+                <UIcon
+                  name="i-lucide-user-round"
+                  class="size-5 shrink-0 text-muted"
+                />
 
                 <div class="min-w-0 grow">
                   <p class="font-medium">
@@ -190,7 +235,12 @@ async function vertreten(konto: Konto) {
                   </p>
                 </div>
 
-                <UBadge v-if="konto.profil" color="neutral" variant="soft" size="sm">
+                <UBadge
+                  v-if="konto.profil"
+                  color="neutral"
+                  variant="soft"
+                  size="sm"
+                >
                   {{ verfahrenLabel[konto.profil.provider] }}
                 </UBadge>
 

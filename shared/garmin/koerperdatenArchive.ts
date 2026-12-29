@@ -9,8 +9,8 @@
  * (koerperdaten-live-api-archive-first). Integrationsebene — kein Unit-Test.
  */
 
-import type { Koerperdaten } from "./formatKoerperdaten";
-import type { KoerperdatenStore } from "./koerperdatenReadThrough";
+import type { Koerperdaten } from './formatKoerperdaten'
+import type { KoerperdatenStore } from './koerperdatenReadThrough'
 
 export class KoerperdatenArchive implements KoerperdatenStore {
   constructor(private readonly db: D1Database) {}
@@ -18,10 +18,10 @@ export class KoerperdatenArchive implements KoerperdatenStore {
   /** Ein Tag aus dem Archiv (null, wenn nicht vorhanden). */
   async read(userId: string, date: string): Promise<Koerperdaten | null> {
     const row = await this.db
-      .prepare("SELECT data FROM koerperdaten WHERE user_id = ? AND date = ?")
+      .prepare('SELECT data FROM koerperdaten WHERE user_id = ? AND date = ?')
       .bind(userId, date)
-      .first<{ data: string }>();
-    return row ? (JSON.parse(row.data) as Koerperdaten) : null;
+      .first<{ data: string }>()
+    return row ? (JSON.parse(row.data) as Koerperdaten) : null
   }
 
   /** Vorhandene Tage in [start, end] (inklusive), nach Datum aufsteigend. */
@@ -32,11 +32,11 @@ export class KoerperdatenArchive implements KoerperdatenStore {
   ): Promise<Koerperdaten[]> {
     const { results } = await this.db
       .prepare(
-        "SELECT data FROM koerperdaten WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
+        'SELECT data FROM koerperdaten WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date',
       )
       .bind(userId, start, end)
-      .all<{ data: string }>();
-    return results.map((r) => JSON.parse(r.data) as Koerperdaten);
+      .all<{ data: string }>()
+    return results.map(r => JSON.parse(r.data) as Koerperdaten)
   }
 
   /**
@@ -47,10 +47,10 @@ export class KoerperdatenArchive implements KoerperdatenStore {
    */
   async vorhandeneTage(userId: string, start: string, end: string): Promise<Set<string>> {
     const { results } = await this.db
-      .prepare("SELECT date FROM koerperdaten WHERE user_id = ? AND date BETWEEN ? AND ?")
+      .prepare('SELECT date FROM koerperdaten WHERE user_id = ? AND date BETWEEN ? AND ?')
       .bind(userId, start, end)
-      .all<{ date: string }>();
-    return new Set(results.map((r) => r.date));
+      .all<{ date: string }>()
+    return new Set(results.map(r => r.date))
   }
 
   /**
@@ -61,10 +61,10 @@ export class KoerperdatenArchive implements KoerperdatenStore {
    */
   async firstDate(userId: string): Promise<string | null> {
     const row = await this.db
-      .prepare("SELECT MIN(date) AS date FROM koerperdaten WHERE user_id = ?")
+      .prepare('SELECT MIN(date) AS date FROM koerperdaten WHERE user_id = ?')
       .bind(userId)
-      .first<{ date: string | null }>();
-    return row?.date ?? null;
+      .first<{ date: string | null }>()
+    return row?.date ?? null
   }
 
   /** Schreibt/überschreibt einen Tag (Upsert auf dem (user_id, date)-Schlüssel). */
@@ -75,10 +75,10 @@ export class KoerperdatenArchive implements KoerperdatenStore {
   ): Promise<void> {
     await this.db
       .prepare(
-        "INSERT INTO koerperdaten (user_id, date, data) VALUES (?, ?, ?) " +
-          "ON CONFLICT(user_id, date) DO UPDATE SET data = excluded.data",
+        'INSERT INTO koerperdaten (user_id, date, data) VALUES (?, ?, ?) '
+        + 'ON CONFLICT(user_id, date) DO UPDATE SET data = excluded.data',
       )
       .bind(userId, date, JSON.stringify(daten))
-      .run();
+      .run()
   }
 }

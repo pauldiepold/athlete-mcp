@@ -37,44 +37,104 @@ const hinweise = computed(() => (w.value ? wochenHinweiseFuerAthleten(w.value) :
     <AthletHeader bereich="steuerung" />
 
     <UContainer class="flex w-full max-w-5xl flex-1 flex-col gap-4 py-6">
-      <WochenWahl :wochen="data?.wochen ?? []" :current-kw="kw" />
-      <KoerperdatenStreifen :kw="kw" :woche="koerperdatenData?.wochen?.[0]" />
+      <WochenWahl
+        :wochen="data?.wochen ?? []"
+        :current-kw="kw"
+      />
+      <KoerperdatenStreifen
+        :kw="kw"
+        :woche="koerperdatenData?.wochen?.[0]"
+      />
 
       <template v-if="w">
-        <UAlert v-for="(h, i) in hinweise" :key="i" color="warning" variant="subtle" :description="h" />
+        <UAlert
+          v-for="(h, i) in hinweise"
+          :key="i"
+          color="warning"
+          variant="subtle"
+          :description="h"
+        />
 
-        <details v-if="w.legacy" :open="!w.hatInhalt">
-          <summary class="cursor-pointer text-sm text-muted">Notizen im bisherigen Format</summary>
-          <MarkdownPreview :source="w.legacy" class="mt-2" />
+        <details
+          v-if="w.legacy"
+          :open="!w.hatInhalt"
+        >
+          <summary class="cursor-pointer text-sm text-muted">
+            Notizen im bisherigen Format
+          </summary>
+          <MarkdownPreview
+            :source="w.legacy"
+            class="mt-2"
+          />
         </details>
 
         <template v-if="w.hatInhalt">
           <p class="text-sm text-muted">
-            <template v-for="(s, i) in summenZeilen(w.summe)" :key="s.sport">
-              <template v-if="i > 0"> · </template>
+            <template
+              v-for="(s, i) in summenZeilen(w.summe)"
+              :key="s.sport"
+            >
+              <template v-if="i > 0">
+                ·
+              </template>
               {{ s.sport }}: {{ s.aktivitaeten }} · {{ kmText(s.distanz_km) }} · {{ dauer(s.dauer_s) }}
             </template>
-            <template v-if="w.summe.offeneTageAnzahl"> · {{ unvollstaendigMarke(w.summe.offeneTageAnzahl) }}</template>
-            <template v-if="w.coachPlan.lage === 'nicht-verbunden'"> · ohne Coach-Plan</template>
-            <template v-else-if="w.coachPlan.lage === 'leer'"> · im Coach-Plan nichts eingetragen</template>
+            <template v-if="w.summe.offeneTageAnzahl">
+              · {{ unvollstaendigMarke(w.summe.offeneTageAnzahl) }}
+            </template>
+            <template v-if="w.coachPlan.lage === 'nicht-verbunden'">
+              · ohne Coach-Plan
+            </template>
+            <template v-else-if="w.coachPlan.lage === 'leer'">
+              · im Coach-Plan nichts eingetragen
+            </template>
           </p>
 
-          <BuchEintrag v-for="e in w.kopf" :key="e.eintrag.id" :eintrag="e" />
+          <BuchEintrag
+            v-for="e in w.kopf"
+            :key="e.eintrag.id"
+            :eintrag="e"
+          />
 
-          <WochenTag v-for="t in w.tage" :key="t.datum" :tag="t" />
+          <WochenTag
+            v-for="t in w.tage"
+            :key="t.datum"
+            :tag="t"
+          />
 
-          <section v-if="w.uebrige.length > 0" class="flex flex-col gap-2 border-t border-default pt-3">
-            <h3 class="font-semibold">Außerdem diese Woche</h3>
-            <BuchEintrag v-for="e in w.uebrige" :key="e.eintrag.id" :eintrag="e" />
+          <section
+            v-if="w.uebrige.length > 0"
+            class="flex flex-col gap-2 border-t border-default pt-3"
+          >
+            <h3 class="font-semibold">
+              Außerdem diese Woche
+            </h3>
+            <BuchEintrag
+              v-for="e in w.uebrige"
+              :key="e.eintrag.id"
+              :eintrag="e"
+            />
           </section>
 
-          <section v-if="w.ausFrueherenWochen.length > 0" class="flex flex-col gap-2 border-t border-default pt-3">
-            <h3 class="font-semibold">Noch offen aus früheren Wochen</h3>
-            <BuchEintrag v-for="e in w.ausFrueherenWochen" :key="e.eintrag.id" :eintrag="e" />
+          <section
+            v-if="w.ausFrueherenWochen.length > 0"
+            class="flex flex-col gap-2 border-t border-default pt-3"
+          >
+            <h3 class="font-semibold">
+              Noch offen aus früheren Wochen
+            </h3>
+            <BuchEintrag
+              v-for="e in w.ausFrueherenWochen"
+              :key="e.eintrag.id"
+              :eintrag="e"
+            />
           </section>
         </template>
 
-        <p v-if="!w.legacy && !w.hatInhalt" class="text-muted italic">
+        <p
+          v-if="!w.legacy && !w.hatInhalt"
+          class="text-muted italic"
+        >
           In dieser Woche steht noch nichts. Einträge entstehen im Chat mit Claude.
         </p>
       </template>

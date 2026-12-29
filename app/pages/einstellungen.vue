@@ -35,12 +35,14 @@ async function profilSpeichern() {
     // Kopfzeile bis zum nächsten Login der alte.
     await sessionNeu()
     gespeichert.value = true
-  } catch (e) {
+  }
+  catch (e) {
     profilFehler.value = fehlerMeldung(
       e,
       'Das Speichern hat nicht geklappt. Bitte versuch es noch einmal.',
     )
-  } finally {
+  }
+  finally {
     speichert.value = false
   }
 }
@@ -87,7 +89,9 @@ useHead({ title: 'Einstellungen' })
     <AthletHeader bereich="einstellungen" />
 
     <UContainer class="w-full max-w-2xl flex-1 py-6">
-      <h1 class="text-xl font-semibold">Einstellungen</h1>
+      <h1 class="text-xl font-semibold">
+        Einstellungen
+      </h1>
       <p class="text-sm text-muted">
         Dein Anzeigename und die Verbindungen zu deinen Datenquellen.
       </p>
@@ -108,15 +112,24 @@ useHead({ title: 'Einstellungen' })
 
         <UCard>
           <template #header>
-            <h2 class="font-semibold">Profil</h2>
+            <h2 class="font-semibold">
+              Profil
+            </h2>
           </template>
 
-          <form class="flex flex-col gap-4" @submit.prevent="profilSpeichern">
+          <form
+            class="flex flex-col gap-4"
+            @submit.prevent="profilSpeichern"
+          >
             <UFormField
               label="Anzeigename"
               help="So wirst du begrüßt. Leer lassen ist erlaubt."
             >
-              <UInput v-model="anzeigename" placeholder="Dein Name" class="w-full" />
+              <UInput
+                v-model="anzeigename"
+                placeholder="Dein Name"
+                class="w-full"
+              />
             </UFormField>
 
             <!-- E-Mail-Adresse und Anmeldeverfahren stehen daneben, aber nicht zur
@@ -124,7 +137,10 @@ useHead({ title: 'Einstellungen' })
                  Verfahren wechselt über einen Invite-Code (ADR-0007) — nicht über ein
                  Formular. Sie hier trotzdem zu zeigen, beantwortet die Frage „mit
                  welchem Konto bin ich hier eigentlich angemeldet". -->
-            <p v-if="user?.email" class="text-sm text-muted">
+            <p
+              v-if="user?.email"
+              class="text-sm text-muted"
+            >
               Angemeldet als {{ user.email }}
             </p>
 
@@ -137,14 +153,24 @@ useHead({ title: 'Einstellungen' })
             />
 
             <div class="flex items-center justify-end gap-3">
-              <span v-if="gespeichert" class="text-sm text-success">Gespeichert.</span>
-              <UButton type="submit" :loading="speichert">Speichern</UButton>
+              <span
+                v-if="gespeichert"
+                class="text-sm text-success"
+              >Gespeichert.</span>
+              <UButton
+                type="submit"
+                :loading="speichert"
+              >
+                Speichern
+              </UButton>
             </div>
           </form>
         </UCard>
 
         <div>
-          <h2 class="mt-2 font-semibold">Verbindungen</h2>
+          <h2 class="mt-2 font-semibold">
+            Verbindungen
+          </h2>
           <p class="text-sm text-muted">
             Jede Verbindung steht für sich — du kannst sie einzeln einrichten und
             jederzeit nachholen. Dein Trainingsbuch funktioniert auch ohne sie.

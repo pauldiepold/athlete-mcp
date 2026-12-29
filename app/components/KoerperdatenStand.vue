@@ -33,8 +33,12 @@ const untertitel = fensterTage === null
   <section v-if="data">
     <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
       <div>
-        <h2 class="font-semibold">Dein Stand</h2>
-        <p class="text-sm text-muted">{{ untertitel }}</p>
+        <h2 class="font-semibold">
+          Dein Stand
+        </h2>
+        <p class="text-sm text-muted">
+          {{ untertitel }}
+        </p>
       </div>
 
       <!-- Der Weg zu den Verläufen steht **neben der Überschrift** und nicht als
@@ -46,7 +50,9 @@ const untertitel = fensterTage === null
         variant="subtle"
         size="sm"
         trailing-icon="i-lucide-arrow-right"
-      >Alle Verläufe</UButton>
+      >
+        Alle Verläufe
+      </UButton>
     </div>
 
     <!-- Hier stehen die Kacheln ohne ihre Verläufe: Ein Klick führt deshalb nicht im

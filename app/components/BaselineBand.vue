@@ -42,7 +42,10 @@ const markerLinks = computed(() =>
 </script>
 
 <template>
-  <div v-if="skala" class="space-y-0.5">
+  <div
+    v-if="skala"
+    class="space-y-0.5"
+  >
     <svg
       class="h-3 w-full"
       :viewBox="`0 0 ${BREITE} 12`"
@@ -52,7 +55,14 @@ const markerLinks = computed(() =>
       <!-- Der Ausschnitt als blasse Schiene, das Band darin kräftiger: die Klassen
            bedienen sich aus derselben Nuxt-UI-Palette wie die Charts, damit
            Hell/Dunkel auch hier ohne Sonderweg funktioniert. -->
-      <rect x="0" y="4.5" :width="BREITE" height="3" rx="1.5" class="fill-primary/10" />
+      <rect
+        x="0"
+        y="4.5"
+        :width="BREITE"
+        height="3"
+        rx="1.5"
+        class="fill-primary/10"
+      />
       <rect
         :x="bandLinks"
         y="4.5"
@@ -71,6 +81,8 @@ const markerLinks = computed(() =>
         class="fill-primary"
       />
     </svg>
-    <p class="text-[10px] text-dimmed tabular-nums">Band {{ unten }}–{{ oben }} ms</p>
+    <p class="text-[10px] text-dimmed tabular-nums">
+      Band {{ unten }}–{{ oben }} ms
+    </p>
   </div>
 </template>

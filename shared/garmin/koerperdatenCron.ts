@@ -23,22 +23,22 @@
  * synchronisiert hat.
  */
 
-import { listKvKeys } from "../kvKeys";
-import type { AktivitaetStore } from "./aktivitaetImport";
-import { holeAktivitaetenZeitraum } from "./aktivitaetenZeitraum";
-import type { AktivitaetenLaufBilanz } from "./aktivitaetenZeitraum";
-import { meldeFehler } from "../verbindungen";
-import type { Koerperdaten } from "./formatKoerperdaten";
-import type { GarminClient } from "./garminClient";
-import { GarminKeyFehlt } from "./garminZugang";
-import { holeKoerperdatenTage } from "./koerperdatenHolLauf";
-import { garminFehlerMeldung } from "./koerperdatenLive";
+import { listKvKeys } from '../kvKeys'
+import type { AktivitaetStore } from './aktivitaetImport'
+import { holeAktivitaetenZeitraum } from './aktivitaetenZeitraum'
+import type { AktivitaetenLaufBilanz } from './aktivitaetenZeitraum'
+import { meldeFehler } from '../verbindungen'
+import type { Koerperdaten } from './formatKoerperdaten'
+import type { GarminClient } from './garminClient'
+import { GarminKeyFehlt } from './garminZugang'
+import { holeKoerperdatenTage } from './koerperdatenHolLauf'
+import { garminFehlerMeldung } from './koerperdatenLive'
 import {
   addDays,
   fensterStart,
   nachzuholendeTage,
-} from "./koerperdatenNachlauf";
-import type { KoerperdatenStore } from "./koerperdatenReadThrough";
+} from './koerperdatenNachlauf'
+import type { KoerperdatenStore } from './koerperdatenReadThrough'
 
 /**
  * Was ein Lauf pro Athlet erreicht hat. Ohne diese Bilanz wäre ein dauerhaft
@@ -49,43 +49,43 @@ import type { KoerperdatenStore } from "./koerperdatenReadThrough";
  * heraus, den der Nitro-Task als Task-Ergebnis weiterreicht.
  */
 export interface KoerperdatenCronBilanz {
-  userId: string;
+  userId: string
   /** Wie viele Tage als nachzuholen erkannt wurden. */
-  offen: number;
+  offen: number
   /** Wie viele davon tatsächlich im Archiv gelandet sind. */
-  geschrieben: number;
+  geschrieben: number
   /** Die Tage, deren Live-Abruf scheiterte. */
-  gescheitert: string[];
+  gescheitert: string[]
   /**
    * Gesetzt, wenn der Nutzer schon vor dem ersten Tag scheiterte (etwa kein gültiger
    * Key mehr). Dann ist `offen` 0, obwohl Tage offen wären.
    */
-  fehler?: string;
+  fehler?: string
   /** Was der Aktivitäts-Teil desselben Laufs erreicht hat; fehlt, wenn er nicht lief. */
-  aktivitaeten?: AktivitaetenLaufBilanz;
+  aktivitaeten?: AktivitaetenLaufBilanz
 }
 
 export interface KoerperdatenCronOptions {
-  kv: KVNamespace;
+  kv: KVNamespace
   /** Dieselbe Archiv-Schnittstelle wie im Read-through; `KoerperdatenArchive` erfüllt sie. */
-  archiv: KoerperdatenStore;
+  archiv: KoerperdatenStore
   /**
    * Das Aktivitäten-Archiv (`AktivitaetArchive`). Ohne läuft nur der Körperdaten-Teil —
    * optional, damit die Tests des Körperdaten-Teils ohne zweites Archiv auskommen; der
    * Nitro-Task reicht es immer herein.
    */
-  aktivitaeten?: AktivitaetStore;
+  aktivitaeten?: AktivitaetStore
   /** Heutiges Datum YYYY-MM-DD in der Zeitzone des Athleten. */
-  heute: string;
+  heute: string
   /**
    * Nur für Tests: der Weg zu Garmin und die Log-Senken. Defaults sind der echte
    * Live-Pfad und die Konsole — injiziert werden sie, damit ein Testlauf nicht
    * vierzehn Fehlerzeilen pro Fall in die Ausgabe schreibt.
    */
-  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
-  log?: (nachricht: string) => void;
-  logFehler?: (nachricht: string) => void;
+  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>
+  log?: (nachricht: string) => void
+  logFehler?: (nachricht: string) => void
 }
 
 /**
@@ -97,12 +97,12 @@ export interface KoerperdatenCronOptions {
  * (`GarminKeyFehlt`). Ein Listen-Scan mit `get` je Treffer wäre dieselbe Frage zweimal.
  */
 export async function listGarminUsers(kv: KVNamespace): Promise<string[]> {
-  const ids: string[] = [];
-  for (const name of await listKvKeys(kv, "user:")) {
-    const match = name.match(/^user:(.+):garmin$/);
-    if (match) ids.push(match[1]!);
+  const ids: string[] = []
+  for (const name of await listKvKeys(kv, 'user:')) {
+    const match = name.match(/^user:(.+):garmin$/)
+    if (match) ids.push(match[1]!)
   }
-  return ids;
+  return ids
 }
 
 /** Ein vollständiger Cron-Lauf über alle Athleten mit Garmin-Bündel; eine Bilanz je Athlet. */
@@ -116,7 +116,7 @@ export async function laufeKoerperdatenCron({
   log = console.log,
   logFehler = console.error,
 }: KoerperdatenCronOptions): Promise<KoerperdatenCronBilanz[]> {
-  const bilanzen: KoerperdatenCronBilanz[] = [];
+  const bilanzen: KoerperdatenCronBilanz[] = []
 
   for (const userId of await listGarminUsers(kv)) {
     try {
@@ -124,7 +124,7 @@ export async function laufeKoerperdatenCron({
         userId,
         fensterStart(heute),
         addDays(heute, -1),
-      );
+      )
 
       // Der Cron ist der verlässlichste Beobachter der Garmin-Verbindung (Issue #44):
       // Er ruft jeden Morgen wirklich an, während ein Athlet wochenlang nichts
@@ -136,12 +136,12 @@ export async function laufeKoerperdatenCron({
         archiv,
         userId,
         tage: nachzuholendeTage({ vorhanden, heute }),
-        etikett: "Cron Körperdaten",
+        etikett: 'Cron Körperdaten',
         buildClient,
         fetchLive,
         log,
         logFehler,
-      });
+      })
 
       // Die Aktivitäten erst nach den Körperdaten: Scheitert schon der Client
       // (kein Key), ist der Athlet im `catch` unten gelandet und hier gar nicht erst.
@@ -152,44 +152,45 @@ export async function laufeKoerperdatenCron({
             userId,
             start: fensterStart(heute),
             end: addDays(heute, -1),
-            etikett: "Cron Aktivitäten",
+            etikett: 'Cron Aktivitäten',
             buildClient,
             log,
             logFehler,
           })
-        : undefined;
+        : undefined
 
       bilanzen.push({
         userId,
         ...bilanz,
         ...(aktivitaetenBilanz ? { aktivitaeten: aktivitaetenBilanz } : {}),
-      });
-    } catch (err) {
-      const fehler = (err as Error).message;
+      })
+    }
+    catch (err) {
+      const fehler = (err as Error).message
 
       // Kein gültiger Key: ein DI-Bündel von vor dem Umstieg (harter Schnitt,
       // ADR-0004) oder ein abgelaufener Key. Kein Aufruf ging raus, also kein Marker
       // — „fehlt" bzw. „abgelaufen" leitet die Oberfläche selbst aus dem KV ab.
       if (err instanceof GarminKeyFehlt) {
-        log(`Cron Körperdaten ${userId}: übersprungen, kein gültiger Key`);
-        bilanzen.push({ userId, offen: 0, geschrieben: 0, gescheitert: [], fehler });
-        continue;
+        log(`Cron Körperdaten ${userId}: übersprungen, kein gültiger Key`)
+        bilanzen.push({ userId, offen: 0, geschrieben: 0, gescheitert: [], fehler })
+        continue
       }
 
       // Vor dem ersten Tag gescheitert — etwa ein unlesbares Archiv. Genau der Fall,
       // den der Athlet sonst nie erfährt: Das Archiv füllt sich still nicht mehr. Die
       // übrigen Athleten laufen weiter.
-      logFehler(`Cron Körperdaten ${userId}: ${fehler}`);
-      await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(err));
+      logFehler(`Cron Körperdaten ${userId}: ${fehler}`)
+      await meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(err))
       bilanzen.push({
         userId,
         offen: 0,
         geschrieben: 0,
         gescheitert: [],
         fehler,
-      });
+      })
     }
   }
 
-  return bilanzen;
+  return bilanzen
 }

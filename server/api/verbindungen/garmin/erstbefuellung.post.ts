@@ -29,7 +29,8 @@ export default defineEventHandler(async (event) => {
 
   try {
     return { lauf: await stosseErstbefuellungAn(userId, env) }
-  } catch (err) {
+  }
+  catch (err) {
     console.error(`Erstbefüllung ${userId} nicht angestoßen:`, err)
     throw athletenFehler(
       503,

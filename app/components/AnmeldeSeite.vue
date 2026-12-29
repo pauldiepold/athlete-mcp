@@ -171,7 +171,9 @@ useHead({ title: '' })
   <UContainer class="flex w-full flex-1 flex-col items-center py-16">
     <div class="w-full max-w-xl">
       <div class="text-center">
-        <h1 class="text-2xl font-semibold">{{ PRODUKTNAME }} für Claude</h1>
+        <h1 class="text-2xl font-semibold">
+          {{ PRODUKTNAME }} für Claude
+        </h1>
         <p class="mt-3 text-muted">
           Claude wird zum Gegenüber für dein Training: kennt deine Daten, weiß wie man
           sie liest — und erinnert sich an das letzte Gespräch.
@@ -190,30 +192,49 @@ useHead({ title: '' })
             :class="zeile.von === 'athlet'
               ? 'bg-primary/10 text-default'
               : 'bg-elevated text-muted'"
-          >{{ zeile.text }}</p>
+          >
+            {{ zeile.text }}
+          </p>
         </div>
       </div>
 
       <ul class="mt-12 flex flex-col gap-6">
-        <li v-for="s in saeulen" :key="s.titel" class="flex gap-3">
-          <UIcon :name="s.icon" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+        <li
+          v-for="s in saeulen"
+          :key="s.titel"
+          class="flex gap-3"
+        >
+          <UIcon
+            :name="s.icon"
+            class="mt-0.5 size-5 shrink-0 text-dimmed"
+          />
           <div>
-            <h2 class="font-medium">{{ s.titel }}</h2>
-            <p class="mt-1 text-sm text-muted">{{ s.text }}</p>
+            <h2 class="font-medium">
+              {{ s.titel }}
+            </h2>
+            <p class="mt-1 text-sm text-muted">
+              {{ s.text }}
+            </p>
           </div>
         </li>
       </ul>
 
       <div class="mt-8 flex flex-col gap-2 text-sm text-muted">
         <p class="flex gap-2">
-          <UIcon name="i-lucide-line-chart" class="mt-0.5 size-4 shrink-0 text-dimmed" />
+          <UIcon
+            name="i-lucide-line-chart"
+            class="mt-0.5 size-4 shrink-0 text-dimmed"
+          />
           <span>
             Und wenn du selbst hinschauen willst: Schlaf, HRV und Belastung als
             Verläufe, im Browser.
           </span>
         </p>
         <p class="flex gap-2">
-          <UIcon name="i-lucide-users" class="mt-0.5 size-4 shrink-0 text-dimmed" />
+          <UIcon
+            name="i-lucide-users"
+            class="mt-0.5 size-4 shrink-0 text-dimmed"
+          />
           <span>
             Hast du einen Coach? Verbinde seinen Plan über Final Surge — dann arbeitet
             Claude als Assistent daneben, liest den Plan und überschreibt ihn nie.
@@ -245,7 +266,9 @@ useHead({ title: '' })
           color="neutral"
           variant="subtle"
           icon="i-lucide-log-in"
-        >Mit Google anmelden</UButton>
+        >
+          Mit Google anmelden
+        </UButton>
 
         <UButton
           :to="loginUrl('apple')"
@@ -255,13 +278,24 @@ useHead({ title: '' })
           color="neutral"
           variant="subtle"
           icon="i-lucide-apple"
-        >Mit Apple anmelden</UButton>
+        >
+          Mit Apple anmelden
+        </UButton>
 
         <div class="mt-2">
-          <p class="text-xs font-medium text-muted">Was du dafür brauchst</p>
+          <p class="text-xs font-medium text-muted">
+            Was du dafür brauchst
+          </p>
           <ul class="mt-1 flex flex-col gap-1 text-xs text-dimmed">
-            <li v-for="v in voraussetzungen" :key="v.name" class="flex gap-1.5">
-              <UIcon name="i-lucide-check" class="mt-0.5 size-3 shrink-0" />
+            <li
+              v-for="v in voraussetzungen"
+              :key="v.name"
+              class="flex gap-1.5"
+            >
+              <UIcon
+                name="i-lucide-check"
+                class="mt-0.5 size-3 shrink-0"
+              />
               <span>
                 <span class="font-medium text-muted">{{ v.name }}</span> — {{ v.text }}
               </span>

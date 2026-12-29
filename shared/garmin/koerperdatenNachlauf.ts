@@ -11,7 +11,7 @@
  * (koerperdaten-cron-nachlauffenster).
  */
 
-import type { Koerperdaten } from "./formatKoerperdaten";
+import type { Koerperdaten } from './formatKoerperdaten'
 
 /**
  * Wie weit der Cron nach fehlenden Tagen sucht. Kostet im Normalbetrieb nichts —
@@ -20,7 +20,7 @@ import type { Koerperdaten } from "./formatKoerperdaten";
  * ein bewusster Lauf von `scripts/backfill-koerperdaten.ts --luecken`, kein
  * Fensterwert, den man immer weiter aufzieht.
  */
-export const LUECKEN_FENSTER_TAGE = 14;
+export const LUECKEN_FENSTER_TAGE = 14
 
 /**
  * Wie lange ein **leerer** Tag noch einmal angefragt wird. Ein Tag ohne jeden
@@ -29,7 +29,7 @@ export const LUECKEN_FENSTER_TAGE = 14;
  * nicht, also wird kurz nachgefragt und danach geglaubt: sonst würde eine
  * uhrfreie Urlaubswoche jeden Lauf aufs Neue abgefragt.
  */
-export const NACHREICH_FENSTER_TAGE = 3;
+export const NACHREICH_FENSTER_TAGE = 3
 
 /**
  * Trägt die Zeile überhaupt einen Messwert? Die Felder von vor ADR-0004
@@ -39,38 +39,38 @@ export const NACHREICH_FENSTER_TAGE = 3;
  */
 function istLeer(daten: Koerperdaten): boolean {
   return (
-    daten.hrv == null &&
-    daten.sleep == null &&
-    daten.stress == null &&
-    daten.body_battery == null &&
-    daten.vo2max == null
-  );
+    daten.hrv == null
+    && daten.sleep == null
+    && daten.stress == null
+    && daten.body_battery == null
+    && daten.vo2max == null
+  )
 }
 
 /** Alle Tage in [start, end] (inklusive) als YYYY-MM-DD, aufsteigend. */
 function kalendertage(start: string, end: string): string[] {
-  const tage: string[] = [];
-  for (let d = start; d <= end; ) {
-    tage.push(d);
-    const next = new Date(`${d}T00:00:00Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    d = next.toISOString().slice(0, 10);
+  const tage: string[] = []
+  for (let d = start; d <= end;) {
+    tage.push(d)
+    const next = new Date(`${d}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    d = next.toISOString().slice(0, 10)
   }
-  return tage;
+  return tage
 }
 
 /** Datums-Arithmetik auf YYYY-MM-DD (UTC-Mitternacht, kein TZ-Drift). */
 export function addDays(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  const d = new Date(`${isoDate}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
 }
 
 export interface NachlaufOptions {
   /** Die bereits archivierten Zeilen des Fensters, in beliebiger Reihenfolge. */
-  vorhanden: Koerperdaten[];
+  vorhanden: Koerperdaten[]
   /** Heutiges Datum YYYY-MM-DD in der Zeitzone des Nutzers. */
-  heute: string;
+  heute: string
 }
 
 /**
@@ -89,21 +89,21 @@ export interface NachlaufOptions {
  * wäre schlechter als keiner.
  */
 export function nachzuholendeTage({ vorhanden, heute }: NachlaufOptions): string[] {
-  const gestern = addDays(heute, -1);
-  const zeilen = new Map(vorhanden.map((d) => [d.date, d]));
-  const nachreichAb = addDays(heute, -NACHREICH_FENSTER_TAGE);
+  const gestern = addDays(heute, -1)
+  const zeilen = new Map(vorhanden.map(d => [d.date, d]))
+  const nachreichAb = addDays(heute, -NACHREICH_FENSTER_TAGE)
 
   return kalendertage(addDays(heute, -LUECKEN_FENSTER_TAGE), gestern).filter(
     (date) => {
-      if (date === gestern) return true;
-      const zeile = zeilen.get(date);
-      if (!zeile) return true;
-      return istLeer(zeile) && date >= nachreichAb;
+      if (date === gestern) return true
+      const zeile = zeilen.get(date)
+      if (!zeile) return true
+      return istLeer(zeile) && date >= nachreichAb
     },
-  );
+  )
 }
 
 /** Der Anfang des Fensters, das `nachzuholendeTage` betrachtet. */
 export function fensterStart(heute: string): string {
-  return addDays(heute, -LUECKEN_FENSTER_TAGE);
+  return addDays(heute, -LUECKEN_FENSTER_TAGE)
 }

@@ -6,7 +6,7 @@
 import { PRODUKTNAME } from '#shared/produkt'
 
 useHead({
-  titleTemplate: (titel) => (titel ? `${titel} · ${PRODUKTNAME}` : PRODUKTNAME),
+  titleTemplate: titel => (titel ? `${titel} · ${PRODUKTNAME}` : PRODUKTNAME),
 })
 </script>
 

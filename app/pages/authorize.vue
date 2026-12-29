@@ -59,7 +59,8 @@ async function entscheiden(zustimmung: boolean) {
 
     // Zurück zum Client — mit Code oder mit `error`, je nach Entscheidung.
     await navigateTo(antwort.redirectTo, { external: true })
-  } catch (e) {
+  }
+  catch (e) {
     fehler.value = fehlerMeldung(e, 'Das hat nicht geklappt. Bitte versuch es noch einmal.')
     sendet.value = null
   }
@@ -78,7 +79,9 @@ useHead({ title: 'Zugriff freigeben' })
              Ziel, an das man umleiten dürfte: Wer keine geprüfte Redirect-URI hat,
              bekommt keine Weiterleitung, sondern eine Meldung. -->
         <template v-if="ladeFehler || anfrage?.art === 'fehler'">
-          <h1 class="text-xl font-semibold">Diese Anfrage geht nicht durch</h1>
+          <h1 class="text-xl font-semibold">
+            Diese Anfrage geht nicht durch
+          </h1>
           <p class="mt-2 text-sm text-muted">
             {{ anfrage?.art === 'fehler' ? anfrage.meldung : 'Die Autorisierungs-Anfrage ist unvollständig oder ungültig.' }}
           </p>
@@ -86,18 +89,28 @@ useHead({ title: 'Zugriff freigeben' })
             Richte den Connector in Claude noch einmal ein. Bleibt es dabei, stimmt
             etwas an der eingetragenen Adresse nicht.
           </p>
-          <UButton class="mt-6" to="/" block color="neutral" variant="subtle">
+          <UButton
+            class="mt-6"
+            to="/"
+            block
+            color="neutral"
+            variant="subtle"
+          >
             Zur Startseite
           </UButton>
         </template>
 
         <!-- Der Abbruch ist unterwegs zum Client; hier steht nur, was gerade passiert. -->
         <template v-else-if="anfrage?.art === 'abbruch'">
-          <p class="text-sm text-muted">Einen Moment — zurück zur Anwendung …</p>
+          <p class="text-sm text-muted">
+            Einen Moment — zurück zur Anwendung …
+          </p>
         </template>
 
         <template v-else-if="anfrage?.art === 'anfrage'">
-          <h1 class="text-xl font-semibold">Zugriff freigeben</h1>
+          <h1 class="text-xl font-semibold">
+            Zugriff freigeben
+          </h1>
 
           <p class="mt-2 text-sm text-muted">
             <strong>{{ anfrage.clientName ?? 'Eine Anwendung' }}</strong> möchte auf
@@ -109,18 +122,29 @@ useHead({ title: 'Zugriff freigeben' })
                unterscheiden heute nicht nach Rechten, also wäre eine feinere Liste eine
                Behauptung, die das System nicht einlöst. -->
           <div class="mt-6 rounded-lg border border-default p-4">
-            <p class="text-sm font-medium">Damit kann {{ anfrage.clientName ?? 'die Anwendung' }}:</p>
+            <p class="text-sm font-medium">
+              Damit kann {{ anfrage.clientName ?? 'die Anwendung' }}:
+            </p>
             <ul class="mt-3 flex flex-col gap-2 text-sm text-muted">
               <li class="flex gap-2">
-                <UIcon name="i-lucide-heart-pulse" class="mt-0.5 size-4 shrink-0" />
+                <UIcon
+                  name="i-lucide-heart-pulse"
+                  class="mt-0.5 size-4 shrink-0"
+                />
                 <span>Deine Körperdaten aus Garmin lesen</span>
               </li>
               <li class="flex gap-2">
-                <UIcon name="i-lucide-calendar-days" class="mt-0.5 size-4 shrink-0" />
+                <UIcon
+                  name="i-lucide-calendar-days"
+                  class="mt-0.5 size-4 shrink-0"
+                />
                 <span>Deinen Trainingsplan aus Final Surge lesen</span>
               </li>
               <li class="flex gap-2">
-                <UIcon name="i-lucide-pencil-line" class="mt-0.5 size-4 shrink-0" />
+                <UIcon
+                  name="i-lucide-pencil-line"
+                  class="mt-0.5 size-4 shrink-0"
+                />
                 <span>Dein Trainingsbuch — Grundlagen und Wochen — lesen <strong>und schreiben</strong></span>
               </li>
             </ul>
@@ -168,9 +192,19 @@ useHead({ title: 'Zugriff freigeben' })
           <p class="mt-6 text-xs text-dimmed">
             <template v-if="anfrage.policyUri || anfrage.tosUri">
               Angaben der Anwendung:
-              <ULink v-if="anfrage.policyUri" :to="anfrage.policyUri" target="_blank">Datenschutz</ULink>
-              <template v-if="anfrage.policyUri && anfrage.tosUri"> · </template>
-              <ULink v-if="anfrage.tosUri" :to="anfrage.tosUri" target="_blank">Nutzungsbedingungen</ULink>.
+              <ULink
+                v-if="anfrage.policyUri"
+                :to="anfrage.policyUri"
+                target="_blank"
+              >Datenschutz</ULink>
+              <template v-if="anfrage.policyUri && anfrage.tosUri">
+                ·
+              </template>
+              <ULink
+                v-if="anfrage.tosUri"
+                :to="anfrage.tosUri"
+                target="_blank"
+              >Nutzungsbedingungen</ULink>.
             </template>
             Name und Links stammen aus der Selbstregistrierung der Anwendung und sind
             ungeprüft — verlässlich ist nur die Adresse, an die der Code geht.

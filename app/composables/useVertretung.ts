@@ -39,7 +39,8 @@ export function useVertretung() {
     try {
       const { bis } = await $fetch('/api/admin/vertretung', { method: 'POST', body: { userId: athlet } })
       await uebernimm({ athlet, anzeigename, bis })
-    } catch (e) {
+    }
+    catch (e) {
       toast.add({ title: fehlerMeldung(e, 'Vertretung konnte nicht beginnen'), color: 'error', icon: 'i-lucide-x' })
     }
   }
@@ -48,7 +49,8 @@ export function useVertretung() {
     try {
       await $fetch('/api/admin/vertretung', { method: 'DELETE' })
       await uebernimm(null)
-    } catch (e) {
+    }
+    catch (e) {
       toast.add({ title: fehlerMeldung(e, 'Vertretung konnte nicht enden'), color: 'error', icon: 'i-lucide-x' })
     }
   }

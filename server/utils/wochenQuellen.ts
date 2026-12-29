@@ -40,7 +40,9 @@ const TIMEOUT = Symbol('timeout')
 /** Das Ergebnis von `arbeit`, oder `TIMEOUT`, wenn sie nach `ms` noch läuft. */
 async function mitTimeout<T>(arbeit: Promise<T>, ms: number): Promise<T | typeof TIMEOUT> {
   let uhr: ReturnType<typeof setTimeout> | undefined
-  const ablauf = new Promise<typeof TIMEOUT>((resolve) => { uhr = setTimeout(() => resolve(TIMEOUT), ms) })
+  const ablauf = new Promise<typeof TIMEOUT>((resolve) => {
+    uhr = setTimeout(() => resolve(TIMEOUT), ms)
+  })
   try {
     return await Promise.race([arbeit, ablauf])
   }

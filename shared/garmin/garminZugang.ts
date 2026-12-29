@@ -20,30 +20,30 @@
  *   die der Athlet beim Hinterlegen auswählt (`keyAblauf`).
  */
 
-import { istAbgelaufen } from "./keyAblauf";
+import { istAbgelaufen } from './keyAblauf'
 
-export const PERSONAL_API_BASIS = "https://personal.connectapi.garmin.com";
+export const PERSONAL_API_BASIS = 'https://personal.connectapi.garmin.com'
 
-const TOKEN_PFAD =
-  "/personalapitoken-service/personal-api/personal-api-key/token";
+const TOKEN_PFAD
+  = '/personalapitoken-service/personal-api/personal-api-key/token'
 
 /**
  * Erneuert wird, sobald weniger als eine Stunde übrig ist — nicht erst kurz vor
  * Schluss. Ein Hol-Lauf über mehrere Stücke soll nicht mittendrin in ein 401 laufen,
  * und eine Stunde Vorlauf kostet bei 24 h Laufzeit höchstens einen Tausch mehr am Tag.
  */
-export const TOKEN_ERNEUERN_VOR_MS = 60 * 60 * 1000;
+export const TOKEN_ERNEUERN_VOR_MS = 60 * 60 * 1000
 
 /** Der Eintrag `user:<id>:garmin`. */
 export interface GarminZugang {
   /** Der Personal API Key, so wie der Athlet ihn eingefügt hat. */
-  key: string;
+  key: string
   /** Wann der Key abläuft (ISO) — von uns aus der gewählten Laufzeit gerechnet. */
-  ablauf: string;
+  ablauf: string
   /** Das zuletzt getauschte Token; `null`, solange noch keins getauscht wurde. */
-  token: string | null;
+  token: string | null
   /** Wann dieses Token abläuft (ISO, aus dem `exp`-Claim). */
-  token_ablauf: string | null;
+  token_ablauf: string | null
 }
 
 /**
@@ -54,8 +54,8 @@ export interface GarminZugang {
  */
 export class GarminKeyUngueltig extends Error {
   constructor(status: number) {
-    super(`Garmin hat den Personal API Key abgelehnt (HTTP ${status})`);
-    this.name = "GarminKeyUngueltig";
+    super(`Garmin hat den Personal API Key abgelehnt (HTTP ${status})`)
+    this.name = 'GarminKeyUngueltig'
   }
 }
 
@@ -70,9 +70,9 @@ export class GarminKeyUngueltig extends Error {
  * `verbindungen` den Garmin-Zugang selbst liest. Ein Garmin-Satz in `verbindungen`,
  * den `garmin/` sich wieder abholt, wäre die verkehrte Richtung.
  */
-export const GARMIN_KEY_ABGELEHNT =
-  "Garmin hat deinen Personal API Key abgelehnt — vermutlich ist er abgelaufen oder " +
-  "wurde gelöscht. Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier.";
+export const GARMIN_KEY_ABGELEHNT
+  = 'Garmin hat deinen Personal API Key abgelehnt — vermutlich ist er abgelaufen oder '
+    + 'wurde gelöscht. Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier.'
 
 /**
  * Es gibt gar keinen gültigen Zugang: nie hinterlegt, ein DI-Bündel von vor dem
@@ -82,13 +82,13 @@ export const GARMIN_KEY_ABGELEHNT =
  */
 export class GarminKeyFehlt extends Error {
   constructor(userId: string) {
-    super(`Kein gültiger Garmin Personal API Key für ${userId}`);
-    this.name = "GarminKeyFehlt";
+    super(`Kein gültiger Garmin Personal API Key für ${userId}`)
+    this.name = 'GarminKeyFehlt'
   }
 }
 
 export function garminKey(userId: string): string {
-  return `user:${userId}:garmin`;
+  return `user:${userId}:garmin`
 }
 
 /**
@@ -105,26 +105,27 @@ export function garminKey(userId: string): string {
  * `leseGarminZugang`).
  */
 export interface GarminEintrag {
-  zugang: GarminZugang | null;
-  vorUmstieg: boolean;
+  zugang: GarminZugang | null
+  vorUmstieg: boolean
 }
 
 /** Rein: den rohen KV-Wert deuten. Unlesbares gilt als kein Eintrag. */
 export function deuteGarminEintrag(roh: string | null): GarminEintrag {
-  const keiner: GarminEintrag = { zugang: null, vorUmstieg: false };
-  if (!roh) return keiner;
-  let eintrag: Partial<GarminZugang> & { di_token?: unknown };
+  const keiner: GarminEintrag = { zugang: null, vorUmstieg: false }
+  if (!roh) return keiner
+  let eintrag: Partial<GarminZugang> & { di_token?: unknown }
   try {
-    eintrag = JSON.parse(roh);
-  } catch {
-    return keiner;
+    eintrag = JSON.parse(roh)
   }
-  if (!eintrag || typeof eintrag !== "object") return keiner;
-  if (typeof eintrag.key !== "string" || !eintrag.key) {
-    return { zugang: null, vorUmstieg: typeof eintrag.di_token === "string" };
+  catch {
+    return keiner
   }
-  if (typeof eintrag.ablauf !== "string" || Number.isNaN(Date.parse(eintrag.ablauf))) {
-    return keiner;
+  if (!eintrag || typeof eintrag !== 'object') return keiner
+  if (typeof eintrag.key !== 'string' || !eintrag.key) {
+    return { zugang: null, vorUmstieg: typeof eintrag.di_token === 'string' }
+  }
+  if (typeof eintrag.ablauf !== 'string' || Number.isNaN(Date.parse(eintrag.ablauf))) {
+    return keiner
   }
   return {
     zugang: {
@@ -134,7 +135,7 @@ export function deuteGarminEintrag(roh: string | null): GarminEintrag {
       token_ablauf: eintrag.token_ablauf ?? null,
     },
     vorUmstieg: false,
-  };
+  }
 }
 
 /** Der gedeutete Eintrag aus dem KV — ein `get`. */
@@ -142,7 +143,7 @@ export async function leseGarminEintrag(
   kv: KVNamespace,
   userId: string,
 ): Promise<GarminEintrag> {
-  return deuteGarminEintrag(await kv.get(garminKey(userId)));
+  return deuteGarminEintrag(await kv.get(garminKey(userId)))
 }
 
 /**
@@ -160,7 +161,7 @@ export async function leseGarminZugang(
   kv: KVNamespace,
   userId: string,
 ): Promise<GarminZugang | null> {
-  return (await leseGarminEintrag(kv, userId)).zugang;
+  return (await leseGarminEintrag(kv, userId)).zugang
 }
 
 /**
@@ -180,7 +181,7 @@ export async function schreibeGarminZugang(
       token: zugang.token,
       token_ablauf: zugang.token_ablauf,
     }),
-  );
+  )
 }
 
 /** Hat der Athlet einen Key hinterlegt, der laut unserem Datum noch gilt? */
@@ -188,27 +189,28 @@ export function istGueltig(
   zugang: GarminZugang | null,
   jetzt: Date = new Date(),
 ): boolean {
-  return zugang !== null && !istAbgelaufen(zugang.ablauf, jetzt);
+  return zugang !== null && !istAbgelaufen(zugang.ablauf, jetzt)
 }
 
 /** Der `exp`-Claim eines JWT als ISO-Zeitstempel; `null`, wenn keiner lesbar ist. */
 export function jwtAblauf(jwt: string): string | null {
-  const payload = jwt.split(".")[1];
-  if (!payload) return null;
+  const payload = jwt.split('.')[1]
+  if (!payload) return null
   try {
-    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const claims = JSON.parse(atob(base64)) as { exp?: unknown };
-    return typeof claims.exp === "number"
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(base64)) as { exp?: unknown }
+    return typeof claims.exp === 'number'
       ? new Date(claims.exp * 1000).toISOString()
-      : null;
-  } catch {
-    return null;
+      : null
+  }
+  catch {
+    return null
   }
 }
 
 export interface GetauschtesToken {
-  token: string;
-  token_ablauf: string;
+  token: string
+  token_ablauf: string
 }
 
 /**
@@ -224,28 +226,28 @@ export async function tauscheToken(
   basis: string = PERSONAL_API_BASIS,
 ): Promise<GetauschtesToken> {
   const res = await fetch(`${basis}${TOKEN_PFAD}`, {
-    method: "POST",
+    method: 'POST',
     headers: { Authorization: `ApiKey ${key}` },
-  });
+  })
 
   if (res.status === 401 || res.status === 403) {
-    throw new GarminKeyUngueltig(res.status);
+    throw new GarminKeyUngueltig(res.status)
   }
   if (!res.ok) {
-    throw new Error(`Garmin-Token-Tausch HTTP ${res.status}`);
+    throw new Error(`Garmin-Token-Tausch HTTP ${res.status}`)
   }
 
-  const token = (await res.text()).trim().replace(/^"|"$/g, "");
-  const token_ablauf = jwtAblauf(token);
+  const token = (await res.text()).trim().replace(/^"|"$/g, '')
+  const token_ablauf = jwtAblauf(token)
   if (!token_ablauf) {
-    throw new Error("Garmin-Token-Tausch ohne lesbares JWT");
+    throw new Error('Garmin-Token-Tausch ohne lesbares JWT')
   }
-  return { token, token_ablauf };
+  return { token, token_ablauf }
 }
 
 /** Was der Client braucht: ein gültiges Token, auf Wunsch frisch getauscht. */
 export interface TokenQuelle {
-  token(optionen?: { erzwingen?: boolean }): Promise<string>;
+  token(optionen?: { erzwingen?: boolean }): Promise<string>
 }
 
 /**
@@ -270,25 +272,26 @@ export class GarminTokenQuelle implements TokenQuelle {
   ) {}
 
   async token({ erzwingen = false }: { erzwingen?: boolean } = {}): Promise<string> {
-    const zugang = await leseGarminZugang(this.kv, this.userId);
+    const zugang = await leseGarminZugang(this.kv, this.userId)
     if (!zugang || !istGueltig(zugang, this.jetzt())) {
-      throw new GarminKeyFehlt(this.userId);
+      throw new GarminKeyFehlt(this.userId)
     }
 
     if (!erzwingen && zugang.token && zugang.token_ablauf) {
-      const rest = Date.parse(zugang.token_ablauf) - this.jetzt().getTime();
-      if (rest > TOKEN_ERNEUERN_VOR_MS) return zugang.token;
+      const rest = Date.parse(zugang.token_ablauf) - this.jetzt().getTime()
+      if (rest > TOKEN_ERNEUERN_VOR_MS) return zugang.token
     }
 
-    const neu = await this.tausche(zugang.key);
+    const neu = await this.tausche(zugang.key)
     // Best-effort (Issue #81): Parallele Tool-Aufrufe tauschen gern gleichzeitig und
     // schreiben denselben Schlüssel, worauf KV mit 429 antworten kann. Das Token ist
     // trotzdem gültig — scheitert nur das Ablegen, tauscht der nächste Aufruf eben neu.
     try {
-      await schreibeGarminZugang(this.kv, this.userId, { ...zugang, ...neu });
-    } catch (err) {
-      this.logFehler(`Garmin-Token für ${this.userId} nicht abgelegt: ${(err as Error).message}`);
+      await schreibeGarminZugang(this.kv, this.userId, { ...zugang, ...neu })
     }
-    return neu.token;
+    catch (err) {
+      this.logFehler(`Garmin-Token für ${this.userId} nicht abgelegt: ${(err as Error).message}`)
+    }
+    return neu.token
   }
 }

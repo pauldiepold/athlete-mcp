@@ -28,38 +28,38 @@
  * Lücken; die Historie darin ist zugleich der Bezugswert der Ruhepuls-Achse.
  */
 
-import { MITTEL_FENSTER, rollierendesMittel } from "./koerperdatenSerien";
-import type { Kennzahl, KoerperdatenSerien, Serie } from "./koerperdatenSerien";
+import { MITTEL_FENSTER, rollierendesMittel } from './koerperdatenSerien'
+import type { Kennzahl, KoerperdatenSerien, Serie } from './koerperdatenSerien'
 
 /** Die drei Achsen in der Reihenfolge, in der sie überall auftauchen. */
-export const ACHSEN = ["hrv", "schlaf", "ruhepuls"] as const;
+export const ACHSEN = ['hrv', 'schlaf', 'ruhepuls'] as const
 
 /** Eine der drei Achsen, aus denen sich der Index zusammensetzt. */
-export type Achse = (typeof ACHSEN)[number];
+export type Achse = (typeof ACHSEN)[number]
 
 /** Was eine einzelne Achse zum Index eines Tages beiträgt. */
 export interface Beitrag {
-  achse: Achse;
+  achse: Achse
   /** Punkte der Achse (0–100); `null`, wenn der Marker an diesem Tag fehlt. */
-  punkte: number | null;
+  punkte: number | null
   /** Das Gewicht, mit dem die Achse an diesem Tag eingeht (0–1). */
-  gewicht: number;
+  gewicht: number
   /** `punkte × gewicht`. */
-  beitrag: number | null;
+  beitrag: number | null
 }
 
 /** Der Körperdaten-Index eines einzelnen Tages samt Aufschlüsselung. */
 export interface Tagesindex {
   /** 0–100; `null`, wenn zu viele Marker fehlen. */
-  index: number | null;
+  index: number | null
   /** Immer alle drei Achsen, in fester Reihenfolge. */
-  beitraege: Beitrag[];
+  beitraege: Beitrag[]
 }
 
 /** Auf `stellen` Nachkommastellen runden. */
 function rund(wert: number, stellen: number): number {
-  const faktor = 10 ** stellen;
-  return Math.round(wert * faktor) / faktor;
+  const faktor = 10 ** stellen
+  return Math.round(wert * faktor) / faktor
 }
 
 /**
@@ -105,14 +105,14 @@ export const KALIBRIERUNG = {
    * Marker auf 100 % hochgerechnet sähe aus wie ein Gesamtbild und wäre keins.
    */
   hoechstens_fehlende_achsen: 1,
-} as const;
+} as const
 
 /**
  * Ein Score der Quelle, der bereits auf derselben 0–100-Skala liegt — auf den
  * gültigen Bereich beschnitten, sonst unverändert übernommen.
  */
 function direkt(score: number | null): number | null {
-  return score === null ? null : rund(Math.min(Math.max(score, 0), 100), 1);
+  return score === null ? null : rund(Math.min(Math.max(score, 0), 100), 1)
 }
 
 /**
@@ -128,31 +128,31 @@ function hrvPunkte(
   unten: number | null,
   oben: number | null,
 ): number | null {
-  if (nachtwert === null || unten === null || oben === null) return null;
+  if (nachtwert === null || unten === null || oben === null) return null
 
-  const breite = oben - unten;
-  if (breite <= 0) return null;
+  const breite = oben - unten
+  if (breite <= 0) return null
 
-  const { punkte_band_unten, punkte_band_oben, null_bei_bandbreiten_darunter } =
-    KALIBRIERUNG.hrv;
+  const { punkte_band_unten, punkte_band_oben, null_bei_bandbreiten_darunter }
+    = KALIBRIERUNG.hrv
 
-  const anteil = (nachtwert - unten) / breite;
+  const anteil = (nachtwert - unten) / breite
   const punkte
     = anteil >= 0
       ? punkte_band_unten + anteil * (punkte_band_oben - punkte_band_unten)
       : punkte_band_unten
-        * (1 + anteil / null_bei_bandbreiten_darunter);
+        * (1 + anteil / null_bei_bandbreiten_darunter)
 
-  return rund(Math.min(Math.max(punkte, 0), 100), 1);
+  return rund(Math.min(Math.max(punkte, 0), 100), 1)
 }
 
 /** Der Median einer nicht-leeren Zahlenfolge; bei gerader Anzahl das Mittel der beiden mittleren. */
 function median(werte: number[]): number {
-  const sortiert = [...werte].sort((a, b) => a - b);
-  const mitte = Math.floor(sortiert.length / 2);
+  const sortiert = [...werte].sort((a, b) => a - b)
+  const mitte = Math.floor(sortiert.length / 2)
   return sortiert.length % 2 === 1
     ? sortiert[mitte]!
-    : (sortiert[mitte - 1]! + sortiert[mitte]!) / 2;
+    : (sortiert[mitte - 1]! + sortiert[mitte]!) / 2
 }
 
 /**
@@ -166,18 +166,18 @@ function median(werte: number[]): number {
  * allerersten Tag ist der Wert sein eigener Median und damit ohne Abweichung.
  */
 function ruhepulsPunkte(serie: Serie, i: number): number | null {
-  const heute = serie[i] ?? null;
-  if (heute === null) return null;
+  const heute = serie[i] ?? null
+  if (heute === null) return null
 
-  const { median_fenster, null_bei_abweichung } = KALIBRIERUNG.ruhepuls;
+  const { median_fenster, null_bei_abweichung } = KALIBRIERUNG.ruhepuls
 
   const historie = serie
     .slice(Math.max(0, i - median_fenster + 1), i + 1)
-    .filter((w): w is number => w !== null);
+    .filter((w): w is number => w !== null)
 
-  const abweichung = heute - median(historie);
-  const punkte = 100 * (1 - abweichung / null_bei_abweichung);
-  return rund(Math.min(Math.max(punkte, 0), 100), 1);
+  const abweichung = heute - median(historie)
+  const punkte = 100 * (1 - abweichung / null_bei_abweichung)
+  return rund(Math.min(Math.max(punkte, 0), 100), 1)
 }
 
 /**
@@ -198,33 +198,33 @@ export function berechneTagesindex(
     // ihn umzurechnen hieße, eine fremde Skala neu zu erfinden.
     schlaf: direkt(serien.schlaf.score[i] ?? null),
     ruhepuls: ruhepulsPunkte(serien.ruhepuls, i),
-  };
+  }
 
   // Nur die gemessenen Achsen tragen — ihre Gewichte werden auf 1 renormalisiert,
   // damit ein fehlender Marker den Index nicht rechnerisch nach unten zieht.
   // Bleiben zu wenige übrig, wird gar nicht gerechnet: eine Lücke ist ehrlicher
   // als eine Zahl, die auf einem einzigen Marker beruht und wie ein Gesamtbild
   // aussieht. Die gemessenen Punkte bleiben trotzdem sichtbar.
-  const vorhanden = ACHSEN.filter((achse) => punkte[achse] !== null);
-  const traegt =
-    ACHSEN.length - vorhanden.length <= KALIBRIERUNG.hoechstens_fehlende_achsen;
+  const vorhanden = ACHSEN.filter(achse => punkte[achse] !== null)
+  const traegt
+    = ACHSEN.length - vorhanden.length <= KALIBRIERUNG.hoechstens_fehlende_achsen
 
   const gesamtgewicht = vorhanden.reduce(
     (summe, achse) => summe + KALIBRIERUNG.gewichte[achse],
     0,
-  );
+  )
 
   const beitraege = ACHSEN.map<Beitrag>((achse) => {
-    const eigene = punkte[achse];
+    const eigene = punkte[achse]
     if (eigene === null || !traegt) {
-      return { achse, punkte: eigene, gewicht: 0, beitrag: null };
+      return { achse, punkte: eigene, gewicht: 0, beitrag: null }
     }
 
-    const gewicht = rund(KALIBRIERUNG.gewichte[achse] / gesamtgewicht, 4);
+    const gewicht = rund(KALIBRIERUNG.gewichte[achse] / gesamtgewicht, 4)
     // Zwei Nachkommastellen: fein genug, dass sich die Beiträge auch nach
     // der Renormalisierung noch zum ausgewiesenen Index summieren.
-    return { achse, punkte: eigene, gewicht, beitrag: rund(eigene * gewicht, 2) };
-  });
+    return { achse, punkte: eigene, gewicht, beitrag: rund(eigene * gewicht, 2) }
+  })
 
   return {
     // Die Summe der **gezeigten** Beiträge, nicht die gerundete Summe: was die
@@ -236,7 +236,7 @@ export function berechneTagesindex(
         )
       : null,
     beitraege,
-  };
+  }
 }
 
 /**
@@ -252,9 +252,9 @@ export interface AktuellerIndex extends Kennzahl {
    * `null`, und `beitraege` zeigt immerhin, was an ihm gemessen wurde. Leerer
    * Zeitraum: `null`.
    */
-  tag: string | null;
+  tag: string | null
   /** Die Aufschlüsselung dieses Tages — die drei Achsen in fester Reihenfolge. */
-  beitraege: Beitrag[];
+  beitraege: Beitrag[]
 }
 
 /** Der Körperdaten-Index über einen Zeitraum: Verlauf plus aktueller Stand. */
@@ -264,8 +264,8 @@ export interface KoerperdatenIndex {
    * `serien.tage`. `null` an jedem Tag ohne Index, damit der Verlauf dort eine
    * Lücke zeigt statt einer durchgezogenen Linie.
    */
-  serie: Serie;
-  aktuell: AktuellerIndex;
+  serie: Serie
+  aktuell: AktuellerIndex
 }
 
 /**
@@ -273,8 +273,8 @@ export interface KoerperdatenIndex {
  * Oberfläche und für alles, was den Index weiterverrechnet (Wochen-Aggregate).
  */
 export function berechneIndex(serien: KoerperdatenSerien): KoerperdatenIndex {
-  const tagesindizes = serien.tage.map((_, i) => berechneTagesindex(serien, i));
-  const serie = tagesindizes.map((t) => t.index);
+  const tagesindizes = serien.tage.map((_, i) => berechneTagesindex(serien, i))
+  const serie = tagesindizes.map(t => t.index)
 
   if (serie.length === 0) {
     return {
@@ -286,16 +286,16 @@ export function berechneIndex(serien: KoerperdatenSerien): KoerperdatenIndex {
         delta: null,
         beitraege: [],
       },
-    };
+    }
   }
 
   // Der jüngste Tag mit Index; gibt es keinen, der letzte Tag des Zeitraums —
   // dessen Aufschlüsselung zeigt dann wenigstens, was gemessen wurde.
-  let i = serie.length - 1;
-  while (i > 0 && serie[i] === null) i--;
+  let i = serie.length - 1
+  while (i > 0 && serie[i] === null) i--
 
-  const wert = serie[i]!;
-  const schnitt_7 = rollierendesMittel(serie, MITTEL_FENSTER)[i] ?? null;
+  const wert = serie[i]!
+  const schnitt_7 = rollierendesMittel(serie, MITTEL_FENSTER)[i] ?? null
 
   return {
     serie,
@@ -307,5 +307,5 @@ export function berechneIndex(serien: KoerperdatenSerien): KoerperdatenIndex {
         wert === null || schnitt_7 === null ? null : rund(wert - schnitt_7, 1),
       beitraege: tagesindizes[i]!.beitraege,
     },
-  };
+  }
 }

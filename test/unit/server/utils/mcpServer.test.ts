@@ -106,7 +106,7 @@ function kontextMit(kv: Record<string, string>, archiv: { date: string }[]): Mcp
         bind() {
           return {
             async all() {
-              return { results: archiv.map((d) => ({ data: JSON.stringify(d) })) }
+              return { results: archiv.map(d => ({ data: JSON.stringify(d) })) }
             },
           }
         },
@@ -125,8 +125,8 @@ function kontextMit(kv: Record<string, string>, archiv: { date: string }[]): Mcp
  * Die prüft ein eigener Test, die übrigen prüfen den Inhalt.
  */
 function textVon(ergebnis: unknown): string {
-  const { content } = ergebnis as { content: { type: string; text?: string }[] }
-  return content.filter((block) => block.text !== VERFAHRENS_ZEILE).map((block) => block.text ?? '').join('\n')
+  const { content } = ergebnis as { content: { type: string, text?: string }[] }
+  return content.filter(block => block.text !== VERFAHRENS_ZEILE).map(block => block.text ?? '').join('\n')
 }
 
 describe('buildMcpServer', () => {
@@ -140,7 +140,7 @@ describe('buildMcpServer', () => {
   it('registriert genau die erwarteten Tools, in unveränderter Reihenfolge', async () => {
     const { tools } = await (await verbinde()).listTools()
 
-    expect(tools.map((t) => t.name)).toEqual(ERWARTETE_TOOLS.map((t) => t.name))
+    expect(tools.map(t => t.name)).toEqual(ERWARTETE_TOOLS.map(t => t.name))
   })
 
   it('zeigt je Tool den erwarteten deutschen Titel', async () => {
@@ -148,7 +148,7 @@ describe('buildMcpServer', () => {
     const { tools } = await (await verbinde()).listTools()
 
     for (const { name, title } of ERWARTETE_TOOLS) {
-      expect(tools.find((t) => t.name === name)!.title, name).toBe(title)
+      expect(tools.find(t => t.name === name)!.title, name).toBe(title)
     }
   })
 
@@ -156,7 +156,7 @@ describe('buildMcpServer', () => {
     const { tools } = await (await verbinde()).listTools()
 
     for (const { name, required } of ERWARTETE_TOOLS) {
-      const tool = tools.find((t) => t.name === name)!
+      const tool = tools.find(t => t.name === name)!
       expect(tool.inputSchema.required ?? [], name).toEqual(required)
     }
   })
@@ -196,7 +196,8 @@ describe('buildMcpServer', () => {
           idempotentHint: false,
           openWorldHint: false,
         })
-      } else {
+      }
+      else {
         expect(tool.annotations?.readOnlyHint, tool.name).toBe(true)
       }
     }
@@ -291,7 +292,7 @@ describe('Verfahrens-Tools', () => {
       // Claude-Code-Mechanik, die es im claude.ai-Chat nicht gibt, und die seit
       // ADR-0007 falsche Behauptung, jeder Athlet habe seine eigene Adresse.
       const client = await verbindeGueltig()
-      const tool = (await client.listTools()).tools.find((t) => t.name === name)!
+      const tool = (await client.listTools()).tools.find(t => t.name === name)!
 
       const text = textVon(await client.callTool({ name, arguments: {} }))
         + '\n' + tool.description
@@ -305,7 +306,7 @@ describe('Verfahrens-Tools', () => {
   it('trägt in einer Beschreibung die Auslöser von Woche und Saison (ADR-0016)', async () => {
     // Die einzige Stelle, an der das Modell erkennt, wann es zugreift.
     const { tools } = await (await verbindeGueltig()).listTools()
-    const beschreibung = tools.find((t) => t.name === 'get_playbook')!.description!
+    const beschreibung = tools.find(t => t.name === 'get_playbook')!.description!
 
     expect(beschreibung).toContain('Was steht heute')
     expect(beschreibung).toContain('auf Kurs für mein Ziel')
@@ -319,7 +320,7 @@ describe('Verfahrens-Tools', () => {
     // Kopieren anbietet — ein Einstieg, der bei jedem „Hallo" anspringt, wäre für
     // alle anderen eine Plage.
     const { tools } = await (await verbindeGueltig()).listTools()
-    const beschreibung = tools.find((t) => t.name === 'get_playbook_onboarding')!.description!
+    const beschreibung = tools.find(t => t.name === 'get_playbook_onboarding')!.description!
 
     expect(beschreibung).toContain(STARTSATZ)
     expect(beschreibung).toContain('Nicht aufrufen')
@@ -451,7 +452,7 @@ describe('Tools ohne eingerichtete Verbindung', () => {
     // auftauchen, erst ein neuer Chat lädt die Liste neu (Issue #89).
     const { tools } = await (await verbinde(kontextOhneVerbindungen())).listTools()
 
-    expect(tools.map((t) => t.name)).toEqual(ERWARTETE_TOOLS.map((t) => t.name))
+    expect(tools.map(t => t.name)).toEqual(ERWARTETE_TOOLS.map(t => t.name))
   })
 
   for (const { name, args } of OHNE_VERBINDUNG) {
@@ -667,7 +668,7 @@ describe('Verfahren ohne gültigen Garmin-Key', () => {
     const kontext = { ...kontextMit(kv, []), db: d1Sqlite() }
     const ergebnis = await (await verbinde(kontext)).callTool({ name, arguments: {} })
     expect(ergebnis.isError).toBeFalsy()
-    return (ergebnis.content as { text: string }[]).map((b) => b.text)
+    return (ergebnis.content as { text: string }[]).map(b => b.text)
   }
 
   for (const name of ['get_playbook']) {
@@ -785,10 +786,10 @@ describe('Aktivitäts-Tools', () => {
           bind(...werte: unknown[]) {
             return {
               async all() {
-                return { results: aktivitaeten.map((a) => ({ data: JSON.stringify(a) })) }
+                return { results: aktivitaeten.map(a => ({ data: JSON.stringify(a) })) }
               },
               async first() {
-                const a = aktivitaeten.find((x) => werte.includes(x.id))
+                const a = aktivitaeten.find(x => werte.includes(x.id))
                 return a ? { data: JSON.stringify(a) } : null
               },
             }
@@ -873,7 +874,8 @@ describe('Strikte Eingabeschemas', () => {
     let meldung: string
     try {
       meldung = textVon(await client.callTool({ name: 'get_week', arguments: { kw: '2026-W50' } }))
-    } catch (err) {
+    }
+    catch (err) {
       meldung = String(err)
     }
 
@@ -890,7 +892,8 @@ describe('Strikte Eingabeschemas', () => {
         const ergebnis = await client.callTool({ name: 'get_week', arguments: { woche } })
         expect(ergebnis.isError, woche).toBe(true)
         meldung = textVon(ergebnis)
-      } catch (err) {
+      }
+      catch (err) {
         meldung = String(err)
       }
       expect(meldung, woche).toContain('YYYY-Www')

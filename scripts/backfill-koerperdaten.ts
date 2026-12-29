@@ -25,97 +25,96 @@
  * `/einstellungen` hinterlegt hat.
  */
 
-import * as readline from "node:readline";
+import * as readline from 'node:readline'
 
-
-import { KoerperdatenArchive } from "../shared/garmin/koerperdatenArchive";
+import { KoerperdatenArchive } from '../shared/garmin/koerperdatenArchive'
 import {
   buildGarminClient,
   fetchKoerperdatenLive,
   zeitraumStuecke,
-} from "../shared/garmin/koerperdatenLive";
-import { remoteD1, remoteKv } from "./remoteBindings";
+} from '../shared/garmin/koerperdatenLive'
+import { remoteD1, remoteKv } from './remoteBindings'
 
 /** Pause zwischen zwei Stücken (je vier Abrufe). */
-const DEFAULT_DELAY_MS = 2000;
+const DEFAULT_DELAY_MS = 2000
 
 interface Args {
-  users: string[];
-  start: string;
-  end: string;
-  delay: number;
-  yes: boolean;
+  users: string[]
+  start: string
+  end: string
+  delay: number
+  yes: boolean
 }
 
 function die(msg: string): never {
-  process.stderr.write(`Fehler: ${msg}\n`);
-  process.exit(1);
+  process.stderr.write(`Fehler: ${msg}\n`)
+  process.exit(1)
 }
 
 function log(msg: string): void {
-  process.stderr.write(`${msg}\n`);
+  process.stderr.write(`${msg}\n`)
 }
 
 function parseArgs(argv: string[]): Args {
-  let user: string | undefined;
-  let start: string | undefined;
-  let end: string | undefined;
-  let delay = DEFAULT_DELAY_MS;
-  let yes = false;
+  let user: string | undefined
+  let start: string | undefined
+  let end: string | undefined
+  let delay = DEFAULT_DELAY_MS
+  let yes = false
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--user") user = argv[++i];
-    else if (argv[i] === "--start") start = argv[++i];
-    else if (argv[i] === "--end") end = argv[++i];
-    else if (argv[i] === "--delay") delay = Number(argv[++i]);
-    else if (argv[i] === "--yes") yes = true;
-    else die(`Unbekanntes Argument: ${argv[i]}`);
+    if (argv[i] === '--user') user = argv[++i]
+    else if (argv[i] === '--start') start = argv[++i]
+    else if (argv[i] === '--end') end = argv[++i]
+    else if (argv[i] === '--delay') delay = Number(argv[++i])
+    else if (argv[i] === '--yes') yes = true
+    else die(`Unbekanntes Argument: ${argv[i]}`)
   }
-  if (!user) die("--user <name>[,<name>…] ist erforderlich");
-  const users = user.split(",").map((u) => u.trim());
-  if (users.some((u) => u === "")) die(`--user enthält einen leeren Namen: ${user}`);
+  if (!user) die('--user <name>[,<name>…] ist erforderlich')
+  const users = user.split(',').map(u => u.trim())
+  if (users.some(u => u === '')) die(`--user enthält einen leeren Namen: ${user}`)
   // Pflichtgrenzen: ein offener Bereich wären Jahre an Abrufen.
-  if (!start || !end) die("--start und --end sind erforderlich");
+  if (!start || !end) die('--start und --end sind erforderlich')
   for (const [name, wert] of [
-    ["--start", start],
-    ["--end", end],
+    ['--start', start],
+    ['--end', end],
   ] as const) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(wert)) die(`${name} ist kein YYYY-MM-DD: ${wert}`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(wert)) die(`${name} ist kein YYYY-MM-DD: ${wert}`)
   }
-  if (start > end) die(`--start liegt nach --end: ${start} > ${end}`);
-  if (!Number.isFinite(delay) || delay < 0) die(`--delay ist keine Dauer in ms: ${delay}`);
-  return { users, start, end, delay, yes };
+  if (start > end) die(`--start liegt nach --end: ${start} > ${end}`)
+  if (!Number.isFinite(delay) || delay < 0) die(`--delay ist keine Dauer in ms: ${delay}`)
+  return { users, start, end, delay, yes }
 }
 
-const schlafe = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const schlafe = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 /** Heutiges Datum in der Zeitzone der Athleten (en-CA liefert ISO-Reihenfolge). */
 function heuteInBerlin(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(
     new Date(),
-  );
+  )
 }
 
 /** Alle Tage in [start, end] (inklusive) als YYYY-MM-DD, aufsteigend. */
 function kalendertage(start: string, end: string): string[] {
-  const tage: string[] = [];
-  for (let d = start; d <= end; ) {
-    tage.push(d);
-    const next = new Date(`${d}T00:00:00Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    d = next.toISOString().slice(0, 10);
+  const tage: string[] = []
+  for (let d = start; d <= end;) {
+    tage.push(d)
+    const next = new Date(`${d}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    d = next.toISOString().slice(0, 10)
   }
-  return tage;
+  return tage
 }
 
 /** Ja/Nein-Rückfrage; alles außer j/ja gilt als Abbruch. */
 function bestaetige(frage: string): Promise<boolean> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-  return new Promise((resolve) =>
+  const rl = readline.createInterface({ input: process.stdin, output: process.stderr })
+  return new Promise(resolve =>
     rl.question(frage, (antwort) => {
-      rl.close();
-      resolve(/^(j|ja)$/i.test(antwort.trim()));
+      rl.close()
+      resolve(/^(j|ja)$/i.test(antwort.trim()))
     }),
-  );
+  )
 }
 
 /** Ein Athlet, ein Durchgang. Liefert die Zahl der gescheiterten Tage zurück. */
@@ -125,92 +124,93 @@ async function backfillNutzer(
   kv: KVNamespace,
   archive: KoerperdatenArchive,
 ): Promise<number> {
-  const { start, end, delay } = args;
-  const heute = heuteInBerlin();
+  const { start, end, delay } = args
+  const heute = heuteInBerlin()
 
-  log("");
-  log(`== Backfill Körperdaten: ${user} ==`);
-  const zeilen = await archive.readRange(user, start, end);
-  const vorhanden = new Set(zeilen.map((z) => z.date));
-  const offen = kalendertage(start, end).filter((d) => d < heute && !vorhanden.has(d));
-  const stuecke = zeitraumStuecke(offen);
+  log('')
+  log(`== Backfill Körperdaten: ${user} ==`)
+  const zeilen = await archive.readRange(user, start, end)
+  const vorhanden = new Set(zeilen.map(z => z.date))
+  const offen = kalendertage(start, end).filter(d => d < heute && !vorhanden.has(d))
+  const stuecke = zeitraumStuecke(offen)
   log(
-    `   ${zeilen.length} Zeilen im Bereich [${start}, ${end}], ${offen.length} Tage offen ` +
-      `in ${stuecke.length} Stück${stuecke.length === 1 ? "" : "en"} (~${stuecke.length * 4} Abrufe).`,
-  );
+    `   ${zeilen.length} Zeilen im Bereich [${start}, ${end}], ${offen.length} Tage offen `
+    + `in ${stuecke.length} Stück${stuecke.length === 1 ? '' : 'en'} (~${stuecke.length * 4} Abrufe).`,
+  )
   if (offen.length === 0) {
-    log(">> Nichts zu tun.");
-    return 0;
+    log('>> Nichts zu tun.')
+    return 0
   }
 
   // Wirft ohne gültigen Key — dann gibt es für diesen Athleten nichts zu tun.
-  const client = await buildGarminClient(kv, user);
+  const client = await buildGarminClient(kv, user)
 
   if (
-    !args.yes &&
-    !(await bestaetige(`Backfill für ${user}: ${offen.length} Tage holen? [j/N] `))
+    !args.yes
+    && !(await bestaetige(`Backfill für ${user}: ${offen.length} Tage holen? [j/N] `))
   ) {
-    log(">> Abgebrochen, nichts geschrieben.");
-    return 0;
+    log('>> Abgebrochen, nichts geschrieben.')
+    return 0
   }
 
-  const fehler: { tage: string; grund: string }[] = [];
-  let geschrieben = 0;
-  let gescheitert = 0;
+  const fehler: { tage: string, grund: string }[] = []
+  let geschrieben = 0
+  let gescheitert = 0
 
   for (const [i, stueck] of stuecke.entries()) {
-    const fortschritt = `[${i + 1}/${stuecke.length}] ${user} ${stueck.start}–${stueck.end}`;
+    const fortschritt = `[${i + 1}/${stuecke.length}] ${user} ${stueck.start}–${stueck.end}`
     try {
       const daten = new Map(
-        (await fetchKoerperdatenLive(client, stueck.start, stueck.end)).map((d) => [d.date, d]),
-      );
+        (await fetchKoerperdatenLive(client, stueck.start, stueck.end)).map(d => [d.date, d]),
+      )
       // Nur die offenen Tage schreiben — ein mitgeholter, archivierter Tag bleibt.
       for (const date of stueck.tage) {
-        await archive.upsert(user, date, daten.get(date)!);
-        geschrieben++;
+        await archive.upsert(user, date, daten.get(date)!)
+        geschrieben++
       }
-      log(`${fortschritt}  ${stueck.tage.length} Tage geschrieben`);
-    } catch (err) {
-      const grund = (err as Error).message;
-      gescheitert += stueck.tage.length;
-      fehler.push({ tage: `${stueck.start}–${stueck.end}`, grund });
-      log(`${fortschritt}  FEHLER: ${grund}`);
+      log(`${fortschritt}  ${stueck.tage.length} Tage geschrieben`)
     }
-    if (i < stuecke.length - 1) await schlafe(delay);
+    catch (err) {
+      const grund = (err as Error).message
+      gescheitert += stueck.tage.length
+      fehler.push({ tage: `${stueck.start}–${stueck.end}`, grund })
+      log(`${fortschritt}  FEHLER: ${grund}`)
+    }
+    if (i < stuecke.length - 1) await schlafe(delay)
   }
 
-  log("");
-  log(`== Zusammenfassung ${user} ==`);
-  log(`   geschrieben: ${geschrieben}`);
-  log(`   fehlgeschlagen: ${gescheitert}`);
-  for (const { tage, grund } of fehler) log(`     ${tage}  ${grund}`);
+  log('')
+  log(`== Zusammenfassung ${user} ==`)
+  log(`   geschrieben: ${geschrieben}`)
+  log(`   fehlgeschlagen: ${gescheitert}`)
+  for (const { tage, grund } of fehler) log(`     ${tage}  ${grund}`)
   if (fehler.length) {
-    log("   Ein erneuter Lauf holt genau diese Tage nach (Geschriebene werden übersprungen).");
+    log('   Ein erneuter Lauf holt genau diese Tage nach (Geschriebene werden übersprungen).')
   }
-  const danach = await archive.readRange(user, start, end);
-  const tage = kalendertage(start, end).filter((d) => d < heute).length;
-  log(`   Verifikation: ${tage - danach.filter((z) => z.date < heute).length} von ${tage} Kalendertagen fehlen noch`);
-  return gescheitert;
+  const danach = await archive.readRange(user, start, end)
+  const tage = kalendertage(start, end).filter(d => d < heute).length
+  log(`   Verifikation: ${tage - danach.filter(z => z.date < heute).length} von ${tage} Kalendertagen fehlen noch`)
+  return gescheitert
 }
 
 async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2));
-  const kv = remoteKv();
-  const archive = new KoerperdatenArchive(remoteD1());
+  const args = parseArgs(process.argv.slice(2))
+  const kv = remoteKv()
+  const archive = new KoerperdatenArchive(remoteD1())
 
   // Athleten nacheinander, nie parallel — auch über Konten hinweg defensiv.
-  const fehlerProNutzer = new Map<string, number>();
+  const fehlerProNutzer = new Map<string, number>()
   for (const user of args.users) {
-    fehlerProNutzer.set(user, await backfillNutzer(user, args, kv, archive));
+    fehlerProNutzer.set(user, await backfillNutzer(user, args, kv, archive))
   }
 
   if (args.users.length > 1) {
-    log("");
-    log("== Gesamt ==");
+    log('')
+    log('== Gesamt ==')
     for (const [user, fehler] of fehlerProNutzer) {
-      log(`   ${user}: ${fehler === 0 ? "ohne Fehler" : `${fehler} Tage fehlgeschlagen`}`);
+      log(`   ${user}: ${fehler === 0 ? 'ohne Fehler' : `${fehler} Tage fehlgeschlagen`}`)
     }
   }
 }
 
-main().catch((err) => die((err as Error).message));
+main().catch(err => die((err as Error).message))

@@ -84,7 +84,10 @@ const menue = computed(() => [
 
       <div class="ml-auto flex min-w-0 items-center gap-2">
         <slot name="actions" />
-        <UDropdownMenu v-if="loggedIn" :items="menue">
+        <UDropdownMenu
+          v-if="loggedIn"
+          :items="menue"
+        >
           <UButton
             color="neutral"
             variant="ghost"
@@ -92,7 +95,10 @@ const menue = computed(() => [
             trailing-icon="i-lucide-chevron-down"
             :aria-label="`Konto-Menü für ${anzeigename}`"
           >
-            <UAvatar :text="anzeigename.charAt(0).toUpperCase()" size="xs" />
+            <UAvatar
+              :text="anzeigename.charAt(0).toUpperCase()"
+              size="xs"
+            />
             <span class="hidden text-sm sm:inline">{{ anzeigename }}</span>
           </UButton>
         </UDropdownMenu>

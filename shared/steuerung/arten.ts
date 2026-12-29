@@ -1011,24 +1011,24 @@ export function pruefeAufruf(vorhaben: Vorhaben[], bestand: Eintrag[]): Verstoss
     const abgeleitet = wocheAusDatum(art, v.nachher.datum)
     if (abgeleitet && KALENDERWOCHE.gilt(v.nachher.woche) && v.nachher.woche !== abgeleitet) {
       melde(v, 'woche', 'woche.aus-datum', `Das Datum ${String(v.nachher.datum)} liegt in der Woche ${abgeleitet}, nicht in ${String(v.nachher.woche)}. `
-        + 'Bei dieser Art ergibt sich die Woche aus dem Datum: Lass `woche` weg oder korrigiere das Datum.')
+      + 'Bei dieser Art ergibt sich die Woche aus dem Datum: Lass `woche` weg oder korrigiere das Datum.')
     }
 
     if (b.datumAusAktivitaet && Number.isInteger(v.nachher.aktivitaet_id) && v.aktivitaetDatum === null) {
       melde(v, 'aktivitaet_id', 'aktivitaet.im-archiv', `Die Aktivität ${String(v.nachher.aktivitaet_id)} liegt nicht im Archiv. `
-        + 'Lies die Woche mit get_week oder den Tag mit get_activities: Das holt neue Aktivitäten von Garmin und zeigt ihre Ids. Dann schreib die Bewertung noch einmal.')
+      + 'Lies die Woche mit get_week oder den Tag mit get_activities: Das holt neue Aktivitäten von Garmin und zeigt ihre Ids. Dann schreib die Bewertung noch einmal.')
     }
 
     if (v.bisher && b.nachErsterFassungNur) {
       const nur = b.nachErsterFassungNur
       if (v.nachher.status !== nur) {
         melde(v, 'status', 'meldung.nur-verwerfen', `Eine ${b.bezeichnung} wird nach der ersten Fassung nicht mehr geändert, nur noch verworfen. `
-          + `Setze \`status: ${nur}\` mit warum; was neu gesagt wurde, ist eine neue ${b.bezeichnung}.`)
+        + `Setze \`status: ${nur}\` mit warum; was neu gesagt wurde, ist eine neue ${b.bezeichnung}.`)
       }
       for (const feld of FELDER) {
         if (feld === 'status' || v.nachher[feld] === v.bisher.stand[feld]) continue
         melde(v, feld, 'meldung.nur-verwerfen', `Eine ${b.bezeichnung} wird nicht überarbeitet: \`${feld}\` bleibt, wie es war. `
-          + `Schick nur \`status: ${nur}\` und warum; was neu gesagt wurde, ist eine neue ${b.bezeichnung}.`)
+        + `Schick nur \`status: ${nur}\` und warum; was neu gesagt wurde, ist eine neue ${b.bezeichnung}.`)
       }
     }
 

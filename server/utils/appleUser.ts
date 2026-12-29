@@ -22,18 +22,19 @@ export function appleAnzeigename(userFeld: unknown): string {
     return ''
   }
 
-  const { firstName, lastName } = name as { firstName?: unknown; lastName?: unknown }
+  const { firstName, lastName } = name as { firstName?: unknown, lastName?: unknown }
   return [firstName, lastName]
     .filter((teil): teil is string => typeof teil === 'string')
-    .map((teil) => teil.trim())
-    .filter((teil) => teil.length > 0)
+    .map(teil => teil.trim())
+    .filter(teil => teil.length > 0)
     .join(' ')
 }
 
 function sichereJson(wert: string): unknown {
   try {
     return JSON.parse(wert)
-  } catch {
+  }
+  catch {
     return null
   }
 }

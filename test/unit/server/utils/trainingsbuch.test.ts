@@ -40,7 +40,9 @@ const GUELTIGER_KEY = JSON.stringify({ key: 'k', ablauf: '2099-01-01T00:00:00.00
 
 /** Eine verstellbare Uhr: Fassungen an verschiedenen Tagen, ohne auf echte Zeit zu warten. */
 let jetzt = new Date('2026-12-09T10:00:00Z')
-const stelleUhr = (iso: string) => { jetzt = new Date(iso) }
+const stelleUhr = (iso: string) => {
+  jetzt = new Date(iso)
+}
 
 /**
  * Garmin und Final Surge aus der Sicht des Netzes (Spec #94: Live-Abrufe über gestubbte
@@ -86,7 +88,7 @@ function speicherKv(userId: string, { finalSurge = false } = {}): KVNamespace {
 }
 
 /** Ein Bucket, der nur annimmt: Der Import legt Original, Detail und Verläufe ab. */
-const BUCKET = { async put() {}, async get() { return null } } as unknown as R2Bucket
+const BUCKET = { put: async () => {}, get: async () => null } as unknown as R2Bucket
 
 /**
  * Ein Athlet auf einer gemeinsamen Datenbank. Garmin ist gültig verbunden, damit die
@@ -1389,7 +1391,7 @@ describe('Woche mit Ist, Körperdaten und Coach-Plan', () => {
 
     expect(tag('2026-12-07')).not.toContain('Coach-Plan')
     expect(tag('2026-12-07')).not.toContain('Soll: der Coach-Plan')
-    expect(tag('2026-12-08')).toContain("Coach-Plan: 40' easy + Strides !!! (Laufen")
+    expect(tag('2026-12-08')).toContain('Coach-Plan: 40\' easy + Strides !!! (Laufen')
     expect(tag('2026-12-09')).toContain('Coach-Plan: Ruhetag')
     expect(text).not.toContain('Coach-Plan: Workout')
   })

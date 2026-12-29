@@ -19,7 +19,8 @@ export function useKopieren(text: MaybeRefOrGetter<string>) {
       kopiert.value = true
       clearTimeout(timer)
       timer = setTimeout(() => (kopiert.value = false), 2000)
-    } catch {
+    }
+    catch {
       kopiert.value = false
     }
   }

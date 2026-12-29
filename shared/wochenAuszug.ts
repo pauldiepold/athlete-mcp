@@ -13,8 +13,8 @@
 export function wochenAuszug(markdown: string): string {
   const ersteZeile = markdown
     .split('\n')
-    .map((zeile) => zeile.trim())
-    .find((zeile) => zeile.length > 0) ?? ''
+    .map(zeile => zeile.trim())
+    .find(zeile => zeile.length > 0) ?? ''
 
   const ohneUeberschriftenzeichen = ersteZeile.replace(/^#+\s*/, '')
 

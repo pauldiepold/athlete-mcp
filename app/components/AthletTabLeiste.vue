@@ -40,14 +40,21 @@ const aktiv = computed(() => flaecheFuerPfad(route.path))
          von iPhones — sonst liegt das unterste Drittel der Trefferfläche unter einer
          Geste, die die App verlässt. -->
     <ul class="flex pb-[env(safe-area-inset-bottom)]">
-      <li v-for="tab in tabs" :key="tab.bereich" class="flex-1">
+      <li
+        v-for="tab in tabs"
+        :key="tab.bereich"
+        class="flex-1"
+      >
         <ULink
           :to="tab.to"
           class="flex flex-col items-center gap-0.5 py-2 text-xs transition-colors"
           :class="aktiv === tab.bereich ? 'text-primary' : 'text-muted hover:text-default'"
           :aria-current="aktiv === tab.bereich ? 'page' : undefined"
         >
-          <UIcon :name="tab.icon" class="size-5" />
+          <UIcon
+            :name="tab.icon"
+            class="size-5"
+          />
           {{ tab.label }}
         </ULink>
       </li>

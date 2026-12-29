@@ -68,9 +68,16 @@ const knopfText = computed(() => {
 </script>
 
 <template>
-  <div v-if="stand?.garminVerbunden" class="flex flex-wrap items-center justify-between gap-2">
+  <div
+    v-if="stand?.garminVerbunden"
+    class="flex flex-wrap items-center justify-between gap-2"
+  >
     <p class="text-sm text-muted">
-      <UIcon v-if="laeuft" name="i-lucide-loader-circle" class="mr-1 animate-spin align-[-2px]" />
+      <UIcon
+        v-if="laeuft"
+        name="i-lucide-loader-circle"
+        class="mr-1 animate-spin align-[-2px]"
+      />
       {{ fehler ?? meldung }}
     </p>
 

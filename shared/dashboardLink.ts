@@ -24,17 +24,17 @@ export interface DashboardLinks {
    * Hinweis, was sich gerade im Chat lohnt. Der Ort, auf den man einen Athleten
    * schickt, wenn man ihn nirgendwo Bestimmtes hinschickt.
    */
-  start: string;
+  start: string
   /**
    * Die Körperdaten-**Verläufe** — Charts über den gewählten Zeitraum, Wochen-Sicht,
    * Körperdaten-Index. Lagen bis Issue #60 auf `/`; seither eine eigene Fläche, weil
    * die Startseite in den Chat weisen soll und nicht in ein Chart.
    */
-  dashboard: string;
+  dashboard: string
   /** Die Steuerungs-Fläche (Grundlagen + Wochen, seit #92 nur lesbar). */
-  steuerung: string;
+  steuerung: string
   /** Tages-Detail; `YYYY-MM-DD` ist als Platzhalter zu ersetzen. */
-  tagVorlage: string;
+  tagVorlage: string
   /**
    * Die Einstellungen — Profil und **Verbindungen** zu den Datenquellen (Issue #44).
    *
@@ -43,17 +43,17 @@ export interface DashboardLinks {
    * kann. Ein Athlet, der im Chat merkt, dass Garmin fehlt, soll dort weiterkommen und
    * nicht erst die Oberfläche durchsuchen.
    */
-  einrichtung: string;
+  einrichtung: string
 }
 
 /** Die Browser-Links unter einer Origin. */
 export function buildDashboardLinks(baseUrl: string): DashboardLinks {
-  const basis = baseUrl.replace(/\/+$/, "");
+  const basis = baseUrl.replace(/\/+$/, '')
   return {
     start: `${basis}/`,
     dashboard: `${basis}/dashboard`,
     steuerung: `${basis}/steuerung`,
     tagVorlage: `${basis}/tag/YYYY-MM-DD`,
     einrichtung: `${basis}/einstellungen`,
-  };
+  }
 }

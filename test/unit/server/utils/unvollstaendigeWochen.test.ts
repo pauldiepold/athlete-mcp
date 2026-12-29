@@ -20,7 +20,7 @@ import type { McpKontext } from '~~/server/utils/mcpServer'
  */
 
 const GUELTIGER_KEY = JSON.stringify({ key: 'k', ablauf: '2099-01-01T00:00:00.000Z', token: 't', token_ablauf: '2099-01-01T00:00:00.000Z' })
-const BUCKET = { async put() {}, async get() { return null } } as unknown as R2Bucket
+const BUCKET = { put: async () => {}, get: async () => null } as unknown as R2Bucket
 const JETZT = new Date('2026-12-09T10:00:00Z')
 
 let garminSuche: Record<string, unknown>[] = []
@@ -291,7 +291,7 @@ describe('Nachladen und die Fälle der Startseite', () => {
   it('eine Queue, die nicht antwortet, macht die Antwort nicht zum Fehler', async () => {
     await stand()
     const k = kontext()
-    k.erstbefuellungQueue = { async sendBatch() { throw new Error('Queue down') } } as unknown as Queue<ErstbefuellungNachricht>
+    k.erstbefuellungQueue = { sendBatch: () => Promise.reject(new Error('Queue down')) } as unknown as Queue<ErstbefuellungNachricht>
     const client = await verbinde(k)
 
     const text = await rufe(client, 'get_training_volume', { start_date: '2026-06-08', end_date: '2026-06-28' })

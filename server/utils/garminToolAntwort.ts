@@ -37,10 +37,10 @@ import type { McpKontext } from './mcpServer'
  * dem sich der Text für Claude richtet (Issue #82): nie eingerichtet, ein Login von
  * vor dem Umstieg, oder ein abgelaufener Key.
  */
-type OhneKey =
-  | { art: 'fehlt' }
-  | { art: 'vorUmstieg' }
-  | { art: 'abgelaufen', ablauf: string }
+type OhneKey
+  = | { art: 'fehlt' }
+    | { art: 'vorUmstieg' }
+    | { art: 'abgelaufen', ablauf: string }
 
 /** Die Lage der Garmin-Verbindung: einer der Zustände ohne Key, oder ein gültiger Zugang. */
 type GarminLage = OhneKey | { art: 'gueltig', zugang: GarminZugang }
@@ -186,7 +186,8 @@ function garminLiveBeobachter(kv: KVNamespace, userId: string) {
         const ergebnis = await abruf()
         erfolge++
         return ergebnis
-      } catch (err) {
+      }
+      catch (err) {
         letzterFehler = err
         throw err
       }
@@ -203,7 +204,8 @@ function garminLiveBeobachter(kv: KVNamespace, userId: string) {
         await (erfolge > 0
           ? meldeErfolg(kv, userId, 'garmin')
           : meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler)))
-      } catch (err) {
+      }
+      catch (err) {
         console.error(`Garmin-Fehler-Marker ${userId} nicht geschrieben:`, err)
       }
     },
@@ -374,7 +376,8 @@ export async function verfahrenVorspann({ userId, kv, origin }: McpKontext): Pro
   let eintrag: GarminEintrag
   try {
     eintrag = await leseGarminEintrag(kv, userId)
-  } catch (err) {
+  }
+  catch (err) {
     console.error('Garmin-Zugang für den Verfahrens-Vorspann nicht gelesen:', err)
     return []
   }

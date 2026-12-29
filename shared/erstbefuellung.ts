@@ -24,20 +24,13 @@ import type { ErstbefuellungLauf } from './garmin/erstbefuellung'
  * die erste.
  */
 export type ErstbefuellungsFall
-  = /** Es wird gerade geholt; niemand soll ein zweites Mal anstoßen. */
-  | 'laeuft'
-  /** Das Jahr liegt vollständig im Archiv — egal, woher die Tage kamen. */
-  | 'vollstaendig'
-  /** Es lief noch nie einer, und es fehlt etwas. */
-  | 'nie-gelaufen'
-  /** Der letzte Lauf ist gescheitert. */
-  | 'gescheitert'
-  /** Der letzte Lauf ist stehengeblieben, bevor alle Monate durch waren. */
-  | 'abgebrochen'
-  /** Durchgelaufen, ohne einen einzigen Tag zu schreiben: Garmin hatte nichts. */
-  | 'leer-geliefert'
-  /** Durchgelaufen, etwas geholt — und trotzdem fehlen Tage. */
-  | 'unvollstaendig'
+  = 'laeuft' // Es wird gerade geholt; niemand soll ein zweites Mal anstoßen.
+    | 'vollstaendig' // Das Jahr liegt vollständig im Archiv — egal, woher die Tage kamen.
+    | 'nie-gelaufen' // Es lief noch nie einer, und es fehlt etwas.
+    | 'gescheitert' // Der letzte Lauf ist gescheitert.
+    | 'abgebrochen' // Der letzte Lauf ist stehengeblieben, bevor alle Monate durch waren.
+    | 'leer-geliefert' // Durchgelaufen, ohne einen einzigen Tag zu schreiben: Garmin hatte nichts.
+    | 'unvollstaendig' // Durchgelaufen, etwas geholt — und trotzdem fehlen Tage.
 
 export interface ErstbefuellungsEingaben {
   /** Der letzte Lauf, wenn es je einen gab. */

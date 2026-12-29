@@ -16,12 +16,12 @@
 export const DAILIES = {
   data: [
     {
-      calendarDate: "2026-03-02",
-      source: "garmin",
+      calendarDate: '2026-03-02',
+      source: 'garmin',
       includesWellnessData: true,
       movement: { steps: { goal: 8000, value: 12000 } },
       heartRate: { minValue: 40, maxValue: 160, restingValue: 47 },
-      stress: { avgLevel: 25, maxLevel: 88, qualifier: "BALANCED" },
+      stress: { avgLevel: 25, maxLevel: 88, qualifier: 'BALANCED' },
       bodyBattery: {
         minValue: 20,
         maxValue: 90,
@@ -29,22 +29,22 @@ export const DAILIES = {
         drainedValue: 55,
         activityEvents: [
           {
-            eventType: "SLEEP",
-            eventStartTimeGmt: "2026-03-01T22:30:00.0",
-            eventStartTimeLocal: "2026-03-01T23:30:00.0",
+            eventType: 'SLEEP',
+            eventStartTimeGmt: '2026-03-01T22:30:00.0',
+            eventStartTimeLocal: '2026-03-01T23:30:00.0',
             bodyBatteryImpact: 50,
-            feedbackType: "NONE",
-            shortFeedback: "NONE",
+            feedbackType: 'NONE',
+            shortFeedback: 'NONE',
             deviceId: 1,
             durationInMillis: 27_000_000,
           },
           {
-            eventType: "ACTIVITY",
-            eventStartTimeGmt: "2026-03-02T16:00:00.0",
-            eventStartTimeLocal: "2026-03-02T17:00:00.0",
+            eventType: 'ACTIVITY',
+            eventStartTimeGmt: '2026-03-02T16:00:00.0',
+            eventStartTimeLocal: '2026-03-02T17:00:00.0',
             bodyBatteryImpact: -12,
-            feedbackType: "EXERCISE_TRAINING_AND_RUN",
-            shortFeedback: "EASY_ACTIVITY",
+            feedbackType: 'EXERCISE_TRAINING_AND_RUN',
+            shortFeedback: 'EASY_ACTIVITY',
             deviceId: 1,
             durationInMillis: 3_600_000,
           },
@@ -52,19 +52,19 @@ export const DAILIES = {
       },
     },
     {
-      calendarDate: "2026-03-03",
-      source: "garmin",
+      calendarDate: '2026-03-03',
+      source: 'garmin',
       includesWellnessData: true,
       heartRate: { minValue: 42, maxValue: 120, restingValue: 49 },
       stress: { avgLevel: 31, maxLevel: 95 },
       bodyBattery: { chargedValue: 30, drainedValue: 40, activityEvents: [] },
     },
   ],
-};
+}
 
 export const SCHLAF = [
   {
-    calendarDate: "2026-03-02",
+    calendarDate: '2026-03-02',
     sleepTimeSeconds: 27_000,
     napTimeSeconds: 0,
     deepSleepSeconds: 5_400,
@@ -74,39 +74,39 @@ export const SCHLAF = [
     avgSleepStress: 15,
     avgHeartRate: 50,
     sleepScores: {
-      overall: { value: 82, qualifierKey: "GOOD" },
-      totalDuration: { qualifierKey: "GOOD" },
+      overall: { value: 82, qualifierKey: 'GOOD' },
+      totalDuration: { qualifierKey: 'GOOD' },
     },
   },
-];
+]
 
 export const HRV = {
   hrvSummaries: [
     {
-      calendarDate: "2026-03-02",
+      calendarDate: '2026-03-02',
       weeklyAvg: 60,
       lastNightAvg: 62,
       lastNight5MinHigh: 80,
       baseline: { lowUpper: 50, balancedLow: 55, balancedUpper: 68, markerValue: 0.5 },
-      status: "BALANCED",
-      feedbackPhrase: "HRV_BALANCED_1",
+      status: 'BALANCED',
+      feedbackPhrase: 'HRV_BALANCED_1',
     },
   ],
   userProfilePk: 1,
-};
+}
 
 export const VO2MAX = [
   {
     generic: {
-      calendarDate: "2026-03-02",
+      calendarDate: '2026-03-02',
       vo2MaxPreciseValue: 55.4,
       vo2MaxValue: 55,
-      sport: "RUNNING",
-      subSport: "GENERIC",
+      sport: 'RUNNING',
+      subSport: 'GENERIC',
     },
     cycling: null,
   },
-];
+]
 
 /**
  * Zwei Treffer der Aktivitätssuche (`activitylist-service/…/search/activities`) —
@@ -117,10 +117,10 @@ export const VO2MAX = [
  */
 export const AKTIVITAET_LAUF = {
   activityId: 1001,
-  activityName: "Intervalle",
-  startTimeLocal: "2026-03-02 08:00:00",
-  startTimeGMT: "2026-03-02 07:00:00",
-  activityType: { typeId: 1, typeKey: "running", parentTypeId: 17 },
+  activityName: 'Intervalle',
+  startTimeLocal: '2026-03-02 08:00:00',
+  startTimeGMT: '2026-03-02 07:00:00',
+  activityType: { typeId: 1, typeKey: 'running', parentTypeId: 17 },
   distance: 6100.4,
   duration: 1682.5,
   elapsedDuration: 1700.1,
@@ -148,15 +148,15 @@ export const AKTIVITAET_LAUF = {
   hrTimeInZone_3: 400,
   hrTimeInZone_4: 500.2,
   hrTimeInZone_5: 82,
-  splitSummaries: [{ noOfSplits: 2, splitType: "INTERVAL_ACTIVE" }],
-};
+  splitSummaries: [{ noOfSplits: 2, splitType: 'INTERVAL_ACTIVE' }],
+}
 
 export const AKTIVITAET_KRAFT = {
   activityId: 1002,
-  activityName: "Kraft",
-  startTimeLocal: "2026-03-02 18:30:00",
-  startTimeGMT: "2026-03-02 17:30:00",
-  activityType: { typeId: 13, typeKey: "strength_training", parentTypeId: 29 },
+  activityName: 'Kraft',
+  startTimeLocal: '2026-03-02 18:30:00',
+  startTimeGMT: '2026-03-02 17:30:00',
+  activityType: { typeId: 13, typeKey: 'strength_training', parentTypeId: 29 },
   distance: 0,
   duration: 1800,
   elapsedDuration: 1800,
@@ -171,4 +171,4 @@ export const AKTIVITAET_KRAFT = {
   hrTimeInZone_3: 0,
   hrTimeInZone_4: 0,
   hrTimeInZone_5: 0,
-};
+}

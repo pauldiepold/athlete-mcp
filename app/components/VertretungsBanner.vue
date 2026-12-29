@@ -9,7 +9,11 @@ const { vertretung, beende } = useVertretung()
 
 const jetzt = ref(Date.now())
 let takt: ReturnType<typeof setInterval> | undefined
-onMounted(() => { takt = setInterval(() => { jetzt.value = Date.now() }, 30_000) })
+onMounted(() => {
+  takt = setInterval(() => {
+    jetzt.value = Date.now()
+  }, 30_000)
+})
 onBeforeUnmount(() => clearInterval(takt))
 
 const rest = computed(() => {
@@ -21,13 +25,24 @@ const rest = computed(() => {
 </script>
 
 <template>
-  <div v-if="vertretung" class="border-t border-warning/40 bg-warning/10">
+  <div
+    v-if="vertretung"
+    class="border-t border-warning/40 bg-warning/10"
+  >
     <UContainer class="flex items-center gap-3 py-1.5 text-sm">
-      <UIcon name="i-lucide-user-round-cog" class="size-4 shrink-0 text-warning" />
+      <UIcon
+        name="i-lucide-user-round-cog"
+        class="size-4 shrink-0 text-warning"
+      />
       <span class="min-w-0 grow truncate">
         Vertretung: <strong>{{ vertretung.anzeigename }}</strong>, hier und in Claude · noch {{ rest }}
       </span>
-      <UButton size="xs" color="warning" variant="subtle" @click="beende">
+      <UButton
+        size="xs"
+        color="warning"
+        variant="subtle"
+        @click="beende"
+      >
         Beenden
       </UButton>
     </UContainer>

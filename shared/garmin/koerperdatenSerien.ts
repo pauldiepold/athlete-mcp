@@ -16,17 +16,17 @@
  * (archive-first) und ADR-0004 (Form seit der Personal API).
  */
 
-import type { Koerperdaten } from "./formatKoerperdaten";
+import type { Koerperdaten } from './formatKoerperdaten'
 
 /** Ein Wert je Tag der Achse; `null` ist eine Lücke, kein Nullwert. */
-export type Serie = (number | null)[];
+export type Serie = (number | null)[]
 
 /** Ein abgeschlossener Kalender-Zeitraum, beide Grenzen inklusive. */
 export interface Zeitraum {
   /** Erster Tag, `YYYY-MM-DD`. */
-  von: string;
+  von: string
   /** Letzter Tag, `YYYY-MM-DD`. */
-  bis: string;
+  bis: string
 }
 
 /**
@@ -37,13 +37,13 @@ export interface Zeitraum {
  */
 export interface HrvSerien {
   /** HRV der letzten Nacht (`hrv.last_night_avg`). */
-  nachtwert: Serie;
+  nachtwert: Serie
   /** Garmins Mehr-Nächte-Mittel (`hrv.weekly_avg`). */
-  wochenschnitt: Serie;
+  wochenschnitt: Serie
   /** Untere Grenze des ausgeglichenen Bands (`hrv.baseline_low`). */
-  band_unten: Serie;
+  band_unten: Serie
   /** Obere Grenze des ausgeglichenen Bands (`hrv.baseline_high`). */
-  band_oben: Serie;
+  band_oben: Serie
 }
 
 /**
@@ -51,7 +51,7 @@ export interface HrvSerien {
  * um einer Änderung zu folgen, lang genug, um eine einzelne Nacht nicht
  * durchschlagen zu lassen.
  */
-export const MITTEL_FENSTER = 7;
+export const MITTEL_FENSTER = 7
 
 /**
  * Die Schlaf-Sicht. Dauern kommen im Blob in Sekunden und gehen hier in
@@ -60,18 +60,18 @@ export const MITTEL_FENSTER = 7;
  */
 export interface SchlafSerien {
   /** Garmins Schlafdauer (`sleep.duration_seconds`) in Stunden. */
-  gesamt_stunden: Serie;
-  tief_stunden: Serie;
-  leicht_stunden: Serie;
-  rem_stunden: Serie;
-  wach_stunden: Serie;
+  gesamt_stunden: Serie
+  tief_stunden: Serie
+  leicht_stunden: Serie
+  rem_stunden: Serie
+  wach_stunden: Serie
   /** Garmins Schlafscore (0–100). */
-  score: Serie;
+  score: Serie
   /**
    * Sieben-Tage-Mittel der Gesamtdauer — die ruhigere Linie, an der ein
    * chronisches Defizit sichtbar wird, das einzelne Nächte verstecken.
    */
-  gesamt_mittel_7: Serie;
+  gesamt_mittel_7: Serie
 }
 
 /**
@@ -81,24 +81,24 @@ export interface SchlafSerien {
  */
 export interface BodyBatterySerien {
   /** Über den Tag geladen (`body_battery.charged`). */
-  geladen: Serie;
+  geladen: Serie
   /** Über den Tag verbraucht (`body_battery.drained`), positiv gezählt. */
-  verbraucht: Serie;
+  verbraucht: Serie
   /**
    * Geladen minus verbraucht: positiv an einem Ladetag, negativ an einem
    * Zehrtag. Fehlt eine der beiden Seiten, ist die Bilanz eine Lücke — eine
    * fehlende Seite als Null zu rechnen würde einen Tag erfinden.
    */
-  bilanz: Serie;
+  bilanz: Serie
 }
 
 export interface KoerperdatenSerien {
   /** Jeder Kalendertag des Zeitraums, aufsteigend — die gemeinsame x-Achse. */
-  tage: string[];
-  hrv: HrvSerien;
-  schlaf: SchlafSerien;
+  tage: string[]
+  hrv: HrvSerien
+  schlaf: SchlafSerien
   /** Ruhepuls der Nacht in Schlägen pro Minute (`sleep.resting_heart_rate`). */
-  ruhepuls: Serie;
+  ruhepuls: Serie
   /**
    * VO2max beim Laufen (`vo2max`). Garmin schätzt ihn nur nach manchen Einheiten
    * neu — die Serie ist deshalb dünn, und das ist ihr Normalzustand, keine
@@ -106,10 +106,10 @@ export interface KoerperdatenSerien {
    * abgelöst, die die Personal API nicht liefert; deren Werte im Archiv bleiben
    * stehen, werden hier aber nicht mehr gelesen.
    */
-  vo2max: Serie;
+  vo2max: Serie
   /** Tagesdurchschnitt des Stresslevels (`stress.avg`). */
-  stress: Serie;
-  body_battery: BodyBatterySerien;
+  stress: Serie
+  body_battery: BodyBatterySerien
 }
 
 /**
@@ -118,14 +118,14 @@ export interface KoerperdatenSerien {
  * JSON zu schreiben.
  */
 function stunden(sekunden: number | null | undefined): number | null {
-  return sekunden == null ? null : Math.round((sekunden / 3600) * 100) / 100;
+  return sekunden == null ? null : Math.round((sekunden / 3600) * 100) / 100
 }
 
 /** Reine Datums-Arithmetik auf `YYYY-MM-DD` (UTC-Mitternacht, kein TZ-Drift). */
 function plusTage(datum: string, tage: number): string {
-  const d = new Date(`${datum}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + tage);
-  return d.toISOString().slice(0, 10);
+  const d = new Date(`${datum}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + tage)
+  return d.toISOString().slice(0, 10)
 }
 
 /**
@@ -133,16 +133,16 @@ function plusTage(datum: string, tage: number): string {
  * in der die Oberfläche ihren Ausschnitt anfragt („die letzten 30 Tage").
  */
 export function letzteTage(bis: string, anzahl: number): Zeitraum {
-  return { von: plusTage(bis, -(anzahl - 1)), bis };
+  return { von: plusTage(bis, -(anzahl - 1)), bis }
 }
 
 /** Jeder Kalendertag von `von` bis `bis` (inklusive); leer, wenn `von > bis`. */
 export function kalendertage({ von, bis }: Zeitraum): string[] {
-  const tage: string[] = [];
+  const tage: string[] = []
   for (let tag = von; tag <= bis; tag = plusTage(tag, 1)) {
-    tage.push(tag);
+    tage.push(tag)
   }
-  return tage;
+  return tage
 }
 
 /**
@@ -159,19 +159,19 @@ export function kalendertage({ von, bis }: Zeitraum): string[] {
  */
 export function rollierendesMittel(werte: Serie, fenster: number): Serie {
   return werte.map((wert, i) => {
-    if (wert === null) return null;
+    if (wert === null) return null
 
-    let summe = 0;
-    let anzahl = 0;
+    let summe = 0
+    let anzahl = 0
     for (let j = Math.max(0, i - fenster + 1); j <= i; j++) {
-      const w = werte[j];
+      const w = werte[j]
       if (w != null) {
-        summe += w;
-        anzahl++;
+        summe += w
+        anzahl++
       }
     }
-    return Math.round((summe / anzahl) * 10) / 10;
-  });
+    return Math.round((summe / anzahl) * 10) / 10
+  })
 }
 
 /**
@@ -185,47 +185,47 @@ export function berechneSerien(
   tage: Koerperdaten[],
   zeitraum: Zeitraum,
 ): KoerperdatenSerien {
-  const achse = kalendertage(zeitraum);
-  const nachDatum = new Map(tage.map((tag) => [tag.date, tag]));
+  const achse = kalendertage(zeitraum)
+  const nachDatum = new Map(tage.map(tag => [tag.date, tag]))
 
   const serie = (lies: (tag: Koerperdaten) => number | null): Serie =>
     achse.map((datum) => {
-      const tag = nachDatum.get(datum);
-      return tag ? lies(tag) : null;
-    });
+      const tag = nachDatum.get(datum)
+      return tag ? lies(tag) : null
+    })
 
-  const schlafGesamt = serie((t) => stunden(t.sleep?.duration_seconds));
+  const schlafGesamt = serie(t => stunden(t.sleep?.duration_seconds))
 
   return {
     tage: achse,
     hrv: {
-      nachtwert: serie((t) => t.hrv?.last_night_avg ?? null),
-      wochenschnitt: serie((t) => t.hrv?.weekly_avg ?? null),
-      band_unten: serie((t) => t.hrv?.baseline_low ?? null),
-      band_oben: serie((t) => t.hrv?.baseline_high ?? null),
+      nachtwert: serie(t => t.hrv?.last_night_avg ?? null),
+      wochenschnitt: serie(t => t.hrv?.weekly_avg ?? null),
+      band_unten: serie(t => t.hrv?.baseline_low ?? null),
+      band_oben: serie(t => t.hrv?.baseline_high ?? null),
     },
     schlaf: {
       gesamt_stunden: schlafGesamt,
-      tief_stunden: serie((t) => stunden(t.sleep?.deep_seconds)),
-      leicht_stunden: serie((t) => stunden(t.sleep?.light_seconds)),
-      rem_stunden: serie((t) => stunden(t.sleep?.rem_seconds)),
-      wach_stunden: serie((t) => stunden(t.sleep?.awake_seconds)),
-      score: serie((t) => t.sleep?.score ?? null),
+      tief_stunden: serie(t => stunden(t.sleep?.deep_seconds)),
+      leicht_stunden: serie(t => stunden(t.sleep?.light_seconds)),
+      rem_stunden: serie(t => stunden(t.sleep?.rem_seconds)),
+      wach_stunden: serie(t => stunden(t.sleep?.awake_seconds)),
+      score: serie(t => t.sleep?.score ?? null),
       gesamt_mittel_7: rollierendesMittel(schlafGesamt, MITTEL_FENSTER),
     },
-    ruhepuls: serie((t) => t.sleep?.resting_heart_rate ?? null),
-    vo2max: serie((t) => t.vo2max ?? null),
-    stress: serie((t) => t.stress?.avg ?? null),
+    ruhepuls: serie(t => t.sleep?.resting_heart_rate ?? null),
+    vo2max: serie(t => t.vo2max ?? null),
+    stress: serie(t => t.stress?.avg ?? null),
     body_battery: {
-      geladen: serie((t) => t.body_battery?.charged ?? null),
-      verbraucht: serie((t) => t.body_battery?.drained ?? null),
+      geladen: serie(t => t.body_battery?.charged ?? null),
+      verbraucht: serie(t => t.body_battery?.drained ?? null),
       bilanz: serie((t) => {
-        const geladen = t.body_battery?.charged;
-        const verbraucht = t.body_battery?.drained;
-        return geladen == null || verbraucht == null ? null : geladen - verbraucht;
+        const geladen = t.body_battery?.charged
+        const verbraucht = t.body_battery?.drained
+        return geladen == null || verbraucht == null ? null : geladen - verbraucht
       }),
     },
-  };
+  }
 }
 
 /**
@@ -234,40 +234,40 @@ export function berechneSerien(
  */
 export interface Kennzahl {
   /** Der jüngste vorhandene Wert im Zeitraum; `null`, wenn es keinen gibt. */
-  wert: number | null;
+  wert: number | null
   /** Der Tag dieses Werts (`YYYY-MM-DD`) — er muss nicht der letzte des Zeitraums sein. */
-  tag: string | null;
+  tag: string | null
   /**
    * Sieben-Tage-Schnitt bis einschließlich `tag`, gebildet nur über die
    * tatsächlich gemessenen Tage darin.
    */
-  schnitt_7: number | null;
+  schnitt_7: number | null
   /** `wert` minus `schnitt_7` — „für mich hoch" oder „für mich niedrig". */
-  delta: number | null;
+  delta: number | null
 }
 
 /** Die HRV-Kachel trägt zusätzlich das eigene Baseline-Band des Tages. */
 export interface HrvKennzahl extends Kennzahl {
-  band_unten: number | null;
-  band_oben: number | null;
+  band_unten: number | null
+  band_oben: number | null
 }
 
 /** Der aktuelle Stand aller Marker der Kachelzeile. */
 export interface Kennzahlen {
-  hrv: HrvKennzahl;
-  schlaf_stunden: Kennzahl;
-  schlaf_score: Kennzahl;
-  ruhepuls: Kennzahl;
-  body_battery_bilanz: Kennzahl;
-  vo2max: Kennzahl;
+  hrv: HrvKennzahl
+  schlaf_stunden: Kennzahl
+  schlaf_score: Kennzahl
+  ruhepuls: Kennzahl
+  body_battery_bilanz: Kennzahl
+  vo2max: Kennzahl
 }
 
 /** Index des jüngsten vorhandenen Werts einer Serie; -1, wenn es keinen gibt. */
 function letzterWertIndex(werte: Serie): number {
   for (let i = werte.length - 1; i >= 0; i--) {
-    if (werte[i] != null) return i;
+    if (werte[i] != null) return i
   }
-  return -1;
+  return -1
 }
 
 /**
@@ -279,23 +279,23 @@ function letzterWertIndex(werte: Serie): number {
  */
 export function berechneKennzahlen(serien: KoerperdatenSerien): Kennzahlen {
   const kennzahl = (werte: Serie): Kennzahl => {
-    const i = letzterWertIndex(werte);
-    if (i < 0) return { wert: null, tag: null, schnitt_7: null, delta: null };
+    const i = letzterWertIndex(werte)
+    if (i < 0) return { wert: null, tag: null, schnitt_7: null, delta: null }
 
-    const wert = werte[i]!;
-    const schnitt_7 = rollierendesMittel(werte, MITTEL_FENSTER)[i]!;
+    const wert = werte[i]!
+    const schnitt_7 = rollierendesMittel(werte, MITTEL_FENSTER)[i]!
     return {
       wert,
       tag: serien.tage[i]!,
       schnitt_7,
       delta: Math.round((wert - schnitt_7) * 10) / 10,
-    };
-  };
+    }
+  }
 
   // Das Band gehört zum Tag des Nachtwerts, nicht zum letzten Tag des Zeitraums:
   // Garmin verschiebt die Grenzen langsam mit, und die Kachel soll den Wert in
   // dem Band zeigen, in dem er gemessen wurde.
-  const hrvIndex = letzterWertIndex(serien.hrv.nachtwert);
+  const hrvIndex = letzterWertIndex(serien.hrv.nachtwert)
 
   return {
     hrv: {
@@ -308,5 +308,5 @@ export function berechneKennzahlen(serien: KoerperdatenSerien): Kennzahlen {
     ruhepuls: kennzahl(serien.ruhepuls),
     body_battery_bilanz: kennzahl(serien.body_battery.bilanz),
     vo2max: kennzahl(serien.vo2max),
-  };
+  }
 }

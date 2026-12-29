@@ -8,7 +8,7 @@
  * entscheidet der Aufrufer.
  */
 
-import { addDays } from "./koerperdatenNachlauf";
+import { addDays } from './koerperdatenNachlauf'
 
 /**
  * Wie viele Tage ein Aufruf höchstens umfasst. Ein Jahr für die Listen (Körperdaten,
@@ -20,16 +20,16 @@ export const HOECHSTSPANNE_TAGE = {
   koerperdaten: 366,
   aktivitaeten: 366,
   umfang: 731,
-} as const;
+} as const
 
 /** Der Zeitraum, der tatsächlich abgefragt wird — oder die Feststellung, dass Start und Ende vertauscht sind. */
-export type BegrenzterZeitraum =
-  | { vertauscht: false; start: string; end: string; gekappt: boolean }
-  | { vertauscht: true };
+export type BegrenzterZeitraum
+  = | { vertauscht: false, start: string, end: string, gekappt: boolean }
+    | { vertauscht: true }
 
 /** Wie viele Tage [start, end] umfasst, beide eingeschlossen. */
 function tageImZeitraum(start: string, end: string): number {
-  return Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
+  return Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1
 }
 
 /**
@@ -44,9 +44,9 @@ export function begrenzeZeitraum(
   end: string,
   hoechstTage: number,
 ): BegrenzterZeitraum {
-  if (start > end) return { vertauscht: true };
+  if (start > end) return { vertauscht: true }
   if (tageImZeitraum(start, end) <= hoechstTage) {
-    return { vertauscht: false, start, end, gekappt: false };
+    return { vertauscht: false, start, end, gekappt: false }
   }
-  return { vertauscht: false, start: addDays(end, -(hoechstTage - 1)), end, gekappt: true };
+  return { vertauscht: false, start: addDays(end, -(hoechstTage - 1)), end, gekappt: true }
 }

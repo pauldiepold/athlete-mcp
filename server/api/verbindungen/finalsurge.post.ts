@@ -29,7 +29,8 @@ export default defineEventHandler(async (event) => {
 
   try {
     await login(eingabe.data.email, eingabe.data.password)
-  } catch (err) {
+  }
+  catch (err) {
     // Die rohe Meldung bleibt im Log — sie trägt HTTP-Innereien, die niemanden im
     // Formular weiterbringen. Was der Athlet sieht, hängt am `grund`: „prüf dein
     // Passwort" auf einen Ausfall bei Final Surge zu antworten, schickt ihn auf die

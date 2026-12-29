@@ -116,26 +116,49 @@ const gemessen = computed(
           <table class="w-full text-left text-xs">
             <thead class="text-dimmed">
               <tr>
-                <th class="py-1 pr-2 font-normal">Marker</th>
-                <th class="py-1 pr-2 text-right font-normal">Punkte</th>
-                <th class="py-1 pr-2 text-right font-normal">Gewicht</th>
-                <th class="py-1 text-right font-normal">Beitrag</th>
+                <th class="py-1 pr-2 font-normal">
+                  Marker
+                </th>
+                <th class="py-1 pr-2 text-right font-normal">
+                  Punkte
+                </th>
+                <th class="py-1 pr-2 text-right font-normal">
+                  Gewicht
+                </th>
+                <th class="py-1 text-right font-normal">
+                  Beitrag
+                </th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="zeile in zeilen" :key="zeile.achse" class="border-t border-default">
+              <tr
+                v-for="zeile in zeilen"
+                :key="zeile.achse"
+                class="border-t border-default"
+              >
                 <td class="py-1.5 pr-2">
                   <span class="font-medium">{{ zeile.label }}</span>
                   <span class="block text-dimmed">{{ zeile.rechnung }}</span>
                 </td>
-                <td class="py-1.5 pr-2 text-right tabular-nums">{{ zeile.punkteText }}</td>
-                <td class="py-1.5 pr-2 text-right tabular-nums">{{ zeile.gewichtText }}</td>
-                <td class="py-1.5 text-right tabular-nums">{{ zeile.beitragText }}</td>
+                <td class="py-1.5 pr-2 text-right tabular-nums">
+                  {{ zeile.punkteText }}
+                </td>
+                <td class="py-1.5 pr-2 text-right tabular-nums">
+                  {{ zeile.gewichtText }}
+                </td>
+                <td class="py-1.5 text-right tabular-nums">
+                  {{ zeile.beitragText }}
+                </td>
               </tr>
             </tbody>
             <tfoot>
               <tr class="border-t border-default font-medium">
-                <td class="py-1.5 pr-2" colspan="3">Summe</td>
+                <td
+                  class="py-1.5 pr-2"
+                  colspan="3"
+                >
+                  Summe
+                </td>
                 <td class="py-1.5 text-right tabular-nums">
                   {{ index.aktuell.wert === null ? '–' : zahl(index.aktuell.wert) }}
                 </td>

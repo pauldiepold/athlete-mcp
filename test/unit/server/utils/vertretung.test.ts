@@ -30,7 +30,9 @@ function kv(): KVNamespace {
 }
 
 let db: D1Database
-beforeEach(() => { db = d1Sqlite() })
+beforeEach(() => {
+  db = d1Sqlite()
+})
 
 async function verbinde(vertretung: McpKontext['vertretung']) {
   const kontext: McpKontext = {
@@ -82,7 +84,11 @@ describe('Vertretung am MCP-Endpunkt', () => {
   })
 
   it('stellt ihn auch vor einen Fehler, den ein Tool wirft', async () => {
-    db = { prepare() { throw new Error('D1 nicht erreichbar') } } as unknown as D1Database
+    db = {
+      prepare() {
+        throw new Error('D1 nicht erreichbar')
+      },
+    } as unknown as D1Database
     const claude = await verbinde(VERTRETUNG)
 
     const ergebnis = await claude.callTool({ name: 'get_training_foundations', arguments: {} })

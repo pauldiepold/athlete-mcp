@@ -65,10 +65,10 @@ export function oauthHelpers(event: H3Event): OAuthHelpers {
  *   Adresse gibt, an die man umleiten dürfte (unbekannter Client, ungültige
  *   `redirect_uri`). Hier zu redirecten wäre eine offene Weiterleitung.
  */
-export type AnfrageErgebnis =
-  | { art: 'anfrage'; anfrage: AuthRequest; client: ClientInfo }
-  | { art: 'abbruch'; redirectTo: string }
-  | { art: 'fehler'; meldung: string }
+export type AnfrageErgebnis
+  = | { art: 'anfrage', anfrage: AuthRequest, client: ClientInfo }
+    | { art: 'abbruch', redirectTo: string }
+    | { art: 'fehler', meldung: string }
 
 /**
  * Liest die Autorisierungs-Anfrage aus der Query **dieses** Requests und schlägt den
@@ -87,7 +87,8 @@ export async function leseAutorisierungsAnfrage(
   let anfrage: AuthRequest
   try {
     anfrage = await helpers.parseAuthRequest(toWebRequest(event))
-  } catch (error) {
+  }
+  catch (error) {
     if (istAutorisierungsFehler(error)) {
       // Eine `redirectUri` gibt der Provider nur heraus, wenn Client und URI geprüft
       // sind — genau dann darf (und soll) der Client die Antwort bekommen.

@@ -28,67 +28,66 @@
  * sein, maßgeblich sind nur die tatsächlich enthaltenen Positionen.
  */
 
-import { isoWoche } from "./isoWoche";
-import type { Serie } from "./koerperdatenSerien";
+import { isoWoche } from './isoWoche'
+import type { Serie } from './koerperdatenSerien'
 
 /** Auf `stellen` Nachkommastellen runden. */
 function rund(wert: number, stellen: number): number {
-  const faktor = 10 ** stellen;
-  return Math.round(wert * faktor) / faktor;
+  const faktor = 10 ** stellen
+  return Math.round(wert * faktor) / faktor
 }
 
 /** Mittel einer nicht-leeren Zahlenfolge; `null` bei einer leeren Folge. */
 function mittel(werte: number[], stellen: number): number | null {
-  if (werte.length === 0) return null;
-  return rund(werte.reduce((s, w) => s + w, 0) / werte.length, stellen);
+  if (werte.length === 0) return null
+  return rund(werte.reduce((s, w) => s + w, 0) / werte.length, stellen)
 }
-
 
 /** Die vorhandenen Nicht-`null`-Werte einer Serie. */
 function vorhanden(werte: Serie): number[] {
-  return werte.filter((w): w is number => w !== null);
+  return werte.filter((w): w is number => w !== null)
 }
 
 /** Die Tages-Serien, aus denen die Wochen-Aggregate gebildet werden. */
 export interface WochenEingabe {
   /** Jeder Kalendertag der zugrunde liegenden Serien, aufsteigend. */
-  tage: string[];
+  tage: string[]
   /** Der Körperdaten-Index je Tag (`berechneIndex(serien).serie`). */
-  indexSerie: Serie;
+  indexSerie: Serie
   /** HRV-Nachtwert je Tag (`serien.hrv.nachtwert`). */
-  hrvNachtwert: Serie;
+  hrvNachtwert: Serie
   /** Schlafdauer je Tag in Stunden (`serien.schlaf.gesamt_stunden`). */
-  schlafStunden: Serie;
+  schlafStunden: Serie
   /** VO2max je Tag (`serien.vo2max`). */
-  vo2max: Serie;
+  vo2max: Serie
 }
 
 /** Das Aggregat einer einzelnen Woche — die gemeinsame Datengrundlage der Brücke. */
 export interface WochenAggregat {
   /** Der Wochen-Key `YYYY-Www`. */
-  kw: string;
+  kw: string
   /** Ø Körperdaten-Index über die Tage der Woche mit einem Index; `null` ohne einen. */
-  indexSchnitt: number | null;
+  indexSchnitt: number | null
   /** Ø Schlafdauer in Stunden über die Tage der Woche mit einer Messung; `null` ohne eine. */
-  schlafStundenSchnitt: number | null;
+  schlafStundenSchnitt: number | null
   /**
    * Der jüngste VO2max der Woche; `null` ohne einen. Bewusst kein Mittel: Garmin
    * schätzt ihn nur nach manchen Einheiten neu, und ein Wert, der über Wochen kaum
    * wandert, wird gelesen als „wo stehe ich", nicht als Schnitt. Hat die akute Last
    * abgelöst, die die Personal API nicht liefert (ADR-0004).
    */
-  vo2maxStand: number | null;
+  vo2maxStand: number | null
   /** HRV-Nachtwerte der Wochentage in Kalenderreihenfolge — die Mini-Kurve der Woche. */
-  hrvSerie: Serie;
+  hrvSerie: Serie
   /** Ob der Steuerungs-Store zu dieser Woche einen Eintrag hat. */
-  hatSteuerungseintrag: boolean;
+  hatSteuerungseintrag: boolean
 }
 
 interface WochenGruppe {
-  index: number[];
-  hrv: Serie;
-  schlaf: number[];
-  vo2max: number[];
+  index: number[]
+  hrv: Serie
+  schlaf: number[]
+  vo2max: number[]
 }
 
 /**
@@ -100,42 +99,42 @@ export function berechneWochenAggregate(
   eingabe: WochenEingabe,
   steuerungsWochen: string[],
 ): WochenAggregat[] {
-  const nachWoche = new Map<string, WochenGruppe>();
+  const nachWoche = new Map<string, WochenGruppe>()
 
   eingabe.tage.forEach((tag, i) => {
-    const kw = isoWoche(tag);
+    const kw = isoWoche(tag)
     if (!nachWoche.has(kw)) {
-      nachWoche.set(kw, { index: [], hrv: [], schlaf: [], vo2max: [] });
+      nachWoche.set(kw, { index: [], hrv: [], schlaf: [], vo2max: [] })
     }
-    const gruppe = nachWoche.get(kw)!;
+    const gruppe = nachWoche.get(kw)!
 
-    const index = eingabe.indexSerie[i] ?? null;
-    if (index !== null) gruppe.index.push(index);
+    const index = eingabe.indexSerie[i] ?? null
+    if (index !== null) gruppe.index.push(index)
 
-    gruppe.hrv.push(eingabe.hrvNachtwert[i] ?? null);
+    gruppe.hrv.push(eingabe.hrvNachtwert[i] ?? null)
 
-    const schlaf = eingabe.schlafStunden[i] ?? null;
-    if (schlaf !== null) gruppe.schlaf.push(schlaf);
+    const schlaf = eingabe.schlafStunden[i] ?? null
+    if (schlaf !== null) gruppe.schlaf.push(schlaf)
 
-    const vo2max = eingabe.vo2max[i] ?? null;
-    if (vo2max !== null) gruppe.vo2max.push(vo2max);
-  });
+    const vo2max = eingabe.vo2max[i] ?? null
+    if (vo2max !== null) gruppe.vo2max.push(vo2max)
+  })
 
-  const steuerungsWochenSet = new Set(steuerungsWochen);
-  const alleWochen = new Set([...nachWoche.keys(), ...steuerungsWochenSet]);
+  const steuerungsWochenSet = new Set(steuerungsWochen)
+  const alleWochen = new Set([...nachWoche.keys(), ...steuerungsWochenSet])
 
-  const aggregate: WochenAggregat[] = [];
+  const aggregate: WochenAggregat[] = []
   for (const kw of alleWochen) {
-    const gruppe = nachWoche.get(kw);
-    const hatSteuerungseintrag = steuerungsWochenSet.has(kw);
+    const gruppe = nachWoche.get(kw)
+    const hatSteuerungseintrag = steuerungsWochenSet.has(kw)
     const hatSignal
       = gruppe !== undefined
         && (gruppe.index.length > 0
           || gruppe.schlaf.length > 0
           || gruppe.vo2max.length > 0
-          || vorhanden(gruppe.hrv).length > 0);
+          || vorhanden(gruppe.hrv).length > 0)
 
-    if (!hatSignal && !hatSteuerungseintrag) continue;
+    if (!hatSignal && !hatSteuerungseintrag) continue
 
     aggregate.push({
       kw,
@@ -144,8 +143,8 @@ export function berechneWochenAggregate(
       vo2maxStand: gruppe?.vo2max.at(-1) ?? null,
       hrvSerie: gruppe ? gruppe.hrv : [],
       hatSteuerungseintrag,
-    });
+    })
   }
 
-  return aggregate.sort((a, b) => a.kw.localeCompare(b.kw));
+  return aggregate.sort((a, b) => a.kw.localeCompare(b.kw))
 }

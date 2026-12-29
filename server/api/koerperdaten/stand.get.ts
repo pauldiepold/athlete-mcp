@@ -73,7 +73,8 @@ export default defineEventHandler(async (event) => {
       const offeneTage = await offeneErstbefuellungsTage(archive, userId, heute)
       offen = offeneTage.length
       verschleppt = verschleppteTage(offeneTage, heute).length
-    } catch (err) {
+    }
+    catch (err) {
       console.error(`Erstbefüllung ${userId}: Archiv nicht lesbar:`, err)
     }
   }

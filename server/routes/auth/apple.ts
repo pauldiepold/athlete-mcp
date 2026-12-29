@@ -43,8 +43,8 @@
 export default defineEventHandler(async (event) => {
   const kv = envOf(event).SESSION_KV
 
-  const istCallback =
-    getRequestHeader(event, 'content-type') === 'application/x-www-form-urlencoded'
+  const istCallback
+    = getRequestHeader(event, 'content-type') === 'application/x-www-form-urlencoded'
 
   if (!istCallback) {
     const handle = await putAuthState(kv, {

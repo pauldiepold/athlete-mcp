@@ -51,7 +51,9 @@ function waehleWoche(kw: string | undefined) {
       :color="kw === null && zeitraum === eintrag.wert ? 'primary' : 'neutral'"
       :variant="kw === null && zeitraum === eintrag.wert ? 'soft' : 'ghost'"
       size="xs"
-    >{{ eintrag.label }}</UButton>
+    >
+      {{ eintrag.label }}
+    </UButton>
 
     <USelectMenu
       v-if="wochenAbsteigend.length"

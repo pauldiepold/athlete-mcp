@@ -23,13 +23,13 @@
  * Worker-Code typecheckt. `shared/` bleibt Domänen-Bibliothek ohne Framework-Bezug.
  */
 
-import { listKvKeys } from "./kvKeys";
-import { zufallsToken } from "./zufall";
+import { listKvKeys } from './kvKeys'
+import { zufallsToken } from './zufall'
 
 /** Die unterstützten Anmeldeverfahren. Der Provider ist ein Argument, kein Zweig. */
-export type Provider = "google" | "apple";
+export type Provider = 'google' | 'apple'
 
-export const PROVIDER: readonly Provider[] = ["google", "apple"];
+export const PROVIDER: readonly Provider[] = ['google', 'apple']
 
 /**
  * Ein Konto-Profil: reines **Anzeige-Material**. Die Identitäts-Auflösung liest
@@ -39,11 +39,11 @@ export const PROVIDER: readonly Provider[] = ["google", "apple"];
  */
 export interface Profil {
   /** Vom Athleten gesetzt, aus dem Provider vorbelegt; leer ist erlaubt. */
-  anzeigename: string;
+  anzeigename: string
   /** Vom Provider mitgeliefert, bei jedem Login aufgefrischt; leer ist erlaubt. */
-  email: string;
-  provider: Provider;
-  sub: string;
+  email: string
+  provider: Provider
+  sub: string
 }
 
 /** Ein Invite-Code, wie er im KV liegt. Ohne `userId` ist er ein *freier* Code. */
@@ -53,36 +53,36 @@ export interface Invite {
    * **neues** Konto an (das Einladungstor); steht es da, ersetzt das Einlösen die
    * Identität eines **bestehenden** Kontos (der Verfahrenswechsel).
    */
-  userId?: string;
+  userId?: string
 }
 
 /** Ein offener Code, wie ihn die Admin-Fläche listet. */
 export interface OffenerInvite extends Invite {
-  code: string;
+  code: string
 }
 
 /** Ein Konto mit seinem Profil, wie es die Admin-Fläche listet. */
 export interface Konto {
-  userId: string;
-  profil: Profil | null;
+  userId: string
+  profil: Profil | null
 }
 
 /**
  * Offene Codes verfallen nach 14 Tagen. Ein Code ist ein Schlüssel zu einem Konto;
  * einer, der ewig gilt, ist einer, den niemand mehr im Blick hat.
  */
-export const INVITE_TTL_SEKUNDEN = 14 * 24 * 60 * 60;
+export const INVITE_TTL_SEKUNDEN = 14 * 24 * 60 * 60
 
-const INVITE_PREFIX = "invite:";
+const INVITE_PREFIX = 'invite:'
 
 /** KV-Key der Identität. Das Verfahren ist Teil des Keys, nicht des Werts. */
 export function identitaetKey(provider: Provider, sub: string): string {
-  return `${provider}:${sub}`;
+  return `${provider}:${sub}`
 }
 
 /** KV-Key des Profils. */
 export function profilKey(userId: string): string {
-  return `user:${userId}:profile`;
+  return `user:${userId}:profile`
 }
 
 /**
@@ -91,7 +91,7 @@ export function profilKey(userId: string): string {
  * wer ihn hat, bekommt ein Konto.
  */
 export function generateInviteCode(): string {
-  return zufallsToken(24);
+  return zufallsToken(24)
 }
 
 /**
@@ -103,7 +103,7 @@ export function generateInviteCode(): string {
  * Tor soll perspektivisch ohne Operator auskommen. Lesbarkeit liefert der Anzeigename.
  */
 export function generateUserId(): string {
-  return zufallsToken(12);
+  return zufallsToken(12)
 }
 
 /**
@@ -119,9 +119,9 @@ export async function resolveIdentitaet(
   sub: string,
 ): Promise<string | null> {
   if (!sub) {
-    return null;
+    return null
   }
-  return (await kv.get(identitaetKey(provider, sub))) ?? null;
+  return (await kv.get(identitaetKey(provider, sub))) ?? null
 }
 
 /** Das Profil eines Kontos; null, wenn keines geschrieben ist. */
@@ -129,8 +129,8 @@ export async function getProfil(
   kv: KVNamespace,
   userId: string,
 ): Promise<Profil | null> {
-  const gelesen = await leseProfil(kv, userId);
-  return gelesen.zustand === "vorhanden" ? gelesen.profil : null;
+  const gelesen = await leseProfil(kv, userId)
+  return gelesen.zustand === 'vorhanden' ? gelesen.profil : null
 }
 
 /**
@@ -148,14 +148,15 @@ async function leseProfil(
   kv: KVNamespace,
   userId: string,
 ): Promise<
-  { zustand: "vorhanden"; profil: Profil } | { zustand: "fehlt" | "unlesbar" }
+  { zustand: 'vorhanden', profil: Profil } | { zustand: 'fehlt' | 'unlesbar' }
 > {
-  const roh = await kv.get(profilKey(userId));
-  if (!roh) return { zustand: "fehlt" };
+  const roh = await kv.get(profilKey(userId))
+  if (!roh) return { zustand: 'fehlt' }
   try {
-    return { zustand: "vorhanden", profil: JSON.parse(roh) as Profil };
-  } catch {
-    return { zustand: "unlesbar" };
+    return { zustand: 'vorhanden', profil: JSON.parse(roh) as Profil }
+  }
+  catch {
+    return { zustand: 'unlesbar' }
   }
 }
 
@@ -164,7 +165,7 @@ async function leseProfil(
  * ist dann zwar technisch, aber immer noch besser als ein leerer Name.
  */
 export function anzeigenameOder(profil: Profil | null, userId: string): string {
-  return profil?.anzeigename.trim() || userId;
+  return profil?.anzeigename.trim() || userId
 }
 
 /** Schreibt das Profil eines Kontos (vollständig, nicht teilweise). */
@@ -173,7 +174,7 @@ export async function setProfil(
   userId: string,
   profil: Profil,
 ): Promise<void> {
-  await kv.put(profilKey(userId), JSON.stringify(profil));
+  await kv.put(profilKey(userId), JSON.stringify(profil))
 }
 
 /**
@@ -184,30 +185,31 @@ export async function createInvite(
   kv: KVNamespace,
   userId?: string,
 ): Promise<OffenerInvite> {
-  const code = generateInviteCode();
-  const invite: Invite = userId ? { userId } : {};
+  const code = generateInviteCode()
+  const invite: Invite = userId ? { userId } : {}
   await kv.put(`${INVITE_PREFIX}${code}`, JSON.stringify(invite), {
     expirationTtl: INVITE_TTL_SEKUNDEN,
-  });
-  return { code, ...invite };
+  })
+  return { code, ...invite }
 }
 
 /** Die offenen Codes im Klartext — der Operator muss sie weitergeben können. */
 export async function listInvites(kv: KVNamespace): Promise<OffenerInvite[]> {
-  const offen: OffenerInvite[] = [];
+  const offen: OffenerInvite[] = []
   for (const key of await listKvKeys(kv, INVITE_PREFIX)) {
-    const roh = await kv.get(key);
-    if (!roh) continue;
-    let invite: Invite;
+    const roh = await kv.get(key)
+    if (!roh) continue
+    let invite: Invite
     try {
-      invite = JSON.parse(roh) as Invite;
-    } catch {
-      continue;
+      invite = JSON.parse(roh) as Invite
     }
-    offen.push({ code: key.slice(INVITE_PREFIX.length), ...invite });
+    catch {
+      continue
+    }
+    offen.push({ code: key.slice(INVITE_PREFIX.length), ...invite })
   }
-  offen.sort((a, b) => a.code.localeCompare(b.code));
-  return offen;
+  offen.sort((a, b) => a.code.localeCompare(b.code))
+  return offen
 }
 
 /**
@@ -216,30 +218,30 @@ export async function listInvites(kv: KVNamespace): Promise<OffenerInvite[]> {
  * existieren in diesem System nicht: ein Konto entsteht erst beim Einlösen.
  */
 export async function listKonten(kv: KVNamespace): Promise<Konto[]> {
-  const userIds = new Set<string>();
+  const userIds = new Set<string>()
   for (const provider of PROVIDER) {
     for (const key of await listKvKeys(kv, `${provider}:`)) {
-      const userId = await kv.get(key);
-      if (userId) userIds.add(userId);
+      const userId = await kv.get(key)
+      if (userId) userIds.add(userId)
     }
   }
 
-  const konten: Konto[] = [];
+  const konten: Konto[] = []
   for (const userId of userIds) {
-    konten.push({ userId, profil: await getProfil(kv, userId) });
+    konten.push({ userId, profil: await getProfil(kv, userId) })
   }
-  konten.sort((a, b) => a.userId.localeCompare(b.userId));
-  return konten;
+  konten.sort((a, b) => a.userId.localeCompare(b.userId))
+  return konten
 }
 
 export interface EinloesenEingabe {
-  code: string;
-  provider: Provider;
-  sub: string;
+  code: string
+  provider: Provider
+  sub: string
   /** Vorbelegung aus dem Provider bzw. vom Athleten bestätigt; leer ist erlaubt. */
-  anzeigename?: string;
+  anzeigename?: string
   /** Vom Provider mitgeliefert; leer ist erlaubt. */
-  email?: string;
+  email?: string
 }
 
 /**
@@ -249,9 +251,9 @@ export interface EinloesenEingabe {
  * die drei unterscheiden könnte, könnte Codes durchprobieren und aus der Antwort
  * etwas lernen.
  */
-export type EinloesenErgebnis =
-  | { ok: true; userId: string; profil: Profil }
-  | { ok: false; fehler: "unbekannt" };
+export type EinloesenErgebnis
+  = | { ok: true, userId: string, profil: Profil }
+    | { ok: false, fehler: 'unbekannt' }
 
 /**
  * Alle Identitäten, die auf `userId` zeigen — über beide Verfahren hinweg. Bewusst
@@ -263,13 +265,13 @@ async function findIdentitaeten(
   kv: KVNamespace,
   userId: string,
 ): Promise<string[]> {
-  const keys: string[] = [];
+  const keys: string[] = []
   for (const provider of PROVIDER) {
     for (const key of await listKvKeys(kv, `${provider}:`)) {
-      if ((await kv.get(key)) === userId) keys.push(key);
+      if ((await kv.get(key)) === userId) keys.push(key)
     }
   }
-  return keys;
+  return keys
 }
 
 /**
@@ -293,56 +295,57 @@ export async function einloesenInvite(
   kv: KVNamespace,
   eingabe: EinloesenEingabe,
 ): Promise<EinloesenErgebnis> {
-  const { code, provider, sub } = eingabe;
+  const { code, provider, sub } = eingabe
   if (!code || !sub) {
-    return { ok: false, fehler: "unbekannt" };
+    return { ok: false, fehler: 'unbekannt' }
   }
 
-  const roh = await kv.get(`${INVITE_PREFIX}${code}`);
+  const roh = await kv.get(`${INVITE_PREFIX}${code}`)
   if (!roh) {
-    return { ok: false, fehler: "unbekannt" };
+    return { ok: false, fehler: 'unbekannt' }
   }
 
-  let invite: Invite;
+  let invite: Invite
   try {
-    invite = JSON.parse(roh) as Invite;
-  } catch {
-    return { ok: false, fehler: "unbekannt" };
+    invite = JSON.parse(roh) as Invite
+  }
+  catch {
+    return { ok: false, fehler: 'unbekannt' }
   }
 
-  const userId = invite.userId || generateUserId();
-  const neuerKey = identitaetKey(provider, sub);
+  const userId = invite.userId || generateUserId()
+  const neuerKey = identitaetKey(provider, sub)
 
   // Die bisherigen Identitäten des Kontos werden **vor** dem Schreiben ermittelt,
   // damit die gerade geschriebene nicht gleich wieder mitgelöscht wird.
   const alteKeys = (await findIdentitaeten(kv, userId)).filter(
-    (key) => key !== neuerKey,
-  );
+    key => key !== neuerKey,
+  )
 
-  await kv.put(neuerKey, userId);
+  await kv.put(neuerKey, userId)
 
   const profil: Profil = {
-    anzeigename: eingabe.anzeigename?.trim() ?? "",
-    email: eingabe.email?.trim() ?? "",
+    anzeigename: eingabe.anzeigename?.trim() ?? '',
+    email: eingabe.email?.trim() ?? '',
     provider,
     sub,
-  };
-  await setProfil(kv, userId, profil);
+  }
+  await setProfil(kv, userId, profil)
 
   for (const key of alteKeys) {
-    await kv.delete(key);
+    await kv.delete(key)
   }
 
   // Der eingelöste Code ist verbraucht; die übrigen offenen Codes desselben Kontos
   // ebenfalls — sonst bliebe nach einem Verfahrenswechsel ein zweiter Schlüssel liegen.
-  await kv.delete(`${INVITE_PREFIX}${code}`);
+  await kv.delete(`${INVITE_PREFIX}${code}`)
   for (const offen of await listInvites(kv)) {
     if (offen.userId === userId) {
-      await kv.delete(`${INVITE_PREFIX}${offen.code}`);
+      await kv.delete(`${INVITE_PREFIX}${offen.code}`)
     }
   }
 
-  return { ok: true, userId, profil };
+  return { ok: true, userId, profil }
 }
 
 /**
@@ -359,22 +362,22 @@ export async function aktualisiereProfilBeimLogin(
   sub: string,
   email: string | undefined,
 ): Promise<Profil> {
-  const gelesen = await leseProfil(kv, userId);
-  const vorher = gelesen.zustand === "vorhanden" ? gelesen.profil : null;
+  const gelesen = await leseProfil(kv, userId)
+  const vorher = gelesen.zustand === 'vorhanden' ? gelesen.profil : null
 
   const profil: Profil = {
-    anzeigename: vorher?.anzeigename ?? "",
-    email: email?.trim() || vorher?.email || "",
+    anzeigename: vorher?.anzeigename ?? '',
+    email: email?.trim() || vorher?.email || '',
     provider,
     sub,
-  };
+  }
 
   // Über ein unlesbares Profil wird nicht geschrieben: Der Anzeigename steckt dort
   // vielleicht noch drin und ließe sich von Hand retten — überschrieben ist er weg.
   // Der Login selbst läuft trotzdem durch, er hängt an der Identität, nicht am Profil.
-  if (gelesen.zustand !== "unlesbar") {
-    await setProfil(kv, userId, profil);
+  if (gelesen.zustand !== 'unlesbar') {
+    await setProfil(kv, userId, profil)
   }
 
-  return profil;
+  return profil
 }

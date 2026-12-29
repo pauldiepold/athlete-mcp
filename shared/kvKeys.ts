@@ -17,12 +17,12 @@ export async function listKvKeys(
   kv: KVNamespace,
   prefix: string,
 ): Promise<string[]> {
-  const namen: string[] = [];
-  let cursor: string | undefined;
+  const namen: string[] = []
+  let cursor: string | undefined
   do {
-    const res = await kv.list({ prefix, cursor });
-    for (const { name } of res.keys) namen.push(name);
-    cursor = res.list_complete ? undefined : res.cursor;
-  } while (cursor);
-  return namen;
+    const res = await kv.list({ prefix, cursor })
+    for (const { name } of res.keys) namen.push(name)
+    cursor = res.list_complete ? undefined : res.cursor
+  } while (cursor)
+  return namen
 }

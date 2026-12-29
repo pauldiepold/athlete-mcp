@@ -67,7 +67,13 @@ const verlaeufeLink = computed(() => ({
 
     <div class="flex-1" />
 
-    <UButton :to="verlaeufeLink" color="neutral" variant="ghost" size="xs" class="shrink-0">
+    <UButton
+      :to="verlaeufeLink"
+      color="neutral"
+      variant="ghost"
+      size="xs"
+      class="shrink-0"
+    >
       Körperdaten<span class="hidden sm:inline">: {{ kw }}</span> ›
     </UButton>
   </div>

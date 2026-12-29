@@ -25,18 +25,18 @@
  * benutzt.
  */
 
-import { meldeErfolg, meldeFehler } from "../verbindungen";
-import type { Koerperdaten } from "./formatKoerperdaten";
-import { istRateLimit } from "./garminClient";
-import type { GarminClient } from "./garminClient";
-import { GarminKeyUngueltig } from "./garminZugang";
+import { meldeErfolg, meldeFehler } from '../verbindungen'
+import type { Koerperdaten } from './formatKoerperdaten'
+import { istRateLimit } from './garminClient'
+import type { GarminClient } from './garminClient'
+import { GarminKeyUngueltig } from './garminZugang'
 import {
   buildGarminClient,
   fetchKoerperdatenLive,
   garminFehlerMeldung,
   zeitraumStuecke,
-} from "./koerperdatenLive";
-import type { KoerperdatenStore } from "./koerperdatenReadThrough";
+} from './koerperdatenLive'
+import type { KoerperdatenStore } from './koerperdatenReadThrough'
 
 /**
  * Was ein Lauf erreicht hat — die Zahlen, aus denen die Aufrufer ihre jeweilige Form
@@ -45,37 +45,37 @@ import type { KoerperdatenStore } from "./koerperdatenReadThrough";
  */
 export interface HolLaufBilanz {
   /** Wie viele Tage dieser Lauf zu holen hatte. */
-  offen: number;
+  offen: number
   /** Wie viele davon im Archiv gelandet sind. */
-  geschrieben: number;
+  geschrieben: number
   /** Die Tage, deren Live-Abruf scheiterte. */
-  gescheitert: string[];
+  gescheitert: string[]
   /**
    * Gesetzt, wenn Garmin den Key abgelehnt hat — dann hilft kein zweiter Versuch, nur
    * ein neuer Key. Die Erstbefüllung über die Queue (Issue #78) hört deshalb auf,
    * statt den Monat zu wiederholen.
    */
-  keyAbgelehnt?: true;
+  keyAbgelehnt?: true
   /**
    * Gesetzt, wenn der letzte gescheiterte Abruf ein Rate-Limit (429) war. Die
    * Erstbefüllung schickt dann nicht auch noch die Aktivitäten in dasselbe Limit.
    */
-  rateLimit?: true;
+  rateLimit?: true
 }
 
 export interface HolLaufOptions {
-  kv: KVNamespace;
+  kv: KVNamespace
   /** Nur `upsert` — welche Tage offen sind, hat der Aufrufer schon entschieden. */
-  archiv: Pick<KoerperdatenStore, "upsert">;
-  userId: string;
+  archiv: Pick<KoerperdatenStore, 'upsert'>
+  userId: string
   /** Die zu holenden Tage, aufsteigend. Leer ist gültig: dann passiert nichts. */
-  tage: string[];
+  tage: string[]
   /**
    * Wie die Logzeilen dieses Laufs anfangen — „Cron Körperdaten" bzw. „Erstbefüllung".
    * In den Worker-Logs stehen beide Läufe nebeneinander; ohne das Etikett wäre nicht
    * zu sehen, welcher gerade klemmt.
    */
-  etikett: string;
+  etikett: string
   /**
    * Pause zwischen zwei **Stücken** (je bis zu 31 Tage, vier Abrufe). Seit ADR-0004
    * holt ein Stück einen ganzen Zeitraum; Cron und Erstbefüllung kommen heute mit einem
@@ -83,17 +83,17 @@ export interface HolLaufOptions {
    * Garmin ohne veröffentlichte Rate-Limits Luft bekommen. Sie gehört dem Aufrufer,
    * weil nur er weiß, ob ihm jemand zusieht.
    */
-  pauseMs?: number;
+  pauseMs?: number
   /**
    * Nur für Tests: der Weg zu Garmin, das Warten und die Log-Senken. Defaults sind der
    * echte Live-Pfad, ein echtes `setTimeout` und die Konsole — injiziert, damit ein
    * Testlauf weder Garmin anruft noch wirklich schläft.
    */
-  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
-  warte?: (ms: number) => Promise<void>;
-  log?: (nachricht: string) => void;
-  logFehler?: (nachricht: string) => void;
+  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>
+  warte?: (ms: number) => Promise<void>
+  log?: (nachricht: string) => void
+  logFehler?: (nachricht: string) => void
 }
 
 /**
@@ -122,64 +122,67 @@ export async function holeKoerperdatenTage({
   pauseMs = 0,
   buildClient = buildGarminClient,
   fetchLive = fetchKoerperdatenLive,
-  warte = (ms) => new Promise((r) => setTimeout(r, ms)),
+  warte = ms => new Promise(r => setTimeout(r, ms)),
   log = console.log,
   logFehler = console.error,
 }: HolLaufOptions): Promise<HolLaufBilanz> {
-  const client = await buildClient(kv, userId);
+  const client = await buildClient(kv, userId)
 
-  let geschrieben = 0;
-  const gescheitert: string[] = [];
-  let letzterFehler: unknown = null;
-  const stuecke = zeitraumStuecke(tage);
+  let geschrieben = 0
+  const gescheitert: string[] = []
+  let letzterFehler: unknown = null
+  const stuecke = zeitraumStuecke(tage)
 
   // Sequentiell: Garmin veröffentlicht keine Rate-Limits (ADR-0004).
   for (const [i, stueck] of stuecke.entries()) {
     if (letzterFehler instanceof GarminKeyUngueltig) {
-      gescheitert.push(...stueck.tage);
-      continue;
+      gescheitert.push(...stueck.tage)
+      continue
     }
-    if (i > 0 && pauseMs > 0) await warte(pauseMs);
+    if (i > 0 && pauseMs > 0) await warte(pauseMs)
 
-    let geholt: Map<string, Koerperdaten>;
+    let geholt: Map<string, Koerperdaten>
     try {
-      const daten = await fetchLive(client, stueck.start, stueck.end);
-      geholt = new Map(daten.map((d) => [d.date, d]));
-    } catch (err) {
-      letzterFehler = err;
-      gescheitert.push(...stueck.tage);
+      const daten = await fetchLive(client, stueck.start, stueck.end)
+      geholt = new Map(daten.map(d => [d.date, d]))
+    }
+    catch (err) {
+      letzterFehler = err
+      gescheitert.push(...stueck.tage)
       logFehler(
         `${etikett} ${userId} ${stueck.start}–${stueck.end}: ${(err as Error).message}`,
-      );
-      continue;
+      )
+      continue
     }
 
     // Geschrieben werden nur die gebrauchten Tage — ein mitgeholter, schon
     // archivierter Tag bleibt, wie er ist.
     for (const date of stueck.tage) {
-      const daten = geholt.get(date);
+      const daten = geholt.get(date)
       try {
-        if (!daten) throw new Error("fehlt in der Antwort");
-        await archiv.upsert(userId, date, daten);
-        geschrieben++;
-      } catch (err) {
-        gescheitert.push(date);
-        logFehler(`${etikett} ${userId} ${date}: ${(err as Error).message}`);
+        if (!daten) throw new Error('fehlt in der Antwort')
+        await archiv.upsert(userId, date, daten)
+        geschrieben++
+      }
+      catch (err) {
+        gescheitert.push(date)
+        logFehler(`${etikett} ${userId} ${date}: ${(err as Error).message}`)
       }
     }
   }
 
   if (geschrieben > 0) {
-    await meldeErfolg(kv, userId, "garmin");
-  } else if (gescheitert.length > 0) {
-    await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(letzterFehler));
+    await meldeErfolg(kv, userId, 'garmin')
+  }
+  else if (gescheitert.length > 0) {
+    await meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(letzterFehler))
   }
 
   log(
-    `${etikett} ${userId}: ${tage.length} offen, ${geschrieben} geschrieben, ` +
-      `${gescheitert.length} gescheitert` +
-      (gescheitert.length ? ` (${gescheitert.join(", ")})` : ""),
-  );
+    `${etikett} ${userId}: ${tage.length} offen, ${geschrieben} geschrieben, `
+    + `${gescheitert.length} gescheitert`
+    + (gescheitert.length ? ` (${gescheitert.join(', ')})` : ''),
+  )
 
   return {
     offen: tage.length,
@@ -187,5 +190,5 @@ export async function holeKoerperdatenTage({
     gescheitert,
     ...(letzterFehler instanceof GarminKeyUngueltig ? { keyAbgelehnt: true as const } : {}),
     ...(istRateLimit(letzterFehler) ? { rateLimit: true as const } : {}),
-  };
+  }
 }

@@ -10,31 +10,30 @@
  * Voraussetzung: `npx wrangler login`.
  */
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 /**
  * Woher die Binding-Namen aufgelöst werden. Umgebung und Datei sind fest: Die CLIs
  * arbeiten auf Staging, nie auf der Produktion, und haben bewusst keinen Schalter dafür.
  */
-const UMGEBUNG = "staging";
-const WRANGLER_CONFIG = "wrangler.jsonc";
+const UMGEBUNG = 'staging'
+const WRANGLER_CONFIG = 'wrangler.jsonc'
 
 /** Ein wrangler-Aufruf; stdout kommt zurück, stderr wird für die Fehlerprüfung mitgelesen. */
 function wrangler(args: string[]): string {
-  return execFileSync("npx", ["wrangler", ...args, "--config", WRANGLER_CONFIG, "--env", UMGEBUNG], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  return execFileSync('npx', ['wrangler', ...args, '--config', WRANGLER_CONFIG, '--env', UMGEBUNG], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
 }
 
 /** Der 404-Fall von `kv key get` — ein fehlender Key ist kein Fehler, sondern `null`. */
 function istNichtGefunden(err: unknown): boolean {
-  const stderr = (err as { stderr?: string }).stderr ?? "";
-  return stderr.includes("404: Not Found");
+  const stderr = (err as { stderr?: string }).stderr ?? ''
+  return stderr.includes('404: Not Found')
 }
 
 /**
@@ -44,52 +43,54 @@ function istNichtGefunden(err: unknown): boolean {
  * hält den Cache aktuell, damit ein neu getauschtes Token mitten im Lauf greift.
  */
 class RemoteKv {
-  private readonly cache = new Map<string, string | null>();
+  private readonly cache = new Map<string, string | null>()
 
   constructor(private readonly binding: string) {}
 
-  async get(key: string, type?: "text" | "json"): Promise<unknown> {
-    const raw = this.read(key);
-    if (raw === null) return null;
-    return type === "json" ? JSON.parse(raw) : raw;
+  async get(key: string, type?: 'text' | 'json'): Promise<unknown> {
+    const raw = this.read(key)
+    if (raw === null) return null
+    return type === 'json' ? JSON.parse(raw) : raw
   }
 
   async put(key: string, value: string): Promise<void> {
     // Wert über eine temporäre Datei statt über argv: hier stehen Garmin-Tokens
     // drin, die in keiner Prozessliste auftauchen sollen.
-    const dir = mkdtempSync(join(tmpdir(), "athlete-kv-"));
-    const file = join(dir, "kv.json");
+    const dir = mkdtempSync(join(tmpdir(), 'athlete-kv-'))
+    const file = join(dir, 'kv.json')
     try {
-      writeFileSync(file, JSON.stringify([{ key, value }]), { mode: 0o600 });
-      wrangler(["kv", "bulk", "put", file, "--binding", this.binding, "--remote"]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+      writeFileSync(file, JSON.stringify([{ key, value }]), { mode: 0o600 })
+      wrangler(['kv', 'bulk', 'put', file, '--binding', this.binding, '--remote'])
     }
-    this.cache.set(key, value);
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+    this.cache.set(key, value)
   }
 
   private read(key: string): string | null {
-    const gecacht = this.cache.get(key);
-    if (gecacht !== undefined) return gecacht;
+    const gecacht = this.cache.get(key)
+    if (gecacht !== undefined) return gecacht
 
-    let value: string | null;
+    let value: string | null
     try {
       value = wrangler([
-        "kv",
-        "key",
-        "get",
+        'kv',
+        'key',
+        'get',
         key,
-        "--binding",
+        '--binding',
         this.binding,
-        "--remote",
-        "--text",
-      ]).replace(/\n$/, "");
-    } catch (err) {
-      if (!istNichtGefunden(err)) throw err;
-      value = null;
+        '--remote',
+        '--text',
+      ]).replace(/\n$/, '')
     }
-    this.cache.set(key, value);
-    return value;
+    catch (err) {
+      if (!istNichtGefunden(err)) throw err
+      value = null
+    }
+    this.cache.set(key, value)
+    return value
   }
 }
 
@@ -99,27 +100,27 @@ class RemoteKv {
  * Ersetzung falsch; die Abfragen des Archivs tun das nicht.
  */
 function inlineParams(sql: string, params: unknown[]): string {
-  let i = 0;
+  let i = 0
   const inlined = sql.replace(/\?/g, () => {
     if (i >= params.length) {
-      throw new Error(`Zu wenige Parameter für: ${sql}`);
+      throw new Error(`Zu wenige Parameter für: ${sql}`)
     }
-    return literal(params[i++]);
-  });
+    return literal(params[i++])
+  })
   if (i !== params.length) {
-    throw new Error(`${params.length - i} Parameter zu viel für: ${sql}`);
+    throw new Error(`${params.length - i} Parameter zu viel für: ${sql}`)
   }
-  return inlined;
+  return inlined
 }
 
 function literal(value: unknown): string {
-  if (value === null || value === undefined) return "NULL";
-  if (typeof value === "boolean") return value ? "1" : "0";
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error(`Kein SQL-Literal: ${value}`);
-    return String(value);
+  if (value === null || value === undefined) return 'NULL'
+  if (typeof value === 'boolean') return value ? '1' : '0'
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error(`Kein SQL-Literal: ${value}`)
+    return String(value)
   }
-  return `'${String(value).replace(/'/g, "''")}'`;
+  return `'${String(value).replace(/'/g, '\'\'')}'`
 }
 
 /** Ein vorbereitetes Statement; `bind` liefert eine neue Instanz mit Parametern. */
@@ -131,37 +132,37 @@ class RemoteD1Statement {
   ) {}
 
   bind(...params: unknown[]): RemoteD1Statement {
-    return new RemoteD1Statement(this.database, this.sql, params);
+    return new RemoteD1Statement(this.database, this.sql, params)
   }
 
   async first<T>(): Promise<T | null> {
-    return (this.execute()[0] as T) ?? null;
+    return (this.execute()[0] as T) ?? null
   }
 
-  async all<T>(): Promise<{ results: T[]; success: boolean }> {
-    return { results: this.execute() as T[], success: true };
+  async all<T>(): Promise<{ results: T[], success: boolean }> {
+    return { results: this.execute() as T[], success: true }
   }
 
   async run(): Promise<{ success: boolean }> {
-    this.execute();
-    return { success: true };
+    this.execute()
+    return { success: true }
   }
 
   private execute(): Record<string, unknown>[] {
     const stdout = wrangler([
-      "d1",
-      "execute",
+      'd1',
+      'execute',
       this.database,
-      "--remote",
-      "--json",
-      "-y",
-      "--command",
+      '--remote',
+      '--json',
+      '-y',
+      '--command',
       inlineParams(this.sql, this.params),
-    ]);
+    ])
     const antwort = JSON.parse(stdout) as {
-      results?: Record<string, unknown>[];
-    }[];
-    return antwort[0]?.results ?? [];
+      results?: Record<string, unknown>[]
+    }[]
+    return antwort[0]?.results ?? []
   }
 }
 
@@ -169,16 +170,16 @@ class RemoteD1 {
   constructor(private readonly database: string) {}
 
   prepare(sql: string): RemoteD1Statement {
-    return new RemoteD1Statement(this.database, sql);
+    return new RemoteD1Statement(this.database, sql)
   }
 }
 
 /** Die echte SESSION_KV, als `KVNamespace` verwendbar. */
-export function remoteKv(binding = "SESSION_KV"): KVNamespace {
-  return new RemoteKv(binding) as unknown as KVNamespace;
+export function remoteKv(binding = 'SESSION_KV'): KVNamespace {
+  return new RemoteKv(binding) as unknown as KVNamespace
 }
 
 /** Die echte ATHLETE_DB, als `D1Database` verwendbar. */
-export function remoteD1(binding = "ATHLETE_DB"): D1Database {
-  return new RemoteD1(binding) as unknown as D1Database;
+export function remoteD1(binding = 'ATHLETE_DB'): D1Database {
+  return new RemoteD1(binding) as unknown as D1Database
 }

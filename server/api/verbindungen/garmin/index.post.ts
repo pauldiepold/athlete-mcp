@@ -39,7 +39,8 @@ export default defineEventHandler(async (event) => {
   let token
   try {
     token = await tauscheToken(eingabe.data.key)
-  } catch (err) {
+  }
+  catch (err) {
     // Die rohe Meldung bleibt im Log. Der Athlet bekommt den Satz, der zu seiner Lage
     // passt: „prüf deinen Key" auf eine Störung bei Garmin zu antworten, schickt ihn
     // auf die Suche nach einem Fehler, den er nicht hat.
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
       400,
       err instanceof GarminKeyUngueltig
         ? 'Garmin hat diesen Key nicht angenommen. Prüf, ob du ihn vollständig kopiert '
-          + 'hast — und ob er in Garmin Connect noch aktiv ist.'
+        + 'hast — und ob er in Garmin Connect noch aktiv ist.'
         : 'Garmin war gerade nicht erreichbar. Bitte versuch es gleich noch einmal.',
     )
   }
@@ -67,7 +68,8 @@ export default defineEventHandler(async (event) => {
   // Key ist schon gespeichert, und das Wiederholen ist ein Knopf weiter unten.
   try {
     await stosseErstbefuellungAn(userId, env)
-  } catch (err) {
+  }
+  catch (err) {
     console.error(`Erstbefüllung ${userId} nicht angestoßen:`, err)
   }
 

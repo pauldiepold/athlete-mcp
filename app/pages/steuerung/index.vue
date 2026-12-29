@@ -33,23 +33,47 @@ const altOben = computed(() => !!data.value?.legacy && (data.value.imUmzug || !h
         <MarkdownPreview :source="data!.legacy!" />
       </template>
 
-      <section v-for="g in data?.gruppen ?? []" :key="g.gruppe" class="flex flex-col gap-2">
-        <h2 class="text-lg font-semibold">{{ g.gruppe }}</h2>
-        <BuchEintrag v-for="e in g.geltend" :key="e.eintrag.id" :eintrag="e" />
+      <section
+        v-for="g in data?.gruppen ?? []"
+        :key="g.gruppe"
+        class="flex flex-col gap-2"
+      >
+        <h2 class="text-lg font-semibold">
+          {{ g.gruppe }}
+        </h2>
+        <BuchEintrag
+          v-for="e in g.geltend"
+          :key="e.eintrag.id"
+          :eintrag="e"
+        />
         <details v-if="g.frueher.length > 0">
-          <summary class="cursor-pointer text-sm text-muted">Gilt nicht mehr ({{ g.frueher.length }})</summary>
+          <summary class="cursor-pointer text-sm text-muted">
+            Gilt nicht mehr ({{ g.frueher.length }})
+          </summary>
           <div class="mt-2 flex flex-col gap-2 opacity-80">
-            <BuchEintrag v-for="e in g.frueher" :key="e.eintrag.id" :eintrag="e" />
+            <BuchEintrag
+              v-for="e in g.frueher"
+              :key="e.eintrag.id"
+              :eintrag="e"
+            />
           </div>
         </details>
       </section>
 
       <details v-if="data?.legacy && !altOben">
-        <summary class="cursor-pointer text-sm text-muted">Grundlagen im bisherigen Format</summary>
-        <MarkdownPreview :source="data.legacy" class="mt-2" />
+        <summary class="cursor-pointer text-sm text-muted">
+          Grundlagen im bisherigen Format
+        </summary>
+        <MarkdownPreview
+          :source="data.legacy"
+          class="mt-2"
+        />
       </details>
 
-      <p v-if="!data?.legacy && !hatEintraege" class="text-muted italic">
+      <p
+        v-if="!data?.legacy && !hatEintraege"
+        class="text-muted italic"
+      >
         Noch keine Grundlagen. Sie entstehen im Chat mit Claude.
       </p>
     </UContainer>

@@ -69,10 +69,10 @@ export default defineEventHandler(async (event) => {
     steuerungsWochen,
   )
 
-  const gefiltert = kw !== undefined ? aggregate.filter((w) => w.kw === kw) : aggregate
+  const gefiltert = kw !== undefined ? aggregate.filter(w => w.kw === kw) : aggregate
 
   const zeilen = await wochenZeilen(env.ATHLETE_DB, userId, gefiltert.filter(w => w.hatSteuerungseintrag).map(w => w.kw))
-  const wochen = gefiltert.map((woche) => ({
+  const wochen = gefiltert.map(woche => ({
     ...woche,
     auszug: woche.hatSteuerungseintrag ? (zeilen.get(woche.kw) ?? '') : null,
   }))

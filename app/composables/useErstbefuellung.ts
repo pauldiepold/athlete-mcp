@@ -124,14 +124,16 @@ export function useErstbefuellung({ takt, ziehtNach }: ErstbefuellungOptionen = 
       }
 
       await refresh()
-    } catch (e) {
+    }
+    catch (e) {
       // Die Route schreibt ihre Meldungen für den Athleten (etwa „Verbinde zuerst
       // Garmin"); nur wenn keine ankommt, steht hier eine eigene.
       fehler.value = fehlerMeldung(
         e,
         'Das Holen hat nicht geklappt. Bitte versuch es noch einmal.',
       )
-    } finally {
+    }
+    finally {
       laeuftAn.value = false
     }
   }

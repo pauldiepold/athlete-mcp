@@ -60,13 +60,23 @@ const knopf = computed(() => {
 <template>
   <UCard>
     <template #header>
-      <h2 class="font-semibold">Noch keine Körperdaten</h2>
+      <h2 class="font-semibold">
+        Noch keine Körperdaten
+      </h2>
     </template>
 
     <!-- Nach einem Fehlschlag bleibt die Karte stehen und zeigt statt ihres Textes die
          Meldung — dort, wo der Athlet gerade hingedrückt hat. -->
-    <p class="text-sm text-muted">{{ fehler ?? text }}</p>
+    <p class="text-sm text-muted">
+      {{ fehler ?? text }}
+    </p>
 
-    <UButton class="mt-4" :loading="laeuftAn" @click="anstossen">{{ knopf }}</UButton>
+    <UButton
+      class="mt-4"
+      :loading="laeuftAn"
+      @click="anstossen"
+    >
+      {{ knopf }}
+    </UButton>
   </UCard>
 </template>

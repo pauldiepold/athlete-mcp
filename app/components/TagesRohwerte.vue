@@ -91,18 +91,37 @@ function formatiere(wert: Wert): string {
 <template>
   <div class="space-y-4">
     <div class="grid gap-4 sm:grid-cols-2">
-      <section v-for="block in aufteilung.bloecke" :key="block.name">
-        <h3 class="mb-1 font-mono text-xs text-dimmed">{{ block.name }}</h3>
+      <section
+        v-for="block in aufteilung.bloecke"
+        :key="block.name"
+      >
+        <h3 class="mb-1 font-mono text-xs text-dimmed">
+          {{ block.name }}
+        </h3>
 
-        <p v-if="block.zeilen === null" class="text-sm text-muted">
+        <p
+          v-if="block.zeilen === null"
+          class="text-sm text-muted"
+        >
           Für diesen Tag nicht archiviert.
         </p>
 
-        <table v-else class="w-full text-left text-xs">
+        <table
+          v-else
+          class="w-full text-left text-xs"
+        >
           <tbody>
-            <tr v-for="zeile in block.zeilen" :key="zeile.feld" class="border-t border-default">
-              <td class="py-1 pr-2 font-mono text-dimmed">{{ zeile.feld }}</td>
-              <td class="py-1 text-right tabular-nums">{{ formatiere(zeile.wert) }}</td>
+            <tr
+              v-for="zeile in block.zeilen"
+              :key="zeile.feld"
+              class="border-t border-default"
+            >
+              <td class="py-1 pr-2 font-mono text-dimmed">
+                {{ zeile.feld }}
+              </td>
+              <td class="py-1 text-right tabular-nums">
+                {{ formatiere(zeile.wert) }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -112,14 +131,25 @@ function formatiere(wert: Wert): string {
     <!-- Die Listen (Readings, Ereignisse) in voller Breite: hier steht jedes Feld
          jedes Eintrags, auch die, die auf der Achse oben keinen Platz haben.
          Schmale Geräte scrollen die Tabelle für sich, statt die Seite zu sprengen. -->
-    <section v-for="liste in aufteilung.listen" :key="liste.name">
-      <h3 class="mb-1 font-mono text-xs text-dimmed">{{ liste.name }}</h3>
+    <section
+      v-for="liste in aufteilung.listen"
+      :key="liste.name"
+    >
+      <h3 class="mb-1 font-mono text-xs text-dimmed">
+        {{ liste.name }}
+      </h3>
 
-      <p v-if="!liste.zeilen.length" class="text-sm text-muted">
+      <p
+        v-if="!liste.zeilen.length"
+        class="text-sm text-muted"
+      >
         Für diesen Tag nicht archiviert.
       </p>
 
-      <div v-else class="overflow-x-auto">
+      <div
+        v-else
+        class="overflow-x-auto"
+      >
         <table class="w-full min-w-max text-left text-xs">
           <thead class="text-dimmed">
             <tr>
@@ -127,16 +157,24 @@ function formatiere(wert: Wert): string {
                 v-for="spalte in liste.spalten"
                 :key="spalte"
                 class="py-1 pr-3 font-mono font-normal"
-              >{{ spalte }}</th>
+              >
+                {{ spalte }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(zeile, i) in liste.zeilen" :key="i" class="border-t border-default">
+            <tr
+              v-for="(zeile, i) in liste.zeilen"
+              :key="i"
+              class="border-t border-default"
+            >
               <td
                 v-for="spalte in liste.spalten"
                 :key="spalte"
                 class="py-1 pr-3 tabular-nums"
-              >{{ formatiere(zeile[spalte]) }}</td>
+              >
+                {{ formatiere(zeile[spalte]) }}
+              </td>
             </tr>
           </tbody>
         </table>

@@ -44,17 +44,25 @@ const text = (wert: number | null, stellen = 0, einheit = '') =>
 <template>
   <UCard :ui="{ body: 'p-3 sm:p-4' }">
     <template #header>
-      <h2 class="text-sm font-medium sm:text-base">Wochen</h2>
+      <h2 class="text-sm font-medium sm:text-base">
+        Wochen
+      </h2>
       <p class="mt-0.5 text-xs text-muted">
         Ein Klick auf die Kalenderwoche zeigt oben genau ihre sieben Tage.
       </p>
     </template>
 
-    <p v-if="absteigend.length === 0" class="text-sm text-muted italic">
+    <p
+      v-if="absteigend.length === 0"
+      class="text-sm text-muted italic"
+    >
       Noch keine Woche mit Körperdaten oder Eintrag im Trainingsbuch.
     </p>
 
-    <ul v-else class="divide-y divide-default">
+    <ul
+      v-else
+      class="divide-y divide-default"
+    >
       <li
         v-for="woche in absteigend"
         :key="woche.kw"
@@ -77,8 +85,12 @@ const text = (wert: number | null, stellen = 0, einheit = '') =>
         </div>
 
         <p class="min-w-0 flex-1 truncate text-sm text-dimmed">
-          <template v-if="woche.auszug">{{ woche.auszug }}</template>
-          <template v-else-if="!woche.hatSteuerungseintrag">Kein Eintrag im Trainingsbuch</template>
+          <template v-if="woche.auszug">
+            {{ woche.auszug }}
+          </template>
+          <template v-else-if="!woche.hatSteuerungseintrag">
+            Kein Eintrag im Trainingsbuch
+          </template>
         </p>
 
         <ULink

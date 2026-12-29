@@ -47,7 +47,8 @@ async function fertig() {
   stand.value = 'aktualisiert'
   try {
     await props.aktualisieren()
-  } finally {
+  }
+  finally {
     // Auch wenn das Nachziehen scheitert, ist die Verbindung hergestellt — der Weg
     // zurück ins Formular wäre eine Lüge über etwas, das der Server längst gespeichert
     // hat. Was der Zustand oben zeigt, holt der Abfrage-Takt der Startseite nach.
@@ -81,7 +82,10 @@ function nochEinmal() {
     v-else-if="stand === 'aktualisiert'"
     class="flex items-center gap-2 rounded-lg border border-default p-4"
   >
-    <UIcon name="i-lucide-loader-circle" class="size-5 shrink-0 animate-spin" />
+    <UIcon
+      name="i-lucide-loader-circle"
+      class="size-5 shrink-0 animate-spin"
+    />
     <p>Geschafft — wir schließen die Verbindung gerade ab.</p>
   </div>
 

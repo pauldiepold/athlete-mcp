@@ -35,12 +35,14 @@ async function einloesen() {
     // Die Session steht jetzt — voll neu laden statt clientseitig zu navigieren, damit
     // jede Fläche mit der frischen Session rendert.
     await navigateTo(redirectTo, { external: true })
-  } catch (e) {
+  }
+  catch (e) {
     fehler.value = fehlerMeldung(
       e,
       'Das Einlösen hat nicht geklappt. Bitte versuch es noch einmal.',
     )
-  } finally {
+  }
+  finally {
     sendet.value = false
   }
 }
@@ -58,24 +60,40 @@ useHead({ title: 'Einladungscode' })
              sondern der Weg zurück zur Anmeldung: Wer hier direkt hereinstolpert,
              hat schlicht den ersten Schritt nicht gemacht. -->
         <template v-if="keinLogin">
-          <h1 class="text-xl font-semibold">Erst anmelden</h1>
+          <h1 class="text-xl font-semibold">
+            Erst anmelden
+          </h1>
           <p class="mt-2 text-sm text-muted">
             Um einen Einladungscode einzulösen, meld dich zuerst mit Google oder Apple an.
           </p>
-          <UButton class="mt-6" to="/" block color="neutral" variant="subtle">
+          <UButton
+            class="mt-6"
+            to="/"
+            block
+            color="neutral"
+            variant="subtle"
+          >
             Zur Anmeldung
           </UButton>
         </template>
 
         <template v-else>
-          <h1 class="text-xl font-semibold">Fast geschafft</h1>
+          <h1 class="text-xl font-semibold">
+            Fast geschafft
+          </h1>
           <p class="mt-2 text-sm text-muted">
             Du bist mit {{ verfahren }} angemeldet. Für dein Konto brauchst du einmalig
             einen Einladungscode von der Person, die dich eingeladen hat.
           </p>
 
-          <form class="mt-8 flex flex-col gap-4" @submit.prevent="einloesen">
-            <UFormField label="Einladungscode" required>
+          <form
+            class="mt-8 flex flex-col gap-4"
+            @submit.prevent="einloesen"
+          >
+            <UFormField
+              label="Einladungscode"
+              required
+            >
               <UInput
                 v-model="code"
                 autofocus
@@ -90,7 +108,11 @@ useHead({ title: 'Einladungscode' })
               label="Anzeigename"
               help="So wirst du begrüßt. Später jederzeit änderbar."
             >
-              <UInput v-model="anzeigename" placeholder="Dein Name" class="w-full" />
+              <UInput
+                v-model="anzeigename"
+                placeholder="Dein Name"
+                class="w-full"
+              />
             </UFormField>
 
             <UAlert
@@ -101,7 +123,13 @@ useHead({ title: 'Einladungscode' })
               :description="fehler"
             />
 
-            <UButton type="submit" block size="lg" :loading="sendet" :disabled="!code.trim()">
+            <UButton
+              type="submit"
+              block
+              size="lg"
+              :loading="sendet"
+              :disabled="!code.trim()"
+            >
               Code einlösen
             </UButton>
           </form>

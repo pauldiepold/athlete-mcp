@@ -21,14 +21,10 @@ import type { ErstbefuellungLauf } from './garmin/erstbefuellung'
  * daran, und die ist in einer Vue-Template-Kette nicht prüfbar.
  */
 export type StartseitenZustand
-  = /** Ohne Garmin gibt es nichts zu zeigen — der Weg führt in die Einstellungen. */
-  | 'nicht-verbunden'
-  /** Die Erstbefüllung holt gerade; was schon da ist, wird trotzdem gezeigt. */
-  | 'laeuft'
-  /** Verbunden, aber leer und kein Lauf — der Athlet kann das Holen anstoßen. */
-  | 'keine-daten'
-  /** Der Normalfall: Verläufe. */
-  | 'daten'
+  = 'nicht-verbunden' // Ohne Garmin gibt es nichts zu zeigen — der Weg führt in die Einstellungen.
+    | 'laeuft' // Die Erstbefüllung holt gerade; was schon da ist, wird trotzdem gezeigt.
+    | 'keine-daten' // Verbunden, aber leer und kein Lauf — der Athlet kann das Holen anstoßen.
+    | 'daten' // Der Normalfall: Verläufe.
 
 export interface StartseitenEingaben {
   garminVerbunden: boolean

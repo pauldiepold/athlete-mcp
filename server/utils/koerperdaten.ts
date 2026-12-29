@@ -11,7 +11,7 @@ import { KoerperdatenArchive } from '#shared/garmin/koerperdatenArchive'
 // Sache der Read-through-Orchestrierung hinter den MCP-Tools (Garmin-ADR-0002).
 export async function resolveKoerperdaten(
   event: H3Event,
-): Promise<{ userId: string; archiv: KoerperdatenArchive }> {
+): Promise<{ userId: string, archiv: KoerperdatenArchive }> {
   const { userId, env } = await resolveAthlet(event)
 
   return { userId, archiv: new KoerperdatenArchive(env.ATHLETE_DB) }

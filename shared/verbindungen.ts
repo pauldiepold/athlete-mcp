@@ -23,26 +23,26 @@
  * typecheckt. `shared/` bleibt Domänen-Bibliothek ohne Framework-Bezug.
  */
 
-import { leseGarminEintrag, leseGarminZugang, schreibeGarminZugang } from "./garmin/garminZugang";
-import type { GarminZugang } from "./garmin/garminZugang";
-import { istAbgelaufen, keyAbgelaufenAm } from "./garmin/keyAblauf";
+import { leseGarminEintrag, leseGarminZugang, schreibeGarminZugang } from './garmin/garminZugang'
+import type { GarminZugang } from './garmin/garminZugang'
+import { istAbgelaufen, keyAbgelaufenAm } from './garmin/keyAblauf'
 
 /** Die Datenquellen, zu denen ein Athlet eine Verbindung herstellt. */
-export type Datenquelle = "finalsurge" | "garmin";
+export type Datenquelle = 'finalsurge' | 'garmin'
 
-export const DATENQUELLEN: readonly Datenquelle[] = ["finalsurge", "garmin"];
+export const DATENQUELLEN: readonly Datenquelle[] = ['finalsurge', 'garmin']
 
 /** Wie die Datenquellen in der Oberfläche und in Tool-Antworten heißen. */
 export const DATENQUELLE_NAMEN: Record<Datenquelle, string> = {
-  finalsurge: "Final Surge",
-  garmin: "Garmin",
-};
+  finalsurge: 'Final Surge',
+  garmin: 'Garmin',
+}
 
 /**
  * `fehlt` — nie eingerichtet. `verbunden` — eingerichtet und zuletzt tragfähig.
  * `kaputt` — eingerichtet, aber der letzte echte Aufruf ist gescheitert.
  */
-export type VerbindungsZustand = "fehlt" | "verbunden" | "kaputt";
+export type VerbindungsZustand = 'fehlt' | 'verbunden' | 'kaputt'
 
 /**
  * Der Fehler-Marker einer kaputten Verbindung. `meldung` ist **für den Athleten**
@@ -50,30 +50,30 @@ export type VerbindungsZustand = "fehlt" | "verbunden" | "kaputt";
  * gehören nicht hinein.
  */
 export interface FehlerMarker {
-  meldung: string;
+  meldung: string
   /** ISO-Zeitstempel des gescheiterten Aufrufs. */
-  seit: string;
+  seit: string
 }
 
 /** Eine Verbindung, wie die Oberfläche sie zeigt. */
 export interface Verbindung {
-  quelle: Datenquelle;
-  name: string;
-  zustand: VerbindungsZustand;
+  quelle: Datenquelle
+  name: string
+  zustand: VerbindungsZustand
   /** Nur bei `kaputt` gesetzt. */
-  meldung: string | null;
-  seit: string | null;
+  meldung: string | null
+  seit: string | null
   /**
    * Nur bei Garmin: wann der hinterlegte Key abläuft (ISO). Die Startseite erinnert
    * daran ab `ABLAUF_HINWEIS_TAGE` vorher (ADR-0004); sonst `null`.
    */
-  ablauf: string | null;
+  ablauf: string | null
   /**
    * Nur bei Garmin: Im KV liegt noch ein Login von **vor dem Umstieg** auf den Personal
    * API Key (Issue #82). Die Verbindung ist dann `fehlt` wie bei jemandem, der nie
    * verbunden hat — aber die Einstellungen erklären ihm, warum er neu verbinden muss.
    */
-  vorUmstieg: boolean;
+  vorUmstieg: boolean
 }
 
 /**
@@ -90,29 +90,29 @@ export interface Verbindung {
  */
 export const FEHLER_MELDUNG: Record<Datenquelle, string> = {
   finalsurge:
-    "Der letzte Abruf bei Final Surge ist gescheitert. Vermutlich stimmen die " +
-    "Zugangsdaten nicht mehr — bitte verbinde Final Surge neu.",
+    'Der letzte Abruf bei Final Surge ist gescheitert. Vermutlich stimmen die '
+    + 'Zugangsdaten nicht mehr — bitte verbinde Final Surge neu.',
   garmin:
-    "Der letzte Abruf bei Garmin ist gescheitert. Wir versuchen es beim nächsten " +
-    "Abruf von selbst wieder — hält das an, hinterlege deinen Personal API Key neu.",
-};
+    'Der letzte Abruf bei Garmin ist gescheitert. Wir versuchen es beim nächsten '
+    + 'Abruf von selbst wieder — hält das an, hinterlege deinen Personal API Key neu.',
+}
 
 /** Der Satz für einen Key, dessen von uns gerechnetes Ablaufdatum vorbei ist. */
 export function garminKeyAbgelaufen(ablauf: string): string {
   return (
-    `Dein Personal API Key für Garmin ist ${keyAbgelaufenAm(ablauf)}. ` +
-    "Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier."
-  );
+    `Dein Personal API Key für Garmin ist ${keyAbgelaufenAm(ablauf)}. `
+    + 'Bitte lege in Garmin Connect einen neuen an und hinterlege ihn hier.'
+  )
 }
 
 /** Der KV-Eintrag, dessen Vorhandensein „verbunden" bedeutet. */
 export function verbindungsKey(userId: string, quelle: Datenquelle): string {
-  return `user:${userId}:${quelle}`;
+  return `user:${userId}:${quelle}`
 }
 
 /** Der KV-Eintrag des Fehler-Markers. */
 export function fehlerKey(userId: string, quelle: Datenquelle): string {
-  return `user:${userId}:${quelle}:fehler`;
+  return `user:${userId}:${quelle}:fehler`
 }
 
 /**
@@ -130,14 +130,14 @@ export function verbindungsZustand(
   userId: string,
   vorhandeneKeys: Iterable<string>,
   marker: Partial<Record<Datenquelle, FehlerMarker | null>> = {},
-  garmin: { ablauf: string | null; vorUmstieg?: boolean; jetzt?: Date } = { ablauf: null },
+  garmin: { ablauf: string | null, vorUmstieg?: boolean, jetzt?: Date } = { ablauf: null },
 ): Verbindung[] {
-  const keys = new Set(vorhandeneKeys);
-  const jetzt = garmin.jetzt ?? new Date();
+  const keys = new Set(vorhandeneKeys)
+  const jetzt = garmin.jetzt ?? new Date()
 
   return DATENQUELLEN.map((quelle) => {
-    const eingerichtet = keys.has(verbindungsKey(userId, quelle));
-    const ablauf = eingerichtet && quelle === "garmin" ? garmin.ablauf : null;
+    const eingerichtet = keys.has(verbindungsKey(userId, quelle))
+    const ablauf = eingerichtet && quelle === 'garmin' ? garmin.ablauf : null
 
     // Ein abgelaufener Key ist kaputt, ohne dass ein Aufruf scheitern musste: Wir
     // kennen das Datum selbst. Er schlägt einen älteren Marker, weil seine Aufgabe
@@ -147,18 +147,18 @@ export function verbindungsZustand(
       ? null
       : ablauf && istAbgelaufen(ablauf, jetzt)
         ? { meldung: garminKeyAbgelaufen(ablauf), seit: ablauf }
-        : (marker[quelle] ?? null);
+        : (marker[quelle] ?? null)
 
     return {
       quelle,
       name: DATENQUELLE_NAMEN[quelle],
-      zustand: !eingerichtet ? "fehlt" : fehler ? "kaputt" : "verbunden",
+      zustand: !eingerichtet ? 'fehlt' : fehler ? 'kaputt' : 'verbunden',
       meldung: fehler?.meldung ?? null,
       seit: fehler?.seit ?? null,
       ablauf,
-      vorUmstieg: quelle === "garmin" && !eingerichtet && (garmin.vorUmstieg ?? false),
-    };
-  });
+      vorUmstieg: quelle === 'garmin' && !eingerichtet && (garmin.vorUmstieg ?? false),
+    }
+  })
 }
 
 /** Ein einzelner Fehler-Marker aus dem KV; unlesbares gilt als keiner. */
@@ -167,12 +167,13 @@ async function leseMarker(
   userId: string,
   quelle: Datenquelle,
 ): Promise<FehlerMarker | null> {
-  const roh = await kv.get(fehlerKey(userId, quelle));
-  if (!roh) return null;
+  const roh = await kv.get(fehlerKey(userId, quelle))
+  if (!roh) return null
   try {
-    return JSON.parse(roh) as FehlerMarker;
-  } catch {
-    return null;
+    return JSON.parse(roh) as FehlerMarker
+  }
+  catch {
+    return null
   }
 }
 
@@ -192,19 +193,19 @@ export async function leseVerbindungen(
   kv: KVNamespace,
   userId: string,
 ): Promise<Verbindung[]> {
-  const keys: string[] = [];
-  const marker: Partial<Record<Datenquelle, FehlerMarker | null>> = {};
+  const keys: string[] = []
+  const marker: Partial<Record<Datenquelle, FehlerMarker | null>> = {}
   for (const quelle of DATENQUELLEN) {
     if (await istVerbunden(kv, userId, quelle)) {
-      keys.push(verbindungsKey(userId, quelle));
+      keys.push(verbindungsKey(userId, quelle))
     }
-    marker[quelle] = await leseMarker(kv, userId, quelle);
+    marker[quelle] = await leseMarker(kv, userId, quelle)
   }
-  const garmin = await leseGarminEintrag(kv, userId);
+  const garmin = await leseGarminEintrag(kv, userId)
   return verbindungsZustand(userId, keys, marker, {
     ablauf: garmin.zugang?.ablauf ?? null,
     vorUmstieg: garmin.vorUmstieg,
-  });
+  })
 }
 
 /**
@@ -225,8 +226,8 @@ export async function istVerbunden(
   // Umstieg auf die Personal API liegt noch im KV, trägt aber nichts mehr (ADR-0004,
   // harter Schnitt ohne Migration). Ein abgelaufener Key bleibt dagegen verbunden —
   // er ist eingerichtet, nur kaputt, und so meldet ihn `verbindungsZustand` auch.
-  if (quelle === "garmin") return (await leseGarminZugang(kv, userId)) !== null;
-  return (await kv.get(verbindungsKey(userId, quelle))) !== null;
+  if (quelle === 'garmin') return (await leseGarminZugang(kv, userId)) !== null
+  return (await kv.get(verbindungsKey(userId, quelle))) !== null
 }
 
 /** Setzt den Fehler-Marker einer Datenquelle. */
@@ -236,8 +237,8 @@ export async function meldeFehler(
   quelle: Datenquelle,
   meldung: string,
 ): Promise<void> {
-  const marker: FehlerMarker = { meldung, seit: new Date().toISOString() };
-  await kv.put(fehlerKey(userId, quelle), JSON.stringify(marker));
+  const marker: FehlerMarker = { meldung, seit: new Date().toISOString() }
+  await kv.put(fehlerKey(userId, quelle), JSON.stringify(marker))
 }
 
 /**
@@ -253,9 +254,9 @@ export async function meldeErfolg(
   userId: string,
   quelle: Datenquelle,
 ): Promise<void> {
-  const key = fehlerKey(userId, quelle);
-  if ((await kv.get(key)) === null) return;
-  await kv.delete(key);
+  const key = fehlerKey(userId, quelle)
+  if ((await kv.get(key)) === null) return
+  await kv.delete(key)
 }
 
 /**
@@ -275,19 +276,20 @@ export async function beobachte<T>(
   aufruf: () => Promise<T>,
 ): Promise<T> {
   try {
-    const ergebnis = await aufruf();
-    await meldeErfolg(kv, userId, quelle);
-    return ergebnis;
-  } catch (err) {
-    await meldeFehler(kv, userId, quelle, FEHLER_MELDUNG[quelle]);
-    throw err;
+    const ergebnis = await aufruf()
+    await meldeErfolg(kv, userId, quelle)
+    return ergebnis
+  }
+  catch (err) {
+    await meldeFehler(kv, userId, quelle, FEHLER_MELDUNG[quelle])
+    throw err
   }
 }
 
 /** Die Zugangsdaten, mit denen sich der Worker bei Final Surge anmeldet. */
 export interface FinalSurgeZugang {
-  email: string;
-  password: string;
+  email: string
+  password: string
 }
 
 /**
@@ -305,11 +307,11 @@ export async function speichereFinalSurge(
   zugang: FinalSurgeZugang,
 ): Promise<void> {
   await kv.put(
-    verbindungsKey(userId, "finalsurge"),
+    verbindungsKey(userId, 'finalsurge'),
     JSON.stringify({ email: zugang.email, password: zugang.password }),
-  );
-  await kv.delete(`${verbindungsKey(userId, "finalsurge")}:session`);
-  await meldeErfolg(kv, userId, "finalsurge");
+  )
+  await kv.delete(`${verbindungsKey(userId, 'finalsurge')}:session`)
+  await meldeErfolg(kv, userId, 'finalsurge')
 }
 
 /**
@@ -326,7 +328,7 @@ export async function speichereGarmin(
   userId: string,
   zugang: GarminZugang,
 ): Promise<void> {
-  await schreibeGarminZugang(kv, userId, zugang);
-  await kv.delete(`${verbindungsKey(userId, "garmin")}:profile`);
-  await meldeErfolg(kv, userId, "garmin");
+  await schreibeGarminZugang(kv, userId, zugang)
+  await kv.delete(`${verbindungsKey(userId, 'garmin')}:profile`)
+  await meldeErfolg(kv, userId, 'garmin')
 }

@@ -26,7 +26,7 @@ import type { McpVertretung } from './mcpServer'
  */
 export async function resolveAthlet(
   event: H3Event,
-): Promise<{ userId: string; env: Env; vertreter: string | null }> {
+): Promise<{ userId: string, env: Env, vertreter: string | null }> {
   const { userId, env, operator } = await angemeldet(event)
   const vertretung = operator ? await leseVertretung(env.SESSION_KV, userId) : null
   return { ...datenKonto(userId, operator, vertretung), env }
@@ -40,7 +40,7 @@ export async function resolveAthlet(
  */
 export async function resolveAthletZumSchreiben(
   event: H3Event,
-): Promise<{ userId: string; env: Env }> {
+): Promise<{ userId: string, env: Env }> {
   const { userId, env, vertreter } = await resolveAthlet(event)
   if (vertreter) {
     throw athletenFehler(409, 'Während einer Vertretung lässt sich hier nichts ändern. Beende sie unter Admin.')
@@ -56,13 +56,13 @@ export async function resolveAthletZumSchreiben(
  */
 export async function resolveEigenesKonto(
   event: H3Event,
-): Promise<{ userId: string; env: Env }> {
+): Promise<{ userId: string, env: Env }> {
   const { userId, env } = await angemeldet(event)
   return { userId, env }
 }
 
 /** Die Session samt Operator-Rolle, bei jedem Request neu gerechnet wie im Admin-Guard. */
-async function angemeldet(event: H3Event): Promise<{ userId: string; env: Env; operator: boolean }> {
+async function angemeldet(event: H3Event): Promise<{ userId: string, env: Env, operator: boolean }> {
   const { user, secure } = await getUserSession(event)
   if (!user?.userId) {
     throw createError({ statusCode: 401, statusMessage: 'Nicht angemeldet' })
@@ -98,7 +98,7 @@ async function angemeldet(event: H3Event): Promise<{ userId: string; env: Env; o
  */
 export async function resolveMcpAthlet(
   event: H3Event,
-): Promise<{ userId: string; env: Env; vertretung: McpVertretung | null }> {
+): Promise<{ userId: string, env: Env, vertretung: McpVertretung | null }> {
   const kontext = event.context as {
     cloudflare?: { context?: { props?: unknown } }
   }

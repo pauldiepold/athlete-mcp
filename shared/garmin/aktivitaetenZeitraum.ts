@@ -12,27 +12,27 @@
  * setzt er deshalb nicht; ein abgelehnter Key fällt schon im Körperdaten-Teil auf.
  */
 
-import { importiereAktivitaeten } from "./aktivitaetImport";
-import type { AktivitaetQuelle, AktivitaetStore, ImportBilanz } from "./aktivitaetImport";
-import type { GarminClient } from "./garminClient";
-import { buildGarminClient } from "./koerperdatenLive";
+import { importiereAktivitaeten } from './aktivitaetImport'
+import type { AktivitaetQuelle, AktivitaetStore, ImportBilanz } from './aktivitaetImport'
+import type { GarminClient } from './garminClient'
+import { buildGarminClient } from './koerperdatenLive'
 
 /** Was ein Aktivitäts-Teil erreicht hat — oder warum er gar nicht lief. */
-export type AktivitaetenLaufBilanz = ImportBilanz | { fehler: string };
+export type AktivitaetenLaufBilanz = ImportBilanz | { fehler: string }
 
 export interface AktivitaetenLaufOptionen {
-  kv: KVNamespace;
-  store: AktivitaetStore;
-  userId: string;
-  start: string;
-  end: string;
+  kv: KVNamespace
+  store: AktivitaetStore
+  userId: string
+  start: string
+  end: string
   /** Wie die Logzeile anfängt, etwa „Cron Aktivitäten". */
-  etikett: string;
+  etikett: string
   /** Höchstens so viele Aktivitäten herunterladen (`ImportOptionen.hoechstens`); Default unbegrenzt. */
-  hoechstens?: number;
-  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  log?: (nachricht: string) => void;
-  logFehler?: (nachricht: string) => void;
+  hoechstens?: number
+  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>
+  log?: (nachricht: string) => void
+  logFehler?: (nachricht: string) => void
 }
 
 /** Holt die Aktivitäten von [start, end]. **Wirft nie.** */
@@ -49,18 +49,19 @@ export async function holeAktivitaetenZeitraum({
   logFehler = console.error,
 }: AktivitaetenLaufOptionen): Promise<AktivitaetenLaufBilanz> {
   try {
-    const quelle: AktivitaetQuelle = await buildClient(kv, userId);
-    const bilanz = await importiereAktivitaeten({ quelle, store, userId, start, end, hoechstens, logFehler });
+    const quelle: AktivitaetQuelle = await buildClient(kv, userId)
+    const bilanz = await importiereAktivitaeten({ quelle, store, userId, start, end, hoechstens, logFehler })
     log(
-      `${etikett} ${userId} ${start}–${end}: ${bilanz.gefunden} gefunden, ` +
-        `${bilanz.importiert} importiert, ${bilanz.gescheitert.length} gescheitert` +
-        (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : "") +
-        (bilanz.gescheitert.length ? ` (${bilanz.gescheitert.map((g) => g.id).join(", ")})` : ""),
-    );
-    return bilanz;
-  } catch (err) {
-    const fehler = (err as Error).message;
-    logFehler(`${etikett} ${userId} ${start}–${end}: ${fehler}`);
-    return { fehler };
+      `${etikett} ${userId} ${start}–${end}: ${bilanz.gefunden} gefunden, `
+      + `${bilanz.importiert} importiert, ${bilanz.gescheitert.length} gescheitert`
+      + (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : '')
+      + (bilanz.gescheitert.length ? ` (${bilanz.gescheitert.map(g => g.id).join(', ')})` : ''),
+    )
+    return bilanz
+  }
+  catch (err) {
+    const fehler = (err as Error).message
+    logFehler(`${etikett} ${userId} ${start}–${end}: ${fehler}`)
+    return { fehler }
   }
 }

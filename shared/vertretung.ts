@@ -18,23 +18,23 @@
  * Stelle, die eine Vertretung startet (der Admin-Guard).
  */
 
-import { getProfil } from "./identitaet";
+import { getProfil } from './identitaet'
 
 /** Wie lange eine Vertretung gilt, wenn niemand sie vorher beendet. */
-export const VERTRETUNG_DAUER_SEKUNDEN = 3 * 60 * 60;
+export const VERTRETUNG_DAUER_SEKUNDEN = 3 * 60 * 60
 
 /** Eine laufende Vertretung: wen der Operator vertritt, und bis wann (ISO). */
 export interface Vertretung {
-  athlet: string;
-  bis: string;
+  athlet: string
+  bis: string
 }
 
 /** Warum eine Vertretung nicht beginnen konnte. */
-export type VertretungsFehler = "selbst" | "unbekannt";
+export type VertretungsFehler = 'selbst' | 'unbekannt'
 
 /** KV-Key der Vertretung, am Konto des Operators. */
 export function vertretungKey(vertreter: string): string {
-  return `user:${vertreter}:vertretung`;
+  return `user:${vertreter}:vertretung`
 }
 
 /**
@@ -48,17 +48,17 @@ export async function starteVertretung(
   athlet: string,
   jetzt: Date = new Date(),
 ): Promise<Vertretung | { fehler: VertretungsFehler }> {
-  if (athlet === vertreter) return { fehler: "selbst" };
-  if (!(await getProfil(kv, athlet))) return { fehler: "unbekannt" };
+  if (athlet === vertreter) return { fehler: 'selbst' }
+  if (!(await getProfil(kv, athlet))) return { fehler: 'unbekannt' }
 
   const vertretung: Vertretung = {
     athlet,
     bis: new Date(jetzt.getTime() + VERTRETUNG_DAUER_SEKUNDEN * 1000).toISOString(),
-  };
+  }
   await kv.put(vertretungKey(vertreter), JSON.stringify(vertretung), {
     expirationTtl: VERTRETUNG_DAUER_SEKUNDEN,
-  });
-  return vertretung;
+  })
+  return vertretung
 }
 
 /** Die laufende Vertretung des Operators; `null`, wenn keine läuft oder sie abgelaufen ist. */
@@ -67,19 +67,20 @@ export async function leseVertretung(
   vertreter: string,
   jetzt: Date = new Date(),
 ): Promise<Vertretung | null> {
-  const roh = await kv.get(vertretungKey(vertreter));
-  if (!roh) return null;
+  const roh = await kv.get(vertretungKey(vertreter))
+  if (!roh) return null
   try {
-    const vertretung = JSON.parse(roh) as Partial<Vertretung>;
-    if (typeof vertretung.athlet !== "string" || typeof vertretung.bis !== "string") return null;
-    if (!(Date.parse(vertretung.bis) > jetzt.getTime())) return null;
-    return { athlet: vertretung.athlet, bis: vertretung.bis };
-  } catch {
-    return null;
+    const vertretung = JSON.parse(roh) as Partial<Vertretung>
+    if (typeof vertretung.athlet !== 'string' || typeof vertretung.bis !== 'string') return null
+    if (!(Date.parse(vertretung.bis) > jetzt.getTime())) return null
+    return { athlet: vertretung.athlet, bis: vertretung.bis }
+  }
+  catch {
+    return null
   }
 }
 
 /** Beendet die Vertretung des Operators; ohne laufende ändert das nichts. */
 export async function beendeVertretung(kv: KVNamespace, vertreter: string): Promise<void> {
-  await kv.delete(vertretungKey(vertreter));
+  await kv.delete(vertretungKey(vertreter))
 }

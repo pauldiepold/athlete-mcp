@@ -109,44 +109,44 @@ export interface McpKontext {
   vertretung?: McpVertretung | null
 }
 
-const PLAN_HINT =
-  'Liefert die GEPLANTEN Coach-Vorgaben aus Final Surge (Plan-Seite). ' +
-  'Absolvierte Aktivitäten (das Ist) liefert get_activities aus Garmin.'
+const PLAN_HINT
+  = 'Liefert die GEPLANTEN Coach-Vorgaben aus Final Surge (Plan-Seite). '
+    + 'Absolvierte Aktivitäten (das Ist) liefert get_activities aus Garmin.'
 
-const BODY_HINT =
-  'Liefert rohe KÖRPERDATEN aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body ' +
-  'Battery, VO2max beim Laufen) — den täglichen physiologischen Zustand. Standardmäßig ' +
-  'kompakt: je Tag eine Zeile wie in get_week (Ruhepuls, HRV, Schlaf, Stress, Body Battery), ' +
-  'Tage ohne Daten als „keine Daten“. Mit `details: true` das volle JSON je Tag, für ' +
-  'Body-Battery-Ereignisse, Schlafphasen, HRV-Baseline und VO2max. Training ' +
-  'Readiness und Hauttemperatur liefert Garmin über diesen Zugang nicht; ältere Tage ' +
-  'können sie im JSON noch tragen. ' +
-  'Das sind NICHT die absolvierten Aktivitäten (die liefert get_activities) und NICHT der geplante ' +
-  'Trainingsinhalt (Final Surge), sondern Rohwerte ohne interpretierte Tagesform.'
+const BODY_HINT
+  = 'Liefert rohe KÖRPERDATEN aus Garmin (HRV-Status, Schlaf, Ruhepuls, Stress/Body '
+    + 'Battery, VO2max beim Laufen) — den täglichen physiologischen Zustand. Standardmäßig '
+    + 'kompakt: je Tag eine Zeile wie in get_week (Ruhepuls, HRV, Schlaf, Stress, Body Battery), '
+    + 'Tage ohne Daten als „keine Daten“. Mit `details: true` das volle JSON je Tag, für '
+    + 'Body-Battery-Ereignisse, Schlafphasen, HRV-Baseline und VO2max. Training '
+    + 'Readiness und Hauttemperatur liefert Garmin über diesen Zugang nicht; ältere Tage '
+    + 'können sie im JSON noch tragen. '
+    + 'Das sind NICHT die absolvierten Aktivitäten (die liefert get_activities) und NICHT der geplante '
+    + 'Trainingsinhalt (Final Surge), sondern Rohwerte ohne interpretierte Tagesform.'
 
-const AKTIVITAET_HINT =
-  'Absolvierte Aktivitäten aus Garmin — das IST (archive-first; heute und gestern immer ' +
-  'live). Je Aktivität Eckdaten (Typ, Start, Distanz, Zeit, Pace in min/km, Höhenmeter, ' +
-  'Ø/Max-HF, Kadenz in Schritten/min beider Beine, Leistung, Kalorien), Werte der Uhr ' +
-  '(Training Effect aerob/anaerob, RPE 1–10, Feel 0–100 mit 50 = normal, NP, ' +
-  'Laufdynamik), Zeit in HF-Zonen 1–5 und die RUNDEN (Distanz, Zeit, Pace, Ø/Max-HF, ' +
-  'Kadenz, Leistung, Höhenmeter, Intensität). Das ist NICHT der Coach-Plan (Final ' +
-  'Surge) und NICHT die Körperdaten. Notizen und Beschreibungen des Athleten sind nicht ' +
-  'enthalten.'
+const AKTIVITAET_HINT
+  = 'Absolvierte Aktivitäten aus Garmin — das IST (archive-first; heute und gestern immer '
+    + 'live). Je Aktivität Eckdaten (Typ, Start, Distanz, Zeit, Pace in min/km, Höhenmeter, '
+    + 'Ø/Max-HF, Kadenz in Schritten/min beider Beine, Leistung, Kalorien), Werte der Uhr '
+    + '(Training Effect aerob/anaerob, RPE 1–10, Feel 0–100 mit 50 = normal, NP, '
+    + 'Laufdynamik), Zeit in HF-Zonen 1–5 und die RUNDEN (Distanz, Zeit, Pace, Ø/Max-HF, '
+    + 'Kadenz, Leistung, Höhenmeter, Intensität). Das ist NICHT der Coach-Plan (Final '
+    + 'Surge) und NICHT die Körperdaten. Notizen und Beschreibungen des Athleten sind nicht '
+    + 'enthalten.'
 
-const STEUERUNG_HINT =
-  'Das Trainingsbuch des Athleten, das du im Gespräch mit ihm führst. Das ist NICHT der '
-  + 'Coach-Plan aus Final Surge (get_planned_workouts) und NICHT die Körperdaten aus '
-  + 'Garmin, sondern das eigene fortgeschriebene Trainingstagebuch: die Grundlagen (was '
-  + 'länger gilt) plus die Wochen.'
+const STEUERUNG_HINT
+  = 'Das Trainingsbuch des Athleten, das du im Gespräch mit ihm führst. Das ist NICHT der '
+    + 'Coach-Plan aus Final Surge (get_planned_workouts) und NICHT die Körperdaten aus '
+    + 'Garmin, sondern das eigene fortgeschriebene Trainingstagebuch: die Grundlagen (was '
+    + 'länger gilt) plus die Wochen.'
 
-const DASHBOARD_HINT =
-  'Die Browser-Fläche des Athleten: die Startseite (aktueller Stand der Körperdaten), ' +
-  'die Körperdaten-Verläufe (Charts, Körperdaten-Index, Wochen-Sicht, Tages-Detail), ' +
-  'das Trainingsbuch zum Lesen (geschrieben wird es nur hier im Chat) und die Einstellungen, in denen der Athlet ' +
-  'seine Verbindungen zu Final Surge und Garmin selbst einrichtet. ' +
-  'Die Links sind für alle gleich und enthalten kein Secret — wer welche Daten sieht, ' +
-  'entscheidet die Anmeldung im Browser.'
+const DASHBOARD_HINT
+  = 'Die Browser-Fläche des Athleten: die Startseite (aktueller Stand der Körperdaten), '
+    + 'die Körperdaten-Verläufe (Charts, Körperdaten-Index, Wochen-Sicht, Tages-Detail), '
+    + 'das Trainingsbuch zum Lesen (geschrieben wird es nur hier im Chat) und die Einstellungen, in denen der Athlet '
+    + 'seine Verbindungen zu Final Surge und Garmin selbst einrichtet. '
+    + 'Die Links sind für alle gleich und enthalten kein Secret — wer welche Daten sieht, '
+    + 'entscheidet die Anmeldung im Browser.'
 
 /** Ein einzelner Text-Block als Tool-Antwort. */
 function text(value: string) {
@@ -263,7 +263,6 @@ function registerFinalSurge(server: McpServer, kontext: McpKontext): void {
  * und upserten. Was dabei passiert, steht in `garminToolAntwort`.
  */
 function registerGarmin(server: McpServer, kontext: McpKontext): void {
-
   // Ein Tool für Tag und Zeitraum: Ohne Enddatum ist es der eine Tag.
   server.registerTool(
     'get_body_metrics',
@@ -535,11 +534,11 @@ const EINTRAG_SCHEMA = z.looseObject({
   warum: z.string().optional().meta({ description: 'Ab der zweiten Fassung Pflicht: was sich ändert und weshalb, kurz.' }),
 })
 
-const BUCH_BEGRIFFE =
-  'Eintrag, Art, Fassung, Status und Sperre sind Begriffe des Modells: Gegenüber dem '
-  + 'Athleten verwendest du sie nicht, er spricht von seinem Trainingsbuch, seinen '
-  + 'Grundlagen und seinen Wochen. IDs, Fassungen und das Warum erwähnst du nur, wenn '
-  + 'er danach fragt.'
+const BUCH_BEGRIFFE
+  = 'Eintrag, Art, Fassung, Status und Sperre sind Begriffe des Modells: Gegenüber dem '
+    + 'Athleten verwendest du sie nicht, er spricht von seinem Trainingsbuch, seinen '
+    + 'Grundlagen und seinen Wochen. IDs, Fassungen und das Warum erwähnst du nur, wenn '
+    + 'er danach fragt.'
 
 /**
  * Das Trainingsbuch aus Einträgen mit Fassungen (ADR-0010, Issue #89): ein Schreib-Tool
@@ -658,17 +657,17 @@ function registerDashboard(server: McpServer, { origin }: McpKontext): void {
  * Der Text selbst liegt als Markdown unter `shared/steuerung/verfahren/` — diffbar und
  * reviewbar statt als String im Code — und wird beim Build hereingezogen.
  */
-const VERFAHREN_BESCHREIBUNG =
-  'Die Arbeitsweise fürs Lauftraining dieses Athleten Richtung Zielrennen, mit seinen '
-  + 'Grundlagen im Anhang. Rufe dieses Tool zu Beginn auf und folge dem zurückgegebenen '
-  + 'Verfahren, wann immer der Athlet über sein Training spricht – z. B. "Was steht '
-  + 'heute/diese Woche an?", "Wie war mein letzter Lauf?", "Soll ich das geplante Workout '
-  + 'so machen?", nach einem Soll/Ist-Vergleich, nach Kraft-/Stabitraining, beim '
-  + 'Sonntagsritual (Rückblick + Entwurf der kommenden Woche), aber auch beim großen '
-  + 'Bild: "Bin ich auf Kurs für mein Ziel?", "Wie sollte mein Block bis zum Rennen '
-  + 'aussehen?", Periodisierung, Formtrend über Monate, Verhältnis von Coach-Plan und '
-  + 'eigenem Renn-Ziel. Auch aufrufen, wenn der Athlet nur beiläufig über seine Woche, '
-  + 'eine Einheit oder seine Belastung spricht.'
+const VERFAHREN_BESCHREIBUNG
+  = 'Die Arbeitsweise fürs Lauftraining dieses Athleten Richtung Zielrennen, mit seinen '
+    + 'Grundlagen im Anhang. Rufe dieses Tool zu Beginn auf und folge dem zurückgegebenen '
+    + 'Verfahren, wann immer der Athlet über sein Training spricht – z. B. "Was steht '
+    + 'heute/diese Woche an?", "Wie war mein letzter Lauf?", "Soll ich das geplante Workout '
+    + 'so machen?", nach einem Soll/Ist-Vergleich, nach Kraft-/Stabitraining, beim '
+    + 'Sonntagsritual (Rückblick + Entwurf der kommenden Woche), aber auch beim großen '
+    + 'Bild: "Bin ich auf Kurs für mein Ziel?", "Wie sollte mein Block bis zum Rennen '
+    + 'aussehen?", Periodisierung, Formtrend über Monate, Verhältnis von Coach-Plan und '
+    + 'eigenem Renn-Ziel. Auch aufrufen, wenn der Athlet nur beiläufig über seine Woche, '
+    + 'eine Einheit oder seine Belastung spricht.'
 
 /**
  * Das Onboarding (Issue #50) ist der einzige Verfahrenstext mit einem *engen* Auslöser:
@@ -682,16 +681,16 @@ const VERFAHREN_BESCHREIBUNG =
  * Konkurrenz zum laufenden Verfahren, die wir nicht wollen. Der zustandsabhängige Weg
  * läuft andersherum: `get_playbook` liest die Grundlagen und verweist hierher.
  */
-const VERFAHREN_ONBOARDING_BESCHREIBUNG =
-  'Die einmalige Ersteinrichtung des Trainingsbuchs dieses Athleten: Interview zu '
-  + 'Zielrennen und Form, Anlegen der Grundlagen, Erklärung von Trainingsbuch und '
-  + 'Dashboard. Rufe dieses Tool auf und folge dem zurückgegebenen Verfahren, wenn der '
-  + `Athlet den Startsatz aus seiner Einrichtung schickt – „${STARTSATZ}" `
-  + '– oder gleichbedeutend darum bittet, ihn einzurichten bzw. sein Trainingsbuch '
-  + 'anzulegen. Nicht aufrufen bei einer bloßen Begrüßung, bei allgemeinen '
-  + 'Fragen zu diesem Connector und nicht bei gewöhnlichen Trainingsfragen – dafür ist '
-  + 'get_playbook da; hat der Athlet noch kein Trainingsbuch, schickt es von sich '
-  + 'aus hierher.'
+const VERFAHREN_ONBOARDING_BESCHREIBUNG
+  = 'Die einmalige Ersteinrichtung des Trainingsbuchs dieses Athleten: Interview zu '
+    + 'Zielrennen und Form, Anlegen der Grundlagen, Erklärung von Trainingsbuch und '
+    + 'Dashboard. Rufe dieses Tool auf und folge dem zurückgegebenen Verfahren, wenn der '
+    + `Athlet den Startsatz aus seiner Einrichtung schickt – „${STARTSATZ}" `
+    + '– oder gleichbedeutend darum bittet, ihn einzurichten bzw. sein Trainingsbuch '
+    + 'anzulegen. Nicht aufrufen bei einer bloßen Begrüßung, bei allgemeinen '
+    + 'Fragen zu diesem Connector und nicht bei gewöhnlichen Trainingsfragen – dafür ist '
+    + 'get_playbook da; hat der Athlet noch kein Trainingsbuch, schickt es von sich '
+    + 'aus hierher.'
 
 /**
  * Der Anhang von `get_playbook` (ADR-0012): *Zu klären*, die geltenden Grundlagen des
@@ -768,7 +767,8 @@ function jedeAntwortMit(server: McpServer, zeile: string): void {
       try {
         const ergebnis = await handler(...args)
         return { ...ergebnis, content: [{ type: 'text' as const, text: zeile }, ...ergebnis.content] }
-      } catch (fehler) {
+      }
+      catch (fehler) {
         const meldung = fehler instanceof Error ? fehler.message : String(fehler)
         return { isError: true, content: [{ type: 'text' as const, text: zeile }, { type: 'text' as const, text: meldung }] }
       }

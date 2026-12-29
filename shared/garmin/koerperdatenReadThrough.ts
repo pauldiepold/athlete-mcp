@@ -10,40 +10,40 @@
  * (siehe ADR-0001 koerperdaten-live-api-archive-first).
  */
 
-import type { Koerperdaten } from "./formatKoerperdaten";
-import { zeitraumStuecke } from "./koerperdatenLive";
+import type { Koerperdaten } from './formatKoerperdaten'
+import { zeitraumStuecke } from './koerperdatenLive'
 
 /** Persistenz-Schnittstelle des Archivs (D1-Impl liefert KoerperdatenArchive). */
 export interface KoerperdatenStore {
-  readRange(userId: string, start: string, end: string): Promise<Koerperdaten[]>;
-  upsert(userId: string, date: string, daten: Koerperdaten): Promise<void>;
+  readRange(userId: string, start: string, end: string): Promise<Koerperdaten[]>
+  upsert(userId: string, date: string, daten: Koerperdaten): Promise<void>
 }
 
 export interface KoerperdatenRangeOptions {
-  store: KoerperdatenStore;
+  store: KoerperdatenStore
   /**
    * Holt einen Zeitraum (höchstens 31 Tage) live und liefert jeden Tag darin. Die
    * Aufteilung in solche Stücke übernimmt diese Orchestrierung.
    */
-  fetchLive: (start: string, end: string) => Promise<Koerperdaten[]>;
-  userId: string;
+  fetchLive: (start: string, end: string) => Promise<Koerperdaten[]>
+  userId: string
   /** Startdatum YYYY-MM-DD (inklusive). */
-  start: string;
+  start: string
   /** Enddatum YYYY-MM-DD (inklusive). */
-  end: string;
+  end: string
   /** Heutiges Datum YYYY-MM-DD in der Zeitzone des Nutzers, vom Aufrufer geliefert. */
-  heute: string;
+  heute: string
 }
 
 export interface KoerperdatenRangeErgebnis {
-  koerperdaten: Koerperdaten[];
+  koerperdaten: Koerperdaten[]
   /**
    * Prosa-Hinweise zu Tagen, deren Live-Abruf gescheitert ist — gedacht als
    * eigener Content-Block vor dem JSON. Adressat ist ein LLM, dem ein Satz die
    * Konsequenz präziser transportiert als ein Flag am Tages-Objekt (das im
    * zweiten Fehlerfall ohnehin fehlt).
    */
-  hinweise: string[];
+  hinweise: string[]
 }
 
 /**
@@ -53,16 +53,16 @@ export interface KoerperdatenRangeErgebnis {
  * Zwischenstand trüge.
  */
 export function laufendeTage(heute: string): Set<string> {
-  const gestern = new Date(`${heute}T00:00:00Z`);
-  gestern.setUTCDate(gestern.getUTCDate() - 1);
-  return new Set([heute, gestern.toISOString().slice(0, 10)]);
+  const gestern = new Date(`${heute}T00:00:00Z`)
+  gestern.setUTCDate(gestern.getUTCDate() - 1)
+  return new Set([heute, gestern.toISOString().slice(0, 10)])
 }
 
 /** „2026-03-01" oder „2026-03-01, 2026-03-02 und 2026-03-05". */
 function aufzaehlung(tage: string[]): string {
   return tage.length === 1
     ? tage[0]!
-    : `${tage.slice(0, -1).join(", ")} und ${tage.at(-1)}`;
+    : `${tage.slice(0, -1).join(', ')} und ${tage.at(-1)}`
 }
 
 /**
@@ -72,22 +72,22 @@ function aufzaehlung(tage: string[]): string {
  * nennt ein Satz alle Tage derselben Lage.
  */
 function hinweisZumFehlschlag(tage: string[], ausArchiv: boolean): string {
-  const fuer = tage.length === 1 ? "für" : "für die Tage";
+  const fuer = tage.length === 1 ? 'für' : 'für die Tage'
   return ausArchiv
     ? `Der Live-Abruf der Körperdaten ${fuer} ${aufzaehlung(tage)} ist fehlgeschlagen. Ausgeliefert wird der zuletzt archivierte Stand — was Garmin seitdem nachgelegt hat (etwa Body-Battery-Ereignisse nach einem Training), fehlt darin möglicherweise.`
-    : `Der Live-Abruf der Körperdaten ${fuer} ${aufzaehlung(tage)} ist fehlgeschlagen und es liegt kein archivierter Stand vor. ${tage.length === 1 ? "Der Tag fehlt" : "Diese Tage fehlen"} deshalb in den Daten.`;
+    : `Der Live-Abruf der Körperdaten ${fuer} ${aufzaehlung(tage)} ist fehlgeschlagen und es liegt kein archivierter Stand vor. ${tage.length === 1 ? 'Der Tag fehlt' : 'Diese Tage fehlen'} deshalb in den Daten.`
 }
 
 /** Alle Tage in [start, end] (inklusive) als YYYY-MM-DD, aufsteigend. */
 function enumerateDates(start: string, end: string): string[] {
-  const dates: string[] = [];
-  for (let d = start; d <= end; ) {
-    dates.push(d);
-    const next = new Date(`${d}T00:00:00Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    d = next.toISOString().slice(0, 10);
+  const dates: string[] = []
+  for (let d = start; d <= end;) {
+    dates.push(d)
+    const next = new Date(`${d}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    d = next.toISOString().slice(0, 10)
   }
-  return dates;
+  return dates
 }
 
 /**
@@ -107,37 +107,38 @@ export async function getKoerperdatenRange({
   heute,
 }: KoerperdatenRangeOptions): Promise<KoerperdatenRangeErgebnis> {
   const vorhanden = new Map(
-    (await store.readRange(userId, start, end)).map((d) => [d.date, d]),
-  );
+    (await store.readRange(userId, start, end)).map(d => [d.date, d]),
+  )
 
-  const laufend = laufendeTage(heute);
-  const hinweise: string[] = [];
+  const laufend = laufendeTage(heute)
+  const hinweise: string[] = []
 
   const gebraucht = enumerateDates(start, end).filter(
-    (date) => !vorhanden.has(date) || laufend.has(date),
-  );
+    date => !vorhanden.has(date) || laufend.has(date),
+  )
 
   for (const stueck of zeitraumStuecke(gebraucht)) {
-    let geholt: Koerperdaten[];
+    let geholt: Koerperdaten[]
     try {
-      geholt = await fetchLive(stueck.start, stueck.end);
-    } catch (err) {
-      console.error(`Live-Abruf Körperdaten ${userId} ${stueck.start}–${stueck.end}:`, err);
-      const mitArchiv = stueck.tage.filter((d) => vorhanden.has(d));
-      const ohne = stueck.tage.filter((d) => !vorhanden.has(d));
-      if (mitArchiv.length) hinweise.push(hinweisZumFehlschlag(mitArchiv, true));
-      if (ohne.length) hinweise.push(hinweisZumFehlschlag(ohne, false));
-      continue;
+      geholt = await fetchLive(stueck.start, stueck.end)
+    }
+    catch (err) {
+      console.error(`Live-Abruf Körperdaten ${userId} ${stueck.start}–${stueck.end}:`, err)
+      const mitArchiv = stueck.tage.filter(d => vorhanden.has(d))
+      const ohne = stueck.tage.filter(d => !vorhanden.has(d))
+      if (mitArchiv.length) hinweise.push(hinweisZumFehlschlag(mitArchiv, true))
+      if (ohne.length) hinweise.push(hinweisZumFehlschlag(ohne, false))
+      continue
     }
 
     // Nur die gebrauchten Tage schreiben: Ein mitgeholter, schon archivierter Tag
     // bleibt, wie er ist — auch mit Feldern von vor dem Umstieg.
-    const nachDatum = new Map(geholt.map((d) => [d.date, d]));
+    const nachDatum = new Map(geholt.map(d => [d.date, d]))
     for (const date of stueck.tage) {
-      const live = nachDatum.get(date);
-      if (!live) continue;
-      await store.upsert(userId, date, live);
-      vorhanden.set(date, live);
+      const live = nachDatum.get(date)
+      if (!live) continue
+      await store.upsert(userId, date, live)
+      vorhanden.set(date, live)
     }
   }
 
@@ -146,5 +147,5 @@ export async function getKoerperdatenRange({
       a.date.localeCompare(b.date),
     ),
     hinweise,
-  };
+  }
 }

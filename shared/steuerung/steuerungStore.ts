@@ -15,11 +15,11 @@
  * Schema: migrations/0002_steuerung.sql. Siehe ADR-0002 (steuerung-eigenes-write-modell-in-d1).
  */
 
-import { istKalenderwoche } from "../garmin/isoWoche";
+import { istKalenderwoche } from '../garmin/isoWoche'
 
 /** True, wenn `kw` eine Kalenderwoche im sortierbaren ISO-Format YYYY-Www ist, die es gibt. */
 export function isValidKw(kw: string): boolean {
-  return istKalenderwoche(kw);
+  return istKalenderwoche(kw)
 }
 
 /** Wirft bei abweichendem `kw`-Format (Invariante der listWochen-Sortierung). */
@@ -27,7 +27,7 @@ export function assertValidKw(kw: string): void {
   if (!isValidKw(kw)) {
     throw new Error(
       `Ungültige kw "${kw}": erwartet ISO-Format YYYY-Www (z. B. 2026-W25).`,
-    );
+    )
   }
 }
 
@@ -37,30 +37,30 @@ export class SteuerungStore {
   /** Der Steuerungsplan des Nutzers ("" wenn noch keiner gesetzt). */
   async getPlan(userId: string): Promise<string> {
     const row = await this.db
-      .prepare("SELECT content FROM steuerungsplan WHERE user_id = ?")
+      .prepare('SELECT content FROM steuerungsplan WHERE user_id = ?')
       .bind(userId)
-      .first<{ content: string }>();
-    return row?.content ?? "";
+      .first<{ content: string }>()
+    return row?.content ?? ''
   }
 
   /** Vorhandene Wochen-Keys des Nutzers, aufsteigend ([] wenn keine). */
   async listWochen(userId: string): Promise<string[]> {
     const { results } = await this.db
       .prepare(
-        "SELECT kw FROM steuerung_woche WHERE user_id = ? ORDER BY kw",
+        'SELECT kw FROM steuerung_woche WHERE user_id = ? ORDER BY kw',
       )
       .bind(userId)
-      .all<{ kw: string }>();
-    return results.map((r) => r.kw);
+      .all<{ kw: string }>()
+    return results.map(r => r.kw)
   }
 
   /** Eine Woche ("" wenn die kw noch nicht existiert). */
   async getWoche(userId: string, kw: string): Promise<string> {
-    assertValidKw(kw);
+    assertValidKw(kw)
     const row = await this.db
-      .prepare("SELECT content FROM steuerung_woche WHERE user_id = ? AND kw = ?")
+      .prepare('SELECT content FROM steuerung_woche WHERE user_id = ? AND kw = ?')
       .bind(userId, kw)
-      .first<{ content: string }>();
-    return row?.content ?? "";
+      .first<{ content: string }>()
+    return row?.content ?? ''
   }
 }

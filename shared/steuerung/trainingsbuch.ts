@@ -287,8 +287,8 @@ export class Trainingsbuch {
       '## Schon angelegte Einträge',
       angelegt.length > 0
         ? `Ein früherer Chat hat schon ${angelegt.length === 1 ? 'einen Eintrag' : `${angelegt.length} Einträge`} angelegt. `
-          + 'Mach bei der ersten Stufe weiter, die hier noch fehlt; Vorhandenes änderst du über die ID.\n\n'
-          + eintraegeAmStueck(angelegt)
+        + 'Mach bei der ersten Stufe weiter, die hier noch fehlt; Vorhandenes änderst du über die ID.\n\n'
+        + eintraegeAmStueck(angelegt)
         : 'Noch keine. Der Umzug beginnt mit Stufe 1.',
       '## Alte Grundlagen',
       stufeHerab(legacy.trim()),

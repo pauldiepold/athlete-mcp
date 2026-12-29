@@ -34,30 +34,45 @@ async function verbinden() {
     passwort.value = ''
     abgeschlossen.value = true
     emit('fertig')
-  } catch (e) {
+  }
+  catch (e) {
     fehler.value = fehlerMeldung(
       e,
       'Das Verbinden hat nicht geklappt. Bitte versuch es noch einmal.',
     )
-  } finally {
+  }
+  finally {
     sendet.value = false
   }
 }
 </script>
 
 <template>
-  <div v-if="abgeschlossen" class="flex items-center gap-2 text-sm text-muted">
-    <UIcon name="i-lucide-loader-circle" class="size-5 shrink-0 animate-spin" />
+  <div
+    v-if="abgeschlossen"
+    class="flex items-center gap-2 text-sm text-muted"
+  >
+    <UIcon
+      name="i-lucide-loader-circle"
+      class="size-5 shrink-0 animate-spin"
+    />
     <p>Geschafft — wir schließen die Verbindung gerade ab.</p>
   </div>
 
-  <form v-else class="flex flex-col gap-4" @submit.prevent="verbinden">
+  <form
+    v-else
+    class="flex flex-col gap-4"
+    @submit.prevent="verbinden"
+  >
     <p class="text-sm text-muted">
       Deine Zugangsdaten von Final Surge. Sie werden sofort geprüft — falsche Daten
       werden nicht gespeichert.
     </p>
 
-    <UFormField label="E-Mail-Adresse" required>
+    <UFormField
+      label="E-Mail-Adresse"
+      required
+    >
       <UInput
         v-model="email"
         type="email"
@@ -66,7 +81,10 @@ async function verbinden() {
       />
     </UFormField>
 
-    <UFormField label="Passwort" required>
+    <UFormField
+      label="Passwort"
+      required
+    >
       <UInput
         v-model="passwort"
         type="password"
@@ -88,7 +106,9 @@ async function verbinden() {
         type="submit"
         :loading="sendet"
         :disabled="!email.trim() || !passwort"
-      >Verbinden</UButton>
+      >
+        Verbinden
+      </UButton>
     </div>
   </form>
 </template>

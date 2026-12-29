@@ -50,7 +50,7 @@ const menue = computed(() => [
   ],
   [...sortiert.value]
     .reverse()
-    .map((kw) => ({
+    .map(kw => ({
       label: wochenTitel(kw),
       to: `${steuerungBase}/${kw}`,
       active: kw === props.currentKw,
@@ -60,10 +60,10 @@ const menue = computed(() => [
 // Blättern überspringt Lücken: Wochen ohne Eintrag stehen nicht in der Liste, und ein
 // ‹, das auf eine leere Woche führt, wäre ein Klick ins Nichts.
 const vorherige = computed(() =>
-  props.currentKw ? [...sortiert.value].reverse().find((w) => w < props.currentKw!) : undefined,
+  props.currentKw ? [...sortiert.value].reverse().find(w => w < props.currentKw!) : undefined,
 )
 const naechste = computed(() =>
-  props.currentKw ? sortiert.value.find((w) => w > props.currentKw!) : undefined,
+  props.currentKw ? sortiert.value.find(w => w > props.currentKw!) : undefined,
 )
 </script>
 
@@ -89,7 +89,10 @@ const naechste = computed(() =>
     </UDropdownMenu>
 
     <!-- Nur auf einer Wochenseite: Von den Grundlagen aus gibt es kein „vorher". -->
-    <div v-if="currentKw" class="ml-auto flex shrink-0 items-center gap-1">
+    <div
+      v-if="currentKw"
+      class="ml-auto flex shrink-0 items-center gap-1"
+    >
       <UButton
         :to="vorherige ? `${steuerungBase}/${vorherige}` : undefined"
         :disabled="!vorherige"

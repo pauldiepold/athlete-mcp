@@ -143,7 +143,9 @@ const eventsOhneOrt = computed(() => props.events.length - balken.value.length)
     <!-- Spur 1: die Readings. Die Höhe eines Punktes ist sein Score; die
          gestrichelte Führungslinie verbindet ihn mit seinem Label unter der Achse. -->
     <section v-if="readings.length">
-      <h3 class="mb-1 text-sm font-medium">Training Readiness im Tagesverlauf</h3>
+      <h3 class="mb-1 text-sm font-medium">
+        Training Readiness im Tagesverlauf
+      </h3>
 
       <template v-if="punkte.length">
         <div class="relative h-40 sm:h-48">
@@ -226,13 +228,15 @@ const eventsOhneOrt = computed(() => props.events.length - balken.value.length)
             >{{ punkt.reading.trigger ?? 'ohne Auslöser' }}</span>
           </div>
         </div>
-
       </template>
 
       <!-- Außerhalb des v-else, weil auch der Fall zählt, dass **alle** Readings
            ohne Uhrzeit ankommen: dann steht hier, dass es sie gibt, statt „keine
            Readings archiviert" zu behaupten. -->
-      <p v-if="readingsOhneOrt > 0" class="mt-1 text-xs text-dimmed">
+      <p
+        v-if="readingsOhneOrt > 0"
+        class="mt-1 text-xs text-dimmed"
+      >
         {{ readingsOhneOrt }} Reading(s) ohne verwertbare Uhrzeit — nicht auf der
         Achse darstellbar, stehen aber in der Tabelle unten.
       </p>
@@ -241,14 +245,25 @@ const eventsOhneOrt = computed(() => props.events.length - balken.value.length)
     <!-- Spur 2: die Ereignisse, auf derselben Achse. Eine Zeile je Ereignis, damit
          sich zwei überlappende Ereignisse nicht gegenseitig verdecken. -->
     <section>
-      <h3 class="mb-1 text-sm font-medium">Body-Battery-Ereignisse</h3>
+      <h3 class="mb-1 text-sm font-medium">
+        Body-Battery-Ereignisse
+      </h3>
 
-      <p v-if="!balken.length && !eventsOhneOrt" class="py-4 text-center text-sm text-muted">
+      <p
+        v-if="!balken.length && !eventsOhneOrt"
+        class="py-4 text-center text-sm text-muted"
+      >
         Keine Ereignisse für diesen Tag archiviert.
       </p>
 
-      <div v-if="balken.length" class="space-y-2.5">
-        <div v-for="b in balken" :key="b.key">
+      <div
+        v-if="balken.length"
+        class="space-y-2.5"
+      >
+        <div
+          v-for="b in balken"
+          :key="b.key"
+        >
           <div class="flex flex-wrap items-baseline gap-x-2 text-xs">
             <span class="font-medium">{{ b.event.type ?? 'ohne Typ' }}</span>
             <span class="text-dimmed tabular-nums">
@@ -262,7 +277,10 @@ const eventsOhneOrt = computed(() => props.events.length - balken.value.length)
               class="font-medium tabular-nums"
               :class="b.event.impact >= 0 ? 'text-success' : 'text-error'"
             >{{ b.event.impact >= 0 ? '+' : '' }}{{ b.event.impact }}</span>
-            <span v-if="b.event.feedback" class="text-muted">{{ b.event.feedback }}</span>
+            <span
+              v-if="b.event.feedback"
+              class="text-muted"
+            >{{ b.event.feedback }}</span>
           </div>
 
           <div class="relative h-3">
@@ -302,7 +320,10 @@ const eventsOhneOrt = computed(() => props.events.length - balken.value.length)
         </div>
       </div>
 
-      <p v-if="eventsOhneOrt > 0" class="mt-1 text-xs text-dimmed">
+      <p
+        v-if="eventsOhneOrt > 0"
+        class="mt-1 text-xs text-dimmed"
+      >
         {{ eventsOhneOrt }} Ereignis(se) ohne verwertbare Startzeit — nicht auf der
         Achse darstellbar, stehen aber in der Tabelle unten.
       </p>

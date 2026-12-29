@@ -51,13 +51,18 @@ const hatWerte = computed(() =>
 <template>
   <UCard :ui="{ body: 'p-3 sm:p-4' }">
     <template #header>
-      <h2 class="text-sm font-medium sm:text-base">{{ titel }}</h2>
+      <h2 class="text-sm font-medium sm:text-base">
+        {{ titel }}
+      </h2>
     </template>
 
     <!-- Höhe fest, Breite folgt dem Container: der Chart kann auf keiner Breite
          über den Rand hinauslaufen. -->
     <div class="h-56 w-full sm:h-72">
-      <p v-if="!hatWerte" class="flex h-full items-center justify-center text-sm text-muted">
+      <p
+        v-if="!hatWerte"
+        class="flex h-full items-center justify-center text-sm text-muted"
+      >
         Keine Werte im Zeitraum.
       </p>
       <ClientOnly v-else>

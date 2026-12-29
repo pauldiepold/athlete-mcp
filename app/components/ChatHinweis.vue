@@ -22,15 +22,24 @@ const { kopiert, kopieren } = useKopieren(() => hinweis.value.satz)
 <template>
   <UCard>
     <div class="flex gap-3">
-      <UIcon name="i-lucide-message-circle" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+      <UIcon
+        name="i-lucide-message-circle"
+        class="mt-0.5 size-5 shrink-0 text-dimmed"
+      />
 
       <div class="min-w-0 flex-1">
         <!-- Die Zeile darüber sagt, dass das hier kein Bericht ist, sondern ein
              Vorschlag — ohne sie läse sich die Überschrift wie eine Aufgabe, die
              jemand vergeben hat. -->
-        <p class="text-xs font-medium text-dimmed uppercase">Heute in Claude</p>
-        <h2 class="mt-1 font-semibold">{{ hinweis.titel }}</h2>
-        <p class="mt-1 text-sm text-muted">{{ hinweis.text }}</p>
+        <p class="text-xs font-medium text-dimmed uppercase">
+          Heute in Claude
+        </p>
+        <h2 class="mt-1 font-semibold">
+          {{ hinweis.titel }}
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          {{ hinweis.text }}
+        </p>
 
         <!-- Der Satz steht im Klartext und nicht nur hinter dem Knopf: Er landet in
              einem anderen Fenster, und wer dort merkt, dass nichts eingefügt wurde,

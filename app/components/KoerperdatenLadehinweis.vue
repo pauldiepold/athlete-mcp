@@ -32,11 +32,16 @@ const fortschritt = computed(() => (lauf.value ? monatsFortschritt(lauf.value) :
     <!-- Der Spinner steht im `leading`-Slot statt als `icon`-Prop: Er dreht sich, und
          dieser Hinweis lebt genau davon, dass man ihm ansieht, dass etwas läuft. -->
     <template #leading>
-      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin" />
+      <UIcon
+        name="i-lucide-loader-circle"
+        class="size-5 animate-spin"
+      />
     </template>
 
     <template #description>
-      Wir holen dein letztes Jahr aus Garmin, die neuesten Monate zuerst<template v-if="fortschritt"> — {{ fortschritt }} sind fertig</template>.
+      Wir holen dein letztes Jahr aus Garmin, die neuesten Monate zuerst<template v-if="fortschritt">
+        — {{ fortschritt }} sind fertig
+      </template>.
       Das dauert eine Weile; du kannst die Seite einfach verlassen.
       {{
         mitDaten

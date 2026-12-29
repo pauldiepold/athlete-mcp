@@ -19,5 +19,5 @@ import { PRODUKTNAME } from '../produkt'
  * Er trägt seit Issue #59 den **Produktnamen**: Damit heißt der Auslöser wie das
  * Produkt, und der Athlet muss sich ein Wort weniger merken.
  */
-export const STARTSATZ =
-  `Ich bin neu hier — schalt bitte in den ${PRODUKTNAME} und leg mein Trainingsbuch an.`
+export const STARTSATZ
+  = `Ich bin neu hier — schalt bitte in den ${PRODUKTNAME} und leg mein Trainingsbuch an.`

@@ -107,11 +107,18 @@ const fortschritt = computed(() =>
   <UCard>
     <template #header>
       <div class="flex flex-wrap items-center gap-2">
-        <h2 class="font-semibold">Einrichtung</h2>
+        <h2 class="font-semibold">
+          Einrichtung
+        </h2>
         <!-- Die Zahl steht neben dem Titel und nicht im Fließtext: Sie ist das, was
              die Karte oben auf der Startseite behaupten muss — hier ist noch etwas offen,
              und zwar so viel. -->
-        <UBadge v-if="pflichtSchrittOffen" color="warning" variant="subtle" size="sm">
+        <UBadge
+          v-if="pflichtSchrittOffen"
+          color="warning"
+          variant="subtle"
+          size="sm"
+        >
           {{ fortschritt }}
         </UBadge>
       </div>
@@ -206,7 +213,11 @@ const fortschritt = computed(() =>
 
         <!-- Die URL erst, wenn sie da ist: Ein Kopieren-Knopf an einer leeren Zeile
              legt stillschweigend nichts in die Zwischenablage. -->
-        <KopierZeile v-if="mcpUrl" :text="mcpUrl" label="Deine persönliche Adresse kopieren" />
+        <KopierZeile
+          v-if="mcpUrl"
+          :text="mcpUrl"
+          label="Deine persönliche Adresse kopieren"
+        />
 
         <p>
           Im kostenlosen Claude-Plan ist genau <strong>ein</strong> Custom Connector
@@ -227,7 +238,10 @@ const fortschritt = computed(() =>
           — hier im Browser kannst du es danach lesen; ändern lässt es sich im Gespräch mit Claude.
         </p>
 
-        <KopierZeile :text="STARTSATZ" label="Startsatz kopieren" />
+        <KopierZeile
+          :text="STARTSATZ"
+          label="Startsatz kopieren"
+        />
 
         <p>
           Nach Zugangsdaten fragt Claude dabei nie — Passwörter und Codes gehören nur

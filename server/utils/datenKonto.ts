@@ -12,7 +12,7 @@ export function datenKonto(
   eigenes: string,
   darfVertreten: boolean,
   vertretung: Vertretung | null,
-): { userId: string; vertreter: string | null } {
+): { userId: string, vertreter: string | null } {
   if (!darfVertreten || !vertretung) return { userId: eigenes, vertreter: null }
   return { userId: vertretung.athlet, vertreter: eigenes }
 }

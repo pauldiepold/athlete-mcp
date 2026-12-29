@@ -15,10 +15,10 @@
 
 /** `bytes` Zufallsbytes als base64url — 24 Bytes ergeben 32 Zeichen. */
 export function zufallsToken(bytes: number): string {
-  const rohdaten = new Uint8Array(bytes);
-  crypto.getRandomValues(rohdaten);
+  const rohdaten = new Uint8Array(bytes)
+  crypto.getRandomValues(rohdaten)
 
-  let binaer = "";
-  for (const b of rohdaten) binaer += String.fromCharCode(b);
-  return btoa(binaer).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  let binaer = ''
+  for (const b of rohdaten) binaer += String.fromCharCode(b)
+  return btoa(binaer).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }

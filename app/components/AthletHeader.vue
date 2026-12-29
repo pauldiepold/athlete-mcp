@@ -46,7 +46,10 @@ const startAktiv = computed(() => props.bereich === 'start')
 
 <template>
   <AppHeader :start-aktiv="startAktiv">
-    <nav class="hidden items-center gap-1 sm:flex" aria-label="Hauptnavigation">
+    <nav
+      class="hidden items-center gap-1 sm:flex"
+      aria-label="Hauptnavigation"
+    >
       <UButton
         v-for="f in flaechen"
         :key="f.bereich"

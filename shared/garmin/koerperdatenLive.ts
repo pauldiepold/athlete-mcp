@@ -13,10 +13,10 @@
  * (`zeitraumStuecke`) — sonst rechnete jeder der vier Aufrufer das selbst.
  */
 
-import { FEHLER_MELDUNG } from "../verbindungen";
-import { formatKoerperdatenZeitraum } from "./formatKoerperdaten";
-import type { Koerperdaten } from "./formatKoerperdaten";
-import { GarminClient, HOECHSTENS_TAGE_JE_ABRUF } from "./garminClient";
+import { FEHLER_MELDUNG } from '../verbindungen'
+import { formatKoerperdatenZeitraum } from './formatKoerperdaten'
+import type { Koerperdaten } from './formatKoerperdaten'
+import { GarminClient, HOECHSTENS_TAGE_JE_ABRUF } from './garminClient'
 import {
   GARMIN_KEY_ABGELEHNT,
   GarminKeyFehlt,
@@ -24,8 +24,8 @@ import {
   GarminTokenQuelle,
   istGueltig,
   leseGarminZugang,
-} from "./garminZugang";
-import { addDays } from "./koerperdatenNachlauf";
+} from './garminZugang'
+import { addDays } from './koerperdatenNachlauf'
 
 /**
  * Baut den GarminClient eines Athleten. **Wirft `GarminKeyFehlt`**, wenn kein
@@ -38,9 +38,9 @@ export async function buildGarminClient(
   userId: string,
 ): Promise<GarminClient> {
   if (!istGueltig(await leseGarminZugang(kv, userId))) {
-    throw new GarminKeyFehlt(userId);
+    throw new GarminKeyFehlt(userId)
   }
-  return new GarminClient(new GarminTokenQuelle(kv, userId));
+  return new GarminClient(new GarminTokenQuelle(kv, userId))
 }
 
 /**
@@ -53,15 +53,15 @@ export async function fetchKoerperdatenLive(
   start: string,
   end: string,
 ): Promise<Koerperdaten[]> {
-  return formatKoerperdatenZeitraum(start, end, await client.getKoerperdaten(start, end));
+  return formatKoerperdatenZeitraum(start, end, await client.getKoerperdaten(start, end))
 }
 
 /** Ein abrufbares Stück: ein Zeitraum plus die Tage darin, die tatsächlich gebraucht werden. */
 export interface ZeitraumStueck {
-  start: string;
-  end: string;
+  start: string
+  end: string
   /** Die gebrauchten Tage dieses Stücks, aufsteigend. Nur sie werden geschrieben. */
-  tage: string[];
+  tage: string[]
 }
 
 /**
@@ -76,19 +76,20 @@ export function zeitraumStuecke(
   tage: string[],
   hoechstens: number = HOECHSTENS_TAGE_JE_ABRUF,
 ): ZeitraumStueck[] {
-  const sortiert = [...new Set(tage)].sort();
-  const stuecke: ZeitraumStueck[] = [];
+  const sortiert = [...new Set(tage)].sort()
+  const stuecke: ZeitraumStueck[] = []
 
   for (const tag of sortiert) {
-    const letztes = stuecke.at(-1);
+    const letztes = stuecke.at(-1)
     if (letztes && tag <= addDays(letztes.start, hoechstens - 1)) {
-      letztes.end = tag;
-      letztes.tage.push(tag);
-    } else {
-      stuecke.push({ start: tag, end: tag, tage: [tag] });
+      letztes.end = tag
+      letztes.tage.push(tag)
+    }
+    else {
+      stuecke.push({ start: tag, end: tag, tage: [tag] })
     }
   }
-  return stuecke;
+  return stuecke
 }
 
 /**
@@ -98,5 +99,5 @@ export function zeitraumStuecke(
  * zweiten Fall unnötig an seinen Key zu schicken.
  */
 export function garminFehlerMeldung(err: unknown): string {
-  return err instanceof GarminKeyUngueltig ? GARMIN_KEY_ABGELEHNT : FEHLER_MELDUNG.garmin;
+  return err instanceof GarminKeyUngueltig ? GARMIN_KEY_ABGELEHNT : FEHLER_MELDUNG.garmin
 }

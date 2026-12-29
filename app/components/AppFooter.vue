@@ -21,7 +21,10 @@ import { PRODUKTNAME } from '#shared/produkt'
         rel="noopener"
         class="flex items-center gap-1 hover:text-default"
       >
-        <UIcon name="i-lucide-github" class="size-3.5" />
+        <UIcon
+          name="i-lucide-github"
+          class="size-3.5"
+        />
         {{ PRODUKTNAME }} auf GitHub
       </ULink>
     </UContainer>

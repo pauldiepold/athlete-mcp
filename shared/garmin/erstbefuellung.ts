@@ -41,42 +41,42 @@
  * Startseite und Knopf zeigen (`erstbefuellungsStand`).
  */
 
-import { meldeFehler } from "../verbindungen";
-import { AktivitaetArchive } from "./aktivitaetArchive";
-import { importiereAktivitaeten } from "./aktivitaetImport";
-import type { AktivitaetStore, ImportBilanz } from "./aktivitaetImport";
-import type { Koerperdaten } from "./formatKoerperdaten";
-import type { GarminClient } from "./garminClient";
-import { GarminKeyFehlt, GarminKeyUngueltig } from "./garminZugang";
-import { KoerperdatenArchive } from "./koerperdatenArchive";
-import { holeKoerperdatenTage } from "./koerperdatenHolLauf";
-import { buildGarminClient, fetchKoerperdatenLive, garminFehlerMeldung } from "./koerperdatenLive";
-import { addDays, fensterStart } from "./koerperdatenNachlauf";
-import type { KoerperdatenStore } from "./koerperdatenReadThrough";
+import { meldeFehler } from '../verbindungen'
+import { AktivitaetArchive } from './aktivitaetArchive'
+import { importiereAktivitaeten } from './aktivitaetImport'
+import type { AktivitaetStore, ImportBilanz } from './aktivitaetImport'
+import type { Koerperdaten } from './formatKoerperdaten'
+import type { GarminClient } from './garminClient'
+import { GarminKeyFehlt, GarminKeyUngueltig } from './garminZugang'
+import { KoerperdatenArchive } from './koerperdatenArchive'
+import { holeKoerperdatenTage } from './koerperdatenHolLauf'
+import { buildGarminClient, fetchKoerperdatenLive, garminFehlerMeldung } from './koerperdatenLive'
+import { addDays, fensterStart } from './koerperdatenNachlauf'
+import type { KoerperdatenStore } from './koerperdatenReadThrough'
 
 /** Wie weit die Erstbefüllung zurückgeht: ein Jahr, heute eingeschlossen (ADR-0004). */
-export const ERSTBEFUELLUNG_FENSTER_TAGE = 365;
+export const ERSTBEFUELLUNG_FENSTER_TAGE = 365
 
 /** Der Anfang des Fensters, das die Erstbefüllung betrachtet. */
 export function erstbefuellungStart(heute: string): string {
-  return addDays(heute, -(ERSTBEFUELLUNG_FENSTER_TAGE - 1));
+  return addDays(heute, -(ERSTBEFUELLUNG_FENSTER_TAGE - 1))
 }
 
 /** Ein Monat des Fensters — das, was eine Nachricht holt. */
 export interface ErstbefuellungMonat {
   /** `YYYY-MM`, der Schlüssel seines Stands. */
-  monat: string;
+  monat: string
   /** Erster Tag im Fenster, YYYY-MM-DD. */
-  start: string;
+  start: string
   /** Letzter Tag im Fenster, YYYY-MM-DD. */
-  end: string;
+  end: string
 }
 
 /** Der letzte Tag des Monats, in dem `tag` liegt. */
 function monatsEnde(tag: string): string {
-  const [jahr, monat] = tag.split("-").map(Number) as [number, number];
+  const [jahr, monat] = tag.split('-').map(Number) as [number, number]
   // Tag 0 des Folgemonats ist der letzte dieses Monats.
-  return new Date(Date.UTC(jahr, monat, 0)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(jahr, monat, 0)).toISOString().slice(0, 10)
 }
 
 /**
@@ -89,15 +89,15 @@ function monatsEnde(tag: string): string {
  * für die Körperdaten, wie viele Tage davon auch fehlen.
  */
 export function erstbefuellungsMonate(heute: string): ErstbefuellungMonat[] {
-  const fensterStart = erstbefuellungStart(heute);
-  const monate: ErstbefuellungMonat[] = [];
-  for (let start = fensterStart; start <= heute; ) {
-    const ende = monatsEnde(start);
-    const end = ende < heute ? ende : heute;
-    monate.push({ monat: start.slice(0, 7), start, end });
-    start = addDays(end, 1);
+  const fensterStart = erstbefuellungStart(heute)
+  const monate: ErstbefuellungMonat[] = []
+  for (let start = fensterStart; start <= heute;) {
+    const ende = monatsEnde(start)
+    const end = ende < heute ? ende : heute
+    monate.push({ monat: start.slice(0, 7), start, end })
+    start = addDays(end, 1)
   }
-  return monate.reverse();
+  return monate.reverse()
 }
 
 /**
@@ -111,23 +111,23 @@ export function erstbefuellungsMonate(heute: string): ErstbefuellungMonat[] {
  * allen Wiederholungen verworfen, Queue geleert) dagegen für immer „am Laufen", und
  * der Knopf wäre tot.
  */
-export const ERSTBEFUELLUNG_STILLSTAND_MS = 6 * 60 * 60 * 1000;
+export const ERSTBEFUELLUNG_STILLSTAND_MS = 6 * 60 * 60 * 1000
 
 /**
  * Wie lange Auftrag und Monats-Stände im KV bleiben. Danach ist der Lauf vergessen,
  * und was fehlt, sagen allein die offenen Tage — ein Lauf von vor drei Monaten erklärt
  * nichts mehr. Ohne Ablauf sammelten sich die Monats-Einträge Jahr um Jahr an.
  */
-export const ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN = 90 * 24 * 60 * 60;
+export const ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN = 90 * 24 * 60 * 60
 
 /** Der KV-Eintrag des Auftrags. */
 export function erstbefuellungKey(userId: string): string {
-  return `user:${userId}:garmin:erstbefuellung`;
+  return `user:${userId}:garmin:erstbefuellung`
 }
 
 /** Der KV-Eintrag für den Stand eines Monats. */
 export function monatsKey(userId: string, monat: string): string {
-  return `${erstbefuellungKey(userId)}:${monat}`;
+  return `${erstbefuellungKey(userId)}:${monat}`
 }
 
 /**
@@ -135,8 +135,8 @@ export function monatsKey(userId: string, monat: string): string {
  * nur die, in denen beim Anstoßen etwas fehlte, die neuesten zuerst.
  */
 export interface ErstbefuellungAuftrag {
-  begonnen: string;
-  monate: string[];
+  begonnen: string
+  monate: string[]
 }
 
 /**
@@ -145,21 +145,21 @@ export interface ErstbefuellungAuftrag {
  * `fertig` — alles da, was Garmin für den Monat hatte. `gescheitert` — nach allen
  * Versuchen fehlt noch etwas, oder es gab keinen gültigen Key.
  */
-export type MonatsStatus = "wartet" | "fertig" | "gescheitert";
+export type MonatsStatus = 'wartet' | 'fertig' | 'gescheitert'
 
 /** Der Stand eines Monats, wie ihn seine Nachrichten hinterlassen. */
 export interface MonatsStand {
   /** Der `begonnen` des Auftrags, zu dem er gehört — ein älterer Stand zählt nicht. */
-  lauf: string;
-  status: MonatsStatus;
+  lauf: string
+  status: MonatsStatus
   /** Der wievielte Versuch dieser Stand ist. */
-  versuche: number;
+  versuche: number
   /** ISO-Zeitstempel des Schreibens. */
-  aktualisiert: string;
+  aktualisiert: string
   /** Körperdaten-Tage, die dieser Monat ins Archiv geschrieben hat. */
-  geschrieben: number;
+  geschrieben: number
   /** Aktivitäten, die dieser Monat ins Archiv geholt hat. */
-  importiert: number;
+  importiert: number
 }
 
 /**
@@ -169,7 +169,7 @@ export interface MonatsStand {
  * `abgebrochen` — es fehlen Monate, aber seit `ERSTBEFUELLUNG_STILLSTAND_MS` bewegt
  * sich nichts mehr; der Knopf ist wieder frei.
  */
-export type ErstbefuellungStatus = "laeuft" | "fertig" | "gescheitert" | "abgebrochen";
+export type ErstbefuellungStatus = 'laeuft' | 'fertig' | 'gescheitert' | 'abgebrochen'
 
 /**
  * Der beobachtbare Zustand der Erstbefüllung — das, was die Oberfläche liest. Bewusst
@@ -177,19 +177,19 @@ export type ErstbefuellungStatus = "laeuft" | "fertig" | "gescheitert" | "abgebr
  * Athleten steht im Fehler-Marker.
  */
 export interface ErstbefuellungLauf {
-  status: ErstbefuellungStatus;
+  status: ErstbefuellungStatus
   /** ISO-Zeitstempel des Anstoßens. */
-  begonnen: string;
+  begonnen: string
   /** ISO-Zeitstempel der letzten Bewegung. */
-  aktualisiert: string;
+  aktualisiert: string
   /** Wie viele Monate der Auftrag umfasst. */
-  monate: number;
-  monateFertig: number;
-  monateGescheitert: number;
+  monate: number
+  monateFertig: number
+  monateGescheitert: number
   /** Körperdaten-Tage, die der Lauf bisher geschrieben hat. */
-  geschrieben: number;
+  geschrieben: number
   /** Aktivitäten, die der Lauf bisher geholt hat. */
-  importiert: number;
+  importiert: number
 }
 
 /**
@@ -202,30 +202,31 @@ export function erstbefuellungsStand(
   staende: Map<string, MonatsStand | null>,
   jetzt: Date,
 ): ErstbefuellungLauf {
-  let monateFertig = 0;
-  let monateGescheitert = 0;
-  let geschrieben = 0;
-  let importiert = 0;
-  let aktualisiert = auftrag.begonnen;
+  let monateFertig = 0
+  let monateGescheitert = 0
+  let geschrieben = 0
+  let importiert = 0
+  let aktualisiert = auftrag.begonnen
 
   for (const monat of auftrag.monate) {
-    const stand = staende.get(monat);
+    const stand = staende.get(monat)
     // Ein Stand aus einem früheren Auftrag sagt über diesen nichts.
-    if (!stand || stand.lauf !== auftrag.begonnen) continue;
-    if (stand.status === "fertig") monateFertig++;
-    if (stand.status === "gescheitert") monateGescheitert++;
-    geschrieben += stand.geschrieben;
-    importiert += stand.importiert;
-    if (stand.aktualisiert > aktualisiert) aktualisiert = stand.aktualisiert;
+    if (!stand || stand.lauf !== auftrag.begonnen) continue
+    if (stand.status === 'fertig') monateFertig++
+    if (stand.status === 'gescheitert') monateGescheitert++
+    geschrieben += stand.geschrieben
+    importiert += stand.importiert
+    if (stand.aktualisiert > aktualisiert) aktualisiert = stand.aktualisiert
   }
 
-  const monate = auftrag.monate.length;
-  let status: ErstbefuellungStatus;
+  const monate = auftrag.monate.length
+  let status: ErstbefuellungStatus
   if (monateFertig + monateGescheitert < monate) {
-    const still = jetzt.getTime() - Date.parse(aktualisiert);
-    status = still > ERSTBEFUELLUNG_STILLSTAND_MS ? "abgebrochen" : "laeuft";
-  } else {
-    status = monateFertig === 0 && monate > 0 ? "gescheitert" : "fertig";
+    const still = jetzt.getTime() - Date.parse(aktualisiert)
+    status = still > ERSTBEFUELLUNG_STILLSTAND_MS ? 'abgebrochen' : 'laeuft'
+  }
+  else {
+    status = monateFertig === 0 && monate > 0 ? 'gescheitert' : 'fertig'
   }
 
   return {
@@ -237,24 +238,25 @@ export function erstbefuellungsStand(
     monateGescheitert,
     geschrieben,
     importiert,
-  };
+  }
 }
 
 function parse<T>(roh: string | null | undefined): T | null {
-  if (!roh) return null;
+  if (!roh) return null
   try {
-    return JSON.parse(roh) as T;
-  } catch {
-    return null;
+    return JSON.parse(roh) as T
+  }
+  catch {
+    return null
   }
 }
 
 /** Der Auftrag, wenn einer da und lesbar ist. Der Zustand von vor der Queue (ohne `monate`) gilt als keiner. */
 async function leseAuftrag(kv: KVNamespace, userId: string): Promise<ErstbefuellungAuftrag | null> {
-  const auftrag = parse<ErstbefuellungAuftrag>(await kv.get(erstbefuellungKey(userId)));
-  return auftrag && Array.isArray(auftrag.monate) && typeof auftrag.begonnen === "string"
+  const auftrag = parse<ErstbefuellungAuftrag>(await kv.get(erstbefuellungKey(userId)))
+  return auftrag && Array.isArray(auftrag.monate) && typeof auftrag.begonnen === 'string'
     ? auftrag
-    : null;
+    : null
 }
 
 /**
@@ -272,9 +274,9 @@ export async function leseErstbefuellung(
   userId: string,
   jetzt: Date = new Date(),
 ): Promise<ErstbefuellungLauf | null> {
-  const auftrag = await leseAuftrag(kv, userId);
-  if (!auftrag) return null;
-  return erstbefuellungsStand(auftrag, await leseMonatsStaende(kv, userId, auftrag.monate), jetzt);
+  const auftrag = await leseAuftrag(kv, userId)
+  if (!auftrag) return null
+  return erstbefuellungsStand(auftrag, await leseMonatsStaende(kv, userId, auftrag.monate), jetzt)
 }
 
 async function leseMonatsStaende(
@@ -282,9 +284,9 @@ async function leseMonatsStaende(
   userId: string,
   monate: string[],
 ): Promise<Map<string, MonatsStand | null>> {
-  if (monate.length === 0) return new Map();
-  const roh = await kv.get(monate.map((m) => monatsKey(userId, m)), "text");
-  return new Map(monate.map((m) => [m, parse<MonatsStand>(roh.get(monatsKey(userId, m)))]));
+  if (monate.length === 0) return new Map()
+  const roh = await kv.get(monate.map(m => monatsKey(userId, m)), 'text')
+  return new Map(monate.map(m => [m, parse<MonatsStand>(roh.get(monatsKey(userId, m)))]))
 }
 
 /**
@@ -292,10 +294,10 @@ async function leseMonatsStaende(
  * `AktivitaetArchive` erfüllen das.
  */
 export interface ErstbefuellungArchive {
-  koerperdaten: Pick<KoerperdatenStore, "upsert"> & {
-    vorhandeneTage(userId: string, start: string, end: string): Promise<Set<string>>;
-  };
-  aktivitaeten: AktivitaetStore;
+  koerperdaten: Pick<KoerperdatenStore, 'upsert'> & {
+    vorhandeneTage(userId: string, start: string, end: string): Promise<Set<string>>
+  }
+  aktivitaeten: AktivitaetStore
 }
 
 /**
@@ -306,15 +308,15 @@ export function erstbefuellungsArchive(db: D1Database, bucket: R2Bucket) {
   return {
     koerperdaten: new KoerperdatenArchive(db),
     aktivitaeten: new AktivitaetArchive(db, bucket),
-  } satisfies ErstbefuellungArchive;
+  } satisfies ErstbefuellungArchive
 }
 
 /** Was in einem Zeitraum fehlt, je Datentyp. */
 export interface FehlendeTage {
   /** Tage ohne Körperdaten-Zeile. */
-  koerperdaten: string[];
+  koerperdaten: string[]
   /** Tage, deren Aktivitäten noch nie vollständig abgefragt wurden. */
-  aktivitaeten: string[];
+  aktivitaeten: string[]
 }
 
 /**
@@ -330,19 +332,19 @@ export async function fehlendeTage(
   start: string,
   end: string,
 ): Promise<FehlendeTage> {
-  const koerperdaten = await archive.koerperdaten.vorhandeneTage(userId, start, end);
-  const aktivitaeten = await archive.aktivitaeten.abgefragteTage(userId, start, end);
-  const offen: FehlendeTage = { koerperdaten: [], aktivitaeten: [] };
+  const koerperdaten = await archive.koerperdaten.vorhandeneTage(userId, start, end)
+  const aktivitaeten = await archive.aktivitaeten.abgefragteTage(userId, start, end)
+  const offen: FehlendeTage = { koerperdaten: [], aktivitaeten: [] }
   for (let d = start; d <= end; d = addDays(d, 1)) {
-    if (!koerperdaten.has(d)) offen.koerperdaten.push(d);
-    if (!aktivitaeten.has(d)) offen.aktivitaeten.push(d);
+    if (!koerperdaten.has(d)) offen.koerperdaten.push(d)
+    if (!aktivitaeten.has(d)) offen.aktivitaeten.push(d)
   }
-  return offen;
+  return offen
 }
 
 /** Jeder Tag, dem einer der beiden Datentypen fehlt — aufsteigend. */
 function vereinigt(offen: FehlendeTage): string[] {
-  return [...new Set([...offen.koerperdaten, ...offen.aktivitaeten])].sort();
+  return [...new Set([...offen.koerperdaten, ...offen.aktivitaeten])].sort()
 }
 
 /**
@@ -356,7 +358,7 @@ export async function offeneErstbefuellungsTage(
   userId: string,
   heute: string,
 ): Promise<string[]> {
-  return vereinigt(await fehlendeTage(archive, userId, erstbefuellungStart(heute), heute));
+  return vereinigt(await fehlendeTage(archive, userId, erstbefuellungStart(heute), heute))
 }
 
 /**
@@ -374,8 +376,8 @@ export async function offeneErstbefuellungsTage(
  * ist Garmin-Fachlichkeit (ADR-0003).
  */
 export function verschleppteTage(offen: string[], heute: string): string[] {
-  const grenze = fensterStart(heute);
-  return offen.filter((tag) => tag < grenze);
+  const grenze = fensterStart(heute)
+  return offen.filter(tag => tag < grenze)
 }
 
 /**
@@ -384,33 +386,33 @@ export function verschleppteTage(offen: string[], heute: string): string[] {
  * Binding je für sich auf den Nachrichtentyp zu casten.
  */
 export function erstbefuellungQueue(env: { ERSTBEFUELLUNG_QUEUE: Queue }): Queue<ErstbefuellungNachricht> {
-  return env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>;
+  return env.ERSTBEFUELLUNG_QUEUE as Queue<ErstbefuellungNachricht>
 }
 
 /** Was eine Nachricht der Queue trägt: einen Monat eines Auftrags. */
 export interface ErstbefuellungNachricht extends ErstbefuellungMonat {
-  userId: string;
+  userId: string
   /** Der `begonnen` des Auftrags. */
-  lauf: string;
+  lauf: string
 }
 
 export interface StartOptionen {
-  kv: KVNamespace;
-  queue: Queue<ErstbefuellungNachricht>;
-  archive: ErstbefuellungArchive;
-  userId: string;
+  kv: KVNamespace
+  queue: Queue<ErstbefuellungNachricht>
+  archive: ErstbefuellungArchive
+  userId: string
   /** Heutiges Datum YYYY-MM-DD in der Zeitzone des Athleten. */
-  heute: string;
+  heute: string
   /** Nur für Tests: die Uhr. */
-  jetzt?: Date;
+  jetzt?: Date
   /** Nur diese Monate (`YYYY-MM`) einreihen, soweit in ihnen etwas fehlt. Default: alle. */
-  nurMonate?: string[];
+  nurMonate?: string[]
   /**
    * Der Zustand, den der Aufrufer schon gelesen hat (`leseErstbefuellung`, `null` heißt:
    * es gab noch keinen Auftrag). Fehlt er, liest der Start ihn selbst — übergeben wird er,
    * damit niemand den KV für denselben Aufruf zweimal fragt.
    */
-  bisher?: ErstbefuellungLauf | null;
+  bisher?: ErstbefuellungLauf | null
 }
 
 /**
@@ -447,28 +449,28 @@ export async function starteErstbefuellung({
   nurMonate,
   bisher: gelesen,
 }: StartOptionen): Promise<ErstbefuellungLauf | null> {
-  const bisher = gelesen !== undefined ? gelesen : await leseErstbefuellung(kv, userId, jetzt);
-  if (bisher?.status === "laeuft") return bisher;
+  const bisher = gelesen !== undefined ? gelesen : await leseErstbefuellung(kv, userId, jetzt)
+  if (bisher?.status === 'laeuft') return bisher
 
   // Einmal das ganze Jahr lesen statt je Monat: zwei D1-Abfragen statt 26.
-  const mitOffenen = monateMitTagen(await offeneErstbefuellungsTage(archive, userId, heute), heute);
+  const mitOffenen = monateMitTagen(await offeneErstbefuellungsTage(archive, userId, heute), heute)
   const monate = erstbefuellungsMonate(heute)
-    .filter((m) => !nurMonate || nurMonate.includes(m.monat))
-    .filter((m) => mitOffenen.includes(m.monat));
-  if (monate.length === 0) return null;
+    .filter(m => !nurMonate || nurMonate.includes(m.monat))
+    .filter(m => mitOffenen.includes(m.monat))
+  if (monate.length === 0) return null
 
   const auftrag: ErstbefuellungAuftrag = {
     begonnen: jetzt.toISOString(),
-    monate: monate.map((m) => m.monat),
-  };
+    monate: monate.map(m => m.monat),
+  }
   await queue.sendBatch(
-    monate.map((m) => ({ body: { userId, lauf: auftrag.begonnen, ...m } })),
-  );
+    monate.map(m => ({ body: { userId, lauf: auftrag.begonnen, ...m } })),
+  )
   await kv.put(erstbefuellungKey(userId), JSON.stringify(auftrag), {
     expirationTtl: ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN,
-  });
+  })
 
-  return erstbefuellungsStand(auftrag, new Map(), jetzt);
+  return erstbefuellungsStand(auftrag, new Map(), jetzt)
 }
 
 /**
@@ -478,13 +480,13 @@ export async function starteErstbefuellung({
  * `nichts` — es wurde nichts angestoßen (nichts im Fenster offen, oder der letzte Lauf
  * ist gescheitert und wird nicht ungefragt wiederholt).
  */
-export type NachladenErgebnis = "angestossen" | "laeuft" | "nichts";
+export type NachladenErgebnis = 'angestossen' | 'laeuft' | 'nichts'
 
 /** Die Monate (`YYYY-MM`) des Erstbefüllungs-Fensters, in die `tage` fallen — neueste zuerst. */
 export function monateMitTagen(tage: string[], heute: string): string[] {
   return erstbefuellungsMonate(heute)
-    .filter((m) => tage.some((d) => d >= m.start && d <= m.end))
-    .map((m) => m.monat);
+    .filter(m => tage.some(d => d >= m.start && d <= m.end))
+    .map(m => m.monat)
 }
 
 /**
@@ -508,25 +510,25 @@ export function monateMitTagen(tage: string[], heute: string): string[] {
  * sind da und die Antwort wichtiger als der Anstoß.
  */
 export async function starteNachladen(
-  optionen: Omit<StartOptionen, "nurMonate"> & { offeneTage: string[] },
+  optionen: Omit<StartOptionen, 'nurMonate'> & { offeneTage: string[] },
 ): Promise<NachladenErgebnis> {
-  const { offeneTage, ...start } = optionen;
-  const jetzt = start.jetzt ?? new Date();
-  const bisher = await leseErstbefuellung(start.kv, start.userId, jetzt);
-  if (bisher?.status === "laeuft") return "laeuft";
-  if (bisher?.status === "gescheitert") return "nichts";
+  const { offeneTage, ...start } = optionen
+  const jetzt = start.jetzt ?? new Date()
+  const bisher = await leseErstbefuellung(start.kv, start.userId, jetzt)
+  if (bisher?.status === 'laeuft') return 'laeuft'
+  if (bisher?.status === 'gescheitert') return 'nichts'
 
-  const imFenster = offeneTage.filter((d) => d >= erstbefuellungStart(start.heute) && d <= start.heute);
-  const nurMonate = monateMitTagen(imFenster, start.heute);
-  if (nurMonate.length === 0) return "nichts";
+  const imFenster = offeneTage.filter(d => d >= erstbefuellungStart(start.heute) && d <= start.heute)
+  const nurMonate = monateMitTagen(imFenster, start.heute)
+  if (nurMonate.length === 0) return 'nichts'
 
   const lauf = await starteErstbefuellung({
     ...start,
     jetzt,
     bisher,
-    ...(bisher?.status === "abgebrochen" ? {} : { nurMonate }),
-  });
-  return lauf ? "angestossen" : "nichts";
+    ...(bisher?.status === 'abgebrochen' ? {} : { nurMonate }),
+  })
+  return lauf ? 'angestossen' : 'nichts'
 }
 
 /**
@@ -537,7 +539,7 @@ export async function starteNachladen(
  * `max_retries` der Queue liegt darüber, damit diese Zahl entscheidet und nicht die
  * Dead-Letter-Queue.
  */
-export const ERSTBEFUELLUNG_VERSUCHE = 8;
+export const ERSTBEFUELLUNG_VERSUCHE = 8
 
 /**
  * Wie viele neue Aktivitäten eine Nachricht höchstens herunterlädt. Jede kostet zwei
@@ -546,7 +548,7 @@ export const ERSTBEFUELLUNG_VERSUCHE = 8;
  * rund 250 Subrequests und wenigen Sekunden CPU. Ein Monat mit mehr Einheiten
  * (Triathleten, Doppeltage) wird in einer neuen Nachricht fortgesetzt.
  */
-export const ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT = 25;
+export const ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT = 25
 
 /**
  * Pause vor dem nächsten Versuch eines Monats, in Sekunden: eine Minute, dann
@@ -554,7 +556,7 @@ export const ERSTBEFUELLUNG_AKTIVITAETEN_JE_NACHRICHT = 25;
  * schickt kein `Retry-After`; wachsende Pausen sind die defensive Antwort darauf.
  */
 export function wiederholungsPause(versuch: number): number {
-  return Math.min(60 * 2 ** (Math.max(versuch, 1) - 1), 30 * 60);
+  return Math.min(60 * 2 ** (Math.max(versuch, 1) - 1), 30 * 60)
 }
 
 /**
@@ -564,27 +566,27 @@ export function wiederholungsPause(versuch: number): number {
  * `wiederholen` — nach der Pause noch einmal zustellen;
  * `gescheitert` — bestätigen, der Monat ist aufgegeben.
  */
-export type MonatsErgebnis =
-  | { art: "fertig" }
-  | { art: "weiter" }
-  | { art: "wiederholen"; pauseSekunden: number }
-  | { art: "gescheitert" };
+export type MonatsErgebnis
+  = | { art: 'fertig' }
+    | { art: 'weiter' }
+    | { art: 'wiederholen', pauseSekunden: number }
+    | { art: 'gescheitert' }
 
 export interface MonatsOptionen {
-  kv: KVNamespace;
-  archive: ErstbefuellungArchive;
-  nachricht: ErstbefuellungNachricht;
+  kv: KVNamespace
+  archive: ErstbefuellungArchive
+  nachricht: ErstbefuellungNachricht
   /** Der wievielte Versuch dieser Zustellung, ab 1 (`message.attempts`). */
-  versuch: number;
+  versuch: number
   /**
    * Nur für Tests: der Weg zu Garmin, die Uhr und die Log-Senken. Defaults sind der
    * echte Live-Pfad, `new Date()` und die Konsole.
    */
-  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>;
-  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>;
-  jetzt?: () => Date;
-  log?: (nachricht: string) => void;
-  logFehler?: (nachricht: string) => void;
+  buildClient?: (kv: KVNamespace, userId: string) => Promise<GarminClient>
+  fetchLive?: (client: GarminClient, start: string, end: string) => Promise<Koerperdaten[]>
+  jetzt?: () => Date
+  log?: (nachricht: string) => void
+  logFehler?: (nachricht: string) => void
 }
 
 /**
@@ -626,31 +628,31 @@ export async function holeErstbefuellungsMonat({
   log = console.log,
   logFehler = console.error,
 }: MonatsOptionen): Promise<MonatsErgebnis> {
-  const { userId, lauf, monat, start, end } = nachricht;
-  const etikett = `Erstbefüllung ${userId} ${monat}`;
+  const { userId, lauf, monat, start, end } = nachricht
+  const etikett = `Erstbefüllung ${userId} ${monat}`
 
   const [auftrag, standRoh] = await Promise.all([
     leseAuftrag(kv, userId),
     kv.get(monatsKey(userId, monat)),
-  ]);
+  ])
   // Nur überholt, wenn der jüngere Auftrag den Monat selbst enthält: Schmale Aufträge des
   // Lesepfads (ein einzelner Monat) lösen die Monate der übrigen nicht ab.
   if (auftrag && auftrag.begonnen > lauf && auftrag.monate.includes(monat)) {
-    log(`${etikett}: überholt von einem jüngeren Auftrag`);
-    return { art: "fertig" };
+    log(`${etikett}: überholt von einem jüngeren Auftrag`)
+    return { art: 'fertig' }
   }
-  const bisher = parse<MonatsStand>(standRoh);
+  const bisher = parse<MonatsStand>(standRoh)
   // Der Stand eines jüngeren Laufs wird nie überschrieben: Sonst fiele dessen Monat
   // zurück auf „offen", und der jüngere Lauf hinge bis zum Stillstand auf „läuft".
   if (bisher && bisher.lauf > lauf) {
-    log(`${etikett}: überholt von einem jüngeren Auftrag`);
-    return { art: "fertig" };
+    log(`${etikett}: überholt von einem jüngeren Auftrag`)
+    return { art: 'fertig' }
   }
-  const eigenerStand = bisher?.lauf === lauf ? bisher : null;
-  if (eigenerStand && eigenerStand.status !== "wartet") return { art: "fertig" };
+  const eigenerStand = bisher?.lauf === lauf ? bisher : null
+  if (eigenerStand && eigenerStand.status !== 'wartet') return { art: 'fertig' }
 
-  let geschrieben = eigenerStand?.geschrieben ?? 0;
-  let importiert = eigenerStand?.importiert ?? 0;
+  let geschrieben = eigenerStand?.geschrieben ?? 0
+  let importiert = eigenerStand?.importiert ?? 0
 
   const schreibe = async (status: MonatsStatus): Promise<void> => {
     const stand: MonatsStand = {
@@ -660,42 +662,43 @@ export async function holeErstbefuellungsMonat({
       aktualisiert: jetzt().toISOString(),
       geschrieben,
       importiert,
-    };
+    }
     await kv.put(monatsKey(userId, monat), JSON.stringify(stand), {
       expirationTtl: ERSTBEFUELLUNG_AUFBEWAHRUNG_SEKUNDEN,
-    });
-  };
+    })
+  }
 
   const nochmal = async (grund: string): Promise<MonatsErgebnis> => {
     if (versuch >= ERSTBEFUELLUNG_VERSUCHE) {
-      logFehler(`${etikett}: aufgegeben nach ${versuch} Versuchen (${grund})`);
-      await schreibe("gescheitert");
-      return { art: "gescheitert" };
+      logFehler(`${etikett}: aufgegeben nach ${versuch} Versuchen (${grund})`)
+      await schreibe('gescheitert')
+      return { art: 'gescheitert' }
     }
-    logFehler(`${etikett}: Versuch ${versuch} — ${grund}`);
-    await schreibe("wartet");
-    return { art: "wiederholen", pauseSekunden: wiederholungsPause(versuch) };
-  };
-
-  const offen = await fehlendeTage(archive, userId, start, end);
-  if (offen.koerperdaten.length === 0 && offen.aktivitaeten.length === 0) {
-    await schreibe("fertig");
-    return { art: "fertig" };
+    logFehler(`${etikett}: Versuch ${versuch} — ${grund}`)
+    await schreibe('wartet')
+    return { art: 'wiederholen', pauseSekunden: wiederholungsPause(versuch) }
   }
 
-  let client: GarminClient;
+  const offen = await fehlendeTage(archive, userId, start, end)
+  if (offen.koerperdaten.length === 0 && offen.aktivitaeten.length === 0) {
+    await schreibe('fertig')
+    return { art: 'fertig' }
+  }
+
+  let client: GarminClient
   try {
-    client = await buildClient(kv, userId);
-  } catch (err) {
-    if (!(err instanceof GarminKeyFehlt)) throw err;
-    logFehler(`${etikett}: ${err.message}`);
-    await schreibe("gescheitert");
-    return { art: "gescheitert" };
+    client = await buildClient(kv, userId)
+  }
+  catch (err) {
+    if (!(err instanceof GarminKeyFehlt)) throw err
+    logFehler(`${etikett}: ${err.message}`)
+    await schreibe('gescheitert')
+    return { art: 'gescheitert' }
   }
 
   // Wie viele Körperdaten-Tage gescheitert sind — ein Rate-Limit beendet den Versuch,
   // jeder andere Fehler lässt die Aktivitäten trotzdem laufen.
-  let koerperdatenGescheitert = 0;
+  let koerperdatenGescheitert = 0
 
   if (offen.koerperdaten.length > 0) {
     const bilanz = await holeKoerperdatenTage({
@@ -708,24 +711,24 @@ export async function holeErstbefuellungsMonat({
       fetchLive: fetchLive ?? fetchKoerperdatenLive,
       log,
       logFehler,
-    });
-    geschrieben += bilanz.geschrieben;
+    })
+    geschrieben += bilanz.geschrieben
     if (bilanz.keyAbgelehnt) {
-      await schreibe("gescheitert");
-      return { art: "gescheitert" };
+      await schreibe('gescheitert')
+      return { art: 'gescheitert' }
     }
-    koerperdatenGescheitert = bilanz.gescheitert.length;
+    koerperdatenGescheitert = bilanz.gescheitert.length
     // Ein Rate-Limit träfe die Aktivitäten genauso — dann gleich der nächste Versuch.
     // Jeder andere Fehler (eine Störung, ein Zeitraum, den Garmin nicht liefert) soll
     // die Aktivitäten nicht mitnehmen: Für die Bestandsathleten sind sie der Grund
     // des ganzen Laufs.
     if (koerperdatenGescheitert > 0 && bilanz.rateLimit) {
-      return nochmal(`${koerperdatenGescheitert} Körperdaten-Tage gescheitert (429)`);
+      return nochmal(`${koerperdatenGescheitert} Körperdaten-Tage gescheitert (429)`)
     }
   }
 
   if (offen.aktivitaeten.length > 0) {
-    let bilanz: ImportBilanz;
+    let bilanz: ImportBilanz
     try {
       bilanz = await importiereAktivitaeten({
         quelle: client,
@@ -739,70 +742,71 @@ export async function holeErstbefuellungsMonat({
         logFehler,
         // Zählt mit, damit ein 429 mittendrin die schon geschriebenen nicht verliert.
         beiImport: () => {
-          importiert++;
+          importiert++
         },
-      });
-    } catch (err) {
+      })
+    }
+    catch (err) {
       if (err instanceof GarminKeyUngueltig) {
-        logFehler(`${etikett}: ${err.message}`);
-        await meldeFehler(kv, userId, "garmin", garminFehlerMeldung(err));
-        await schreibe("gescheitert");
-        return { art: "gescheitert" };
+        logFehler(`${etikett}: ${err.message}`)
+        await meldeFehler(kv, userId, 'garmin', garminFehlerMeldung(err))
+        await schreibe('gescheitert')
+        return { art: 'gescheitert' }
       }
-      return nochmal(`Aktivitäten: ${(err as Error).message}`);
+      return nochmal(`Aktivitäten: ${(err as Error).message}`)
     }
     log(
-      `${etikett} Aktivitäten: ${bilanz.gefunden} gefunden, ${bilanz.importiert} importiert, ` +
-        `${bilanz.gescheitert.length} gescheitert` +
-        (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : ""),
-    );
+      `${etikett} Aktivitäten: ${bilanz.gefunden} gefunden, ${bilanz.importiert} importiert, `
+      + `${bilanz.gescheitert.length} gescheitert`
+      + (bilanz.aufgeschoben ? `, ${bilanz.aufgeschoben} aufgeschoben` : ''),
+    )
     // Vorankommen schlägt Scheitern: Hat diese Nachricht etwas geschafft und liegt noch
     // mehr bereit, geht es ohne Fehlversuch weiter. Sonst verbrauchte eine einzelne
     // kaputte Aktivität in einem großen Monat bei jeder Nachricht einen Versuch.
     if (bilanz.aufgeschoben && bilanz.importiert > 0) {
-      await schreibe("wartet");
-      return { art: "weiter" };
+      await schreibe('wartet')
+      return { art: 'weiter' }
     }
     if (bilanz.gescheitert.length > 0) {
-      return nochmal(`${bilanz.gescheitert.length} Aktivitäten gescheitert`);
+      return nochmal(`${bilanz.gescheitert.length} Aktivitäten gescheitert`)
     }
     if (bilanz.aufgeschoben) {
-      await schreibe("wartet");
-      return { art: "weiter" };
+      await schreibe('wartet')
+      return { art: 'weiter' }
     }
   }
 
   if (koerperdatenGescheitert > 0) {
-    return nochmal(`${koerperdatenGescheitert} Körperdaten-Tage gescheitert`);
+    return nochmal(`${koerperdatenGescheitert} Körperdaten-Tage gescheitert`)
   }
 
-  await schreibe("fertig");
-  return { art: "fertig" };
+  await schreibe('fertig')
+  return { art: 'fertig' }
 }
 
 /** Ob eine Nachricht der Queue einen Monat beschreibt — was nicht passt, wird verworfen. */
 function istNachricht(body: unknown): body is ErstbefuellungNachricht {
-  const n = body as Partial<ErstbefuellungNachricht> | null;
+  const n = body as Partial<ErstbefuellungNachricht> | null
   return (
-    typeof n === "object" &&
-    n !== null &&
-    typeof n.userId === "string" &&
-    typeof n.lauf === "string" &&
-    typeof n.monat === "string" &&
-    typeof n.start === "string" &&
-    typeof n.end === "string"
-  );
+    typeof n === 'object'
+    && n !== null
+    && typeof n.userId === 'string'
+    && typeof n.lauf === 'string'
+    && typeof n.monat === 'string'
+    && typeof n.start === 'string'
+    && typeof n.end === 'string'
+  )
 }
 
 export interface ConsumerOptionen {
-  kv: KVNamespace;
+  kv: KVNamespace
   /** Dieselbe Queue — für die Fortsetzung eines Monats als neue Nachricht. */
-  queue: Queue<ErstbefuellungNachricht>;
-  archive: ErstbefuellungArchive;
+  queue: Queue<ErstbefuellungNachricht>
+  archive: ErstbefuellungArchive
   /** Nur für Tests: der Monat selbst. */
-  holeMonat?: (optionen: MonatsOptionen) => Promise<MonatsErgebnis>;
-  log?: (nachricht: string) => void;
-  logFehler?: (nachricht: string) => void;
+  holeMonat?: (optionen: MonatsOptionen) => Promise<MonatsErgebnis>
+  log?: (nachricht: string) => void
+  logFehler?: (nachricht: string) => void
 }
 
 /**
@@ -835,11 +839,11 @@ export async function verarbeiteErstbefuellung(
 ): Promise<void> {
   for (const message of batch.messages) {
     if (!istNachricht(message.body)) {
-      logFehler(`Erstbefüllung: Nachricht ${message.id} verworfen, kein Monat`);
-      message.ack();
-      continue;
+      logFehler(`Erstbefüllung: Nachricht ${message.id} verworfen, kein Monat`)
+      message.ack()
+      continue
     }
-    const nachricht = message.body;
+    const nachricht = message.body
     try {
       const ergebnis = await holeMonat({
         kv,
@@ -848,23 +852,24 @@ export async function verarbeiteErstbefuellung(
         versuch: message.attempts,
         log,
         logFehler,
-      });
+      })
       switch (ergebnis.art) {
-        case "wiederholen":
-          message.retry({ delaySeconds: ergebnis.pauseSekunden });
-          break;
-        case "weiter":
-          await queue.send(nachricht);
-          message.ack();
-          break;
+        case 'wiederholen':
+          message.retry({ delaySeconds: ergebnis.pauseSekunden })
+          break
+        case 'weiter':
+          await queue.send(nachricht)
+          message.ack()
+          break
         default:
-          message.ack();
+          message.ack()
       }
-    } catch (err) {
+    }
+    catch (err) {
       logFehler(
         `Erstbefüllung ${nachricht.userId} ${nachricht.monat}: ${(err as Error).message}`,
-      );
-      message.retry({ delaySeconds: wiederholungsPause(message.attempts) });
+      )
+      message.retry({ delaySeconds: wiederholungsPause(message.attempts) })
     }
   }
 }

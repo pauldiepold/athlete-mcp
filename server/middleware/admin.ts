@@ -25,9 +25,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const { user, secure } = await getUserSession(event)
-  const erlaubt =
-    !!user?.userId &&
-    isOperator(secure?.provider, secure?.sub, useRuntimeConfig(event).operatorSubs)
+  const erlaubt
+    = !!user?.userId
+      && isOperator(secure?.provider, secure?.sub, useRuntimeConfig(event).operatorSubs)
 
   if (erlaubt) {
     return
