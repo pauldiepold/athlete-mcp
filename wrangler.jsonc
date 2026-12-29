@@ -85,7 +85,7 @@
         {
           "binding": "ATHLETE_DB",
           "database_name": "athlete-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "b3e445b1-6b29-4f0d-bda2-cce1c8357140",
           "migrations_dir": "server/db/migrations/sqlite",
           "remote": true
         }
