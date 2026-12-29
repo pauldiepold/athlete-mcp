@@ -49,7 +49,6 @@ Hoster ist **Cloudflare Workers**, deployt wird über `.github/workflows/deploy.
 ## Fallstricke
 
 - **wrangler immer mit `--env`.** `env.staging` und `env.production` erben weder Bindings noch `vars`: Neues muss in beide.
-- **Der alte Worker `athlete-mcp`** bedient noch Bestandsathleten und wird aus diesem Repo nicht mehr gebaut (#56). Nie dorthin deployen.
 - **Änderungen an `.github/workflows/`** im PR hervorheben: Auch der Token für Staging kann technisch die Produktion deployen.
 - **Neuer Cron-Zeitplan:** zeichengleich in `nuxt.config.ts` und `wrangler.jsonc`, sonst läuft der Task still nicht.
 - **MCP-Tool umbenennen oder entfernen:** Laufende Chats kennen noch den alten Namen, siehe `GLOSSARY-MAP.md`.

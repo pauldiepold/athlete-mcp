@@ -184,13 +184,6 @@ ein unnötiges Rate-Limit-Risiko.
 Die Produktion ist seit dem Cutover (Issue #45) `training.pauldiepold.de` und wird
 wie die Testumgebung aus diesem Repo gebaut (`pnpm deploy:prod`).
 
-Die alten Worker `athlete-mcp` und `athlete-web` sind **noch deployt**, werden aber
-nicht mehr aus diesem Repo gebaut und von keinem Code hier mehr bedient: Sie halten
-den Zugang der Bestandsathleten offen, bis die auf die Anmeldung per Identität
-umgezogen sind. Mit ihnen leben die `pathsecret:`- und `viewsecret:`-Einträge in der
-alten KV weiter — sie sind der letzte Rest der alten Welt und werden zusammen mit den
-Workern abgeräumt (Issue #56).
-
 > **Das lokale Backfill-CLI bedient immer Staging** und hat bewusst keinen Schalter dafür: Ein Flag hätte in
 > der alten Fassung nur die *ausgegebene* URL verstellt, nicht das Ziel-KV — ein Lauf
 > „für die Produktion" hätte still in die Testumgebung geschrieben.

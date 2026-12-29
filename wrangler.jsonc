@@ -2,9 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
 
   // **Oben steht nur Gemeinsames.** Die beiden Umgebungen stehen unten in `env`, die Skripte
-  // in package.json nennen immer eine davon. Der Name hier ist ein Blindgänger: Fehlt er,
-  // nimmt ein `wrangler deploy` ohne `--env` den Paketnamen `athlete-mcp` — und so heißt
-  // der alte Worker, der die Bestandsathleten noch bedient (Issue #56).
+  // in package.json nennen immer eine davon. Der Name hier ist ein Blindgänger: Ein
+  // `wrangler deploy` ohne `--env` legt so höchstens einen leeren Worker an.
   "name": "athlete-ohne-env",
 
   // Vererbung ist die Falle: `main`, `compatibility_date`, `assets` und `observability`
@@ -124,9 +123,7 @@
       }
     },
 
-    // Die Produktion (Issue #45). Eigener Worker-Name, damit die Umgebung nicht
-    // nach dem Repo heißt; die alten Worker `athlete-mcp` und `athlete-web`
-    // bleiben davon unberührt und werden mit Issue #46 abgeräumt.
+    // Die Produktion (Issue #45).
     "production": {
       "name": "athlete",
       "routes": [{ "pattern": "training.pauldiepold.de", "custom_domain": true }],
@@ -146,7 +143,7 @@
       // Die **bestehenden** Produktionsressourcen, unverändert übernommen: Dass die
       // vier Bestandsathleten nach dem Login ihre Körperdaten und ihre Steuerung
       // vorfinden, hängt allein daran, dass hier dieselbe D1 und dasselbe SESSION_KV
-      // stehen wie unter dem alten `athlete-mcp`. `userId` bleibt Primärschlüssel
+      // stehen wie vor dem Cutover. `userId` bleibt Primärschlüssel
       // (ADR-0007), es gibt deshalb keine Datenmigration — nur diese beiden IDs.
       //
       // "remote": true wie oben — aber mit anderer Tragweite: Das Flag wirkt nur in
