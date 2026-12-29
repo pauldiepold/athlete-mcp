@@ -1,26 +1,55 @@
 {
   "name": "athlete-mcp",
-  "version": "0.0.0",
-  "private": true,
   "type": "module",
+  "private": true,
+  "packageManager": "pnpm@11.29.1",
   "scripts": {
-    "test": "vitest run && pnpm --dir web run test",
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "dev:cron": "nuxt build && wrangler dev --env staging --test-scheduled",
+    "postinstall": "nuxt prepare && wrangler types ./shared/worker-configuration.d.ts --env staging",
+    "typecheck": "node scripts/nitro-typ-stub.mjs && nuxt typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
     "test:watch": "vitest",
-    "backfill:koerperdaten": "tsx scripts/backfill-koerperdaten.ts",
-    "spiegel:dev": "tsx scripts/spiegel-prod-nach-dev.ts",
-    "zaehle:dev": "tsx scripts/zaehle-trainingsbuch.ts",
+    "cf-typegen": "wrangler types ./shared/worker-configuration.d.ts --env staging",
+    "deploy:staging": "nuxt build && wrangler deploy --env staging",
+    "deploy:prod": "nuxt build && wrangler deploy --env production",
+    "spiegel:staging": "tsx scripts/spiegel-prod-nach-staging.ts",
+    "zaehle:staging": "tsx scripts/zaehle-trainingsbuch.ts",
     "zaehle:prod": "tsx scripts/zaehle-trainingsbuch.ts --prod",
-    "typecheck": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250601.0",
-    "tsx": "^4.22.4",
-    "typescript": "^5.5.0",
-    "vitest": "^2.0.0",
-    "wrangler": "^4.19.0"
+    "backfill:koerperdaten": "tsx scripts/backfill-koerperdaten.ts"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^0.10.3",
     "@garmin/fitsdk": "^21.222.0",
-    "fflate": "^0.8.3"
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@nuxt/eslint": "1.16.0",
+    "@nuxt/ui": "4.9.0",
+    "chart.js": "^4.5.1",
+    "chartjs-adapter-date-fns": "^3.0.0",
+    "date-fns": "^4.4.0",
+    "eslint": "^10.8.1",
+    "fflate": "^0.8.3",
+    "h3": "^1.15.11",
+    "marked": "^18.0.9",
+    "nuxt": "^4.5.2",
+    "nuxt-auth-utils": "^0.5.30",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^6.0.3",
+    "vue": "^3.5.41",
+    "vue-chartjs": "^5.3.4",
+    "vue-router": "^5.2.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@iconify-json/lucide": "^1.2.123",
+    "@types/node": "^26.2.0",
+    "nitro-cloudflare-dev": "^0.2.2",
+    "tsx": "^4.22.4",
+    "vitest": "^4.1.10",
+    "vue-tsc": "^3.3.9",
+    "wrangler": "^4.122.0"
   }
 }

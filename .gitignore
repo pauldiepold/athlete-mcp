@@ -1,5 +1,7 @@
 # Secrets – niemals committen
 .env
+.env.*
+!.env.example
 .dev.vars
 .dev.vars.*
 # … außer der Vorlage: sie trägt nur Schlüsselnamen und ist die einzige Doku,
@@ -10,8 +12,8 @@
 garmin-data/
 
 # Garmin-Körperdaten-Fixtures – echte Gesundheitsdaten, nur lokal.
-# Struktur/Befunde dokumentiert in src/garmin/docs/garmin-connect-api.md.
-src/garmin/__fixtures__/
+# Struktur/Befunde dokumentiert in shared/garmin/docs/garmin-connect-api.md.
+shared/garmin/__fixtures__/
 
 # Python
 __pycache__/
@@ -29,3 +31,18 @@ dist/
 
 # Arbeitskopien der Agenten-Worktrees
 .claude/worktrees/
+
+# Nuxt
+.nuxt/
+.output/
+.data/
+.nitro/
+.cache/
+
+# Generierte Cloudflare-Bindings-Typen (per `pnpm cf-typegen` / postinstall)
+shared/worker-configuration.d.ts
+
+# Logs
+logs/
+*.log
+.DS_Store

@@ -15,7 +15,7 @@ Ein Verfahren wird nur aufgerufen, wenn Claude nach dieser Arbeitsweise arbeitet
 
 ## Consequences
 
-- Die Verfahren unter `src/steuerung/verfahren/` enthalten weiterhin nur Arbeitsweise. Was für alle Athleten gilt und bisher in den Grundlagen stand (allgemeine Analyse-Disziplin, Datenquellen, Analyse-Reihenfolge), wandert hinein. Was nur für einen Athleten gilt, ist dessen Regel.
+- Die Verfahren unter `shared/steuerung/verfahren/` enthalten weiterhin nur Arbeitsweise. Was für alle Athleten gilt und bisher in den Grundlagen stand (allgemeine Analyse-Disziplin, Datenquellen, Analyse-Reihenfolge), wandert hinein. Was nur für einen Athleten gilt, ist dessen Regel.
 - Die Antwort wächst mit den Grundlagen. Erledigte und verworfene Einträge fallen heraus, die Sperren sind auf zehn begrenzt. Die Größe wird nach dem Umbau an echten Daten geprüft.
 - `get_training_profile` (heute `get_training_foundations`, seit dem Prompt-Audit) bleibt, um mitten im Gespräch neu zu lesen.
 - Liegen noch Grundlagen im alten Format vor, trägt die Antwort stattdessen die Anleitung zum Umzug ([ADR-0014](./0014-umzug-der-grundlagen-durch-claude-statt-migrationsskript.md)).
