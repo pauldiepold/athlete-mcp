@@ -2,7 +2,7 @@
 
 Selbst-gehosteter MCP-Server (ein Cloudflare-Worker, eine MCP-URL), der **pro
 Nutzer** Trainingsdaten aus mehreren Quellen bereitstellt, damit Claude sie live
-lesen kann — auch mobil. Fachlicher Überblick: [CONTEXT-MAP.md](./CONTEXT-MAP.md).
+lesen kann — auch mobil. Fachlicher Überblick: [GLOSSARY-MAP.md](./GLOSSARY-MAP.md).
 
 Seit [ADR-0007](./docs/adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md)
 ist alles **ein Deployable**, ein Nuxt-Projekt im Root: `app/` ist die Weboberfläche,

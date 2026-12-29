@@ -1,0 +1,36 @@
+# Legt nach jedem Merge nach main Tag und GitHub-Release an (auch bei Hotfixes).
+# Titel und Text kommen aus dem PR, siehe .claude/skills/release/SKILL.md.
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+concurrency:
+  group: release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag und Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          base="v$(TZ=Europe/Berlin date +%Y.%m.%d)"
+          tag="$base"
+          n=2
+          while gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2>/dev/null; do
+            tag="$base-$n"
+            n=$((n + 1))
+          done
+          printf '%s' "$BODY" | gh release create "$tag" --target "$SHA" --title "$tag: ${TITLE#Release: }" --notes-file -

@@ -8,7 +8,7 @@
  * Vorgeschlagenes gilt für jede Art, das fällige *Aufräumen* dem Buch als Ganzem.
  *
  * Rein: kein D1, keine Uhr. „Heute“ kommt als Berliner Kalendertag herein, Kalenderwoche
- * und Frist dazu aus `isoWoche`, dem einen Ort dieser Rechnung (CONTEXT-MAP).
+ * und Frist dazu aus `isoWoche`, dem einen Ort dieser Rechnung (GLOSSARY-MAP).
  */
 
 import { isoWoche, tageVor } from '../garmin/isoWoche'

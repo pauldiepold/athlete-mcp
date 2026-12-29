@@ -5,7 +5,7 @@
  * wiegt und wann gar nicht gerechnet wird. Die Oberfläche bekommt nur Zahlen und
  * urteilt nicht selbst.
  *
- * Der Index ist ausdrücklich **nicht die Tagesform** (siehe CONTEXT.md und
+ * Der Index ist ausdrücklich **nicht die Tagesform** (siehe GLOSSARY.md und
  * ADR-0006). Er ist gerechnet, nicht gedeutet — deshalb ist die
  * **Aufschlüsselung Teil des Vertrags**: zu jedem Index gehören die drei
  * Beiträge, aus denen er entstanden ist, damit an der Oberfläche eine Rechnung

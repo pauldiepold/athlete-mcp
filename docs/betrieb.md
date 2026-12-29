@@ -139,12 +139,9 @@ dieses Repo gespeichert. Neue Sessions für athlete-mcp mit ihr starten, nicht m
 - **Netzwerk:** eingeschränkt, wie Default. Paketregistries und MCP-Server sind
   erreichbar, sonst nur GitHub über den `gh`-Proxy. **Nicht** erreichbar sind
   `api.cloudflare.com` und die eigenen Domains (`staging.training…`, `training…`).
-- **Setup-Script** (läuft beim Start jedes frischen Containers):
-
-  ```bash
-  if [ -d athlete-mcp ]; then (cd athlete-mcp && pnpm install --frozen-lockfile); fi
-  ```
-
+- **Setup-Script:** leer. Node 24 und die Pakete richtet der Hook
+  `.claude/hooks/cloud-setup.sh` beim Start ein, das Plugin mit den Skills kommt über
+  `.claude/settings.json`.
 - **Secrets und Variablen:** keine. Das ist eine bewusste Entscheidung: Ein
   Cloudflare-Token in der Session wäre Schreibzugriff auf die Produktion aus einem
   flüchtigen Container. Deploys laufen deshalb ausschließlich über GitHub Actions.

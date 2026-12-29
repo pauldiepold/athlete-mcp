@@ -8,6 +8,7 @@
     "dev": "nuxt dev",
     "dev:cron": "nuxt build && wrangler dev --env staging --test-scheduled",
     "postinstall": "nuxt prepare && wrangler types ./shared/worker-configuration.d.ts --env staging",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "typecheck": "node scripts/nitro-typ-stub.mjs && nuxt typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

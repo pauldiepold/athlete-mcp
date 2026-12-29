@@ -15,6 +15,6 @@ Das Browser-Editing wurde nach Kenntnis des Betreibers von niemandem genutzt. Mi
 
 ## Consequences
 
-- [CONTEXT-MAP.md](../../CONTEXT-MAP.md) und das Glossar des Trainingsbuchs sprechen nicht mehr von „Mensch und Agent schreiben dasselbe Objekt“.
+- [GLOSSARY-MAP.md](../../GLOSSARY-MAP.md) und das Glossar des Trainingsbuchs sprechen nicht mehr von „Mensch und Agent schreiben dasselbe Objekt“.
 - Ein *Warum* ist damit immer Pflicht ab der zweiten Fassung. Die Ausnahme „freiwillig im Web“ ist hinfällig.
 - Soll das Bearbeiten im Browser wiederkommen, ist das ein neuer Schreibweg mit eigener Entscheidung, keine Rücknahme.

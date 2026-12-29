@@ -1,5 +1,5 @@
 # Prüft jeden PR und jeden Push auf `develop` und `main`.
-# `deploy.yml` ruft diesen Workflow vor jedem Deploy auf (`workflow_call`).
+# Deployt das Repo über Actions, ruft seine `deploy.yml` diesen Workflow vor dem Deploy auf (`workflow_call`).
 name: CI
 
 on:
@@ -26,6 +26,9 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+
+      - name: Dateien aus dem Home Repo unverändert
+        run: node .claude/hooks/home-sync-check.mjs
 
       - run: pnpm install --frozen-lockfile
 

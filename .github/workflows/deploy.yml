@@ -25,7 +25,8 @@ permissions:
   contents: read
 
 jobs:
-  ci:
+  # Heißt nicht `ci`: Das ist die Pflichtprüfung für `main`, und ein übersprungener Job gleichen Namens könnte sie erfüllen.
+  pruefen:
     # Bei PRs nur mit dem Label `staging`, nicht aus Forks und nicht, wenn ein anderes Label dazukommt.
     if: >-
       github.event_name != 'pull_request' ||
@@ -35,7 +36,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   staging:
-    needs: ci
+    needs: pruefen
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
@@ -61,7 +62,7 @@ jobs:
         run: pnpm deploy:staging
 
   production:
-    needs: ci
+    needs: pruefen
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:

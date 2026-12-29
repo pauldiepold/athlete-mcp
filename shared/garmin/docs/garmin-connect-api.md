@@ -25,7 +25,7 @@
 Was ab hier in §1–§4 steht, beschreibt den **alten** Zugang und ist mit
 *(historisch)* markiert. Der heutige Stand in Kürze; die Begründungen stehen in
 [ADR-0004](./adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md), die
-Begriffe im [Glossar](../CONTEXT.md).
+Begriffe im [Glossar](../GLOSSARY.md).
 
 **Zugang und KV.** Der Athlet legt in Garmin Connect selbst einen *Personal API Key*
 an (30/90/180/365 Tage) und hinterlegt ihn unter `/einstellungen`. Beim Hinterlegen
@@ -251,7 +251,7 @@ Feld in Klammern.
 ```
 
 Diese Form ist bewusst interpretationsfrei (rohe *Körperdaten*, nicht die
-abgeleitete *Tagesform* — vgl. [CONTEXT.md](../CONTEXT.md)).
+abgeleitete *Tagesform* — vgl. [GLOSSARY.md](../GLOSSARY.md)).
 
 Die **Asymmetrie ist beabsichtigt**: Was sich über den Tag ändert, steht als
 Liste (Training Readiness, Body-Battery-Events); was mit dem Aufwachen feststeht

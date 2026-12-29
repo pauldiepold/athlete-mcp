@@ -49,7 +49,7 @@ Gegen Swagger-Spec und offiziellen Python-Client verifiziert. Die Antworten lieg
 - Sie geht **1 Jahr** zurück für Körperdaten und Aktivitäten. Ein Jahr Aktivitäten mit FIT-Download sprengt das Subrequest-Budget eines `waitUntil`. Deshalb läuft sie über eine **Cloudflare Queue**, eine Nachricht pro Monat, idempotent und wiederholbar. Der Zustand bleibt beobachtbar wie heute. Älteres holt der Read-Through.
 
 **Strava und Doku**
-- Strava wird nicht angebunden. Die Annahme „das Ist kommt über Strava" (CONTEXT-MAP, [finalsurge ADR-0001](../../../finalsurge/docs/adr/0001-nur-plan-keine-ist-daten.md), Verfahren) wird ersetzt: Das Ist liefert Garmin. Claudes eigener Strava-Connector bleibt optional für Beschreibungen und Social-Kontext.
+- Strava wird nicht angebunden. Die Annahme „das Ist kommt über Strava" (GLOSSARY-MAP, [finalsurge ADR-0001](../../../finalsurge/docs/adr/0001-nur-plan-keine-ist-daten.md), Verfahren) wird ersetzt: Das Ist liefert Garmin. Claudes eigener Strava-Connector bleibt optional für Beschreibungen und Social-Kontext.
 
 **Staging** (bis Dezember 2026: dev)
 - Gleicher Key wie prod. Das ist verifiziert unschädlich. Staging hat weiter keinen Cron, nur den Read-Through.
