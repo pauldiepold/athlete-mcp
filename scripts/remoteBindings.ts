@@ -1,5 +1,5 @@
 /**
- * Produktions-Bindings für lokale CLIs: dünne Adapter, die die echte KV und die
+ * Remote-Bindings für lokale CLIs: dünne Adapter, die die echte KV und die
  * echte D1 über `npx wrangler` ansprechbar machen, damit die Worker-Module
  * (`GarminTokenQuelle`, `KoerperdatenArchive`) in einem Node-Skript **unverändert**
  * laufen. Ohne sie müsste ein CLI Token-Tausch und Archiv-SQL nachbauen — der
@@ -15,22 +15,17 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { D1Database, KVNamespace } from "@cloudflare/workers-types";
 
 /**
- * Woher die Binding-Namen aufgelöst werden. Seit ADR-0007 gibt es genau eine
- * wrangler.jsonc, und sie liegt in `web/` — im Repo-Root findet wrangler von sich
- * aus keine mehr. Explizit statt implizit, weil die CLIs aus dem Root laufen.
- *
- * **Diese Config zeigt auf die Testumgebung.** Die CLIs schreiben damit in die
- * dev-Ressourcen, nicht in die Produktion; bis zum Cutover (Issue #45) läuft die
- * Produktion auf den alten Workern und wird über deren Config bedient.
+ * Woher die Binding-Namen aufgelöst werden. Umgebung und Datei sind fest: Die CLIs
+ * arbeiten auf Staging, nie auf der Produktion, und haben bewusst keinen Schalter dafür.
  */
-const WRANGLER_CONFIG = "web/wrangler.jsonc";
+const UMGEBUNG = "staging";
+const WRANGLER_CONFIG = "wrangler.jsonc";
 
 /** Ein wrangler-Aufruf; stdout kommt zurück, stderr wird für die Fehlerprüfung mitgelesen. */
 function wrangler(args: string[]): string {
-  return execFileSync("npx", ["wrangler", ...args, "--config", WRANGLER_CONFIG], {
+  return execFileSync("npx", ["wrangler", ...args, "--config", WRANGLER_CONFIG, "--env", UMGEBUNG], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -1,16 +1,16 @@
 /**
- * Die reine Logik des Spiegels prod→dev (Issue #82): welche Tabellen und welche
+ * Die reine Logik des Spiegels prod→staging (Issue #82): welche Tabellen und welche
  * KV-Einträge wandern, welches SQL dabei entsteht, und die Sperre, die jeden
  * Schreibaufruf gegen die Produktion abweist. Ohne I/O, damit es testbar ist — den
- * wrangler-Aufruf drumherum macht `spiegel-prod-nach-dev.ts`.
+ * wrangler-Aufruf drumherum macht `spiegel-prod-nach-staging.ts`.
  *
- * Wozu: Auf `dev.training.pauldiepold.de` lässt sich nur mit echten Daten prüfen, wie
- * sich ein Athlet mit Archiv, Trainingsbuch und Garmin-Zugang anfühlt. Dev hat eigene
- * D1 und eigenes KV (CONTEXT-MAP, „Zwei Umgebungen, getrennte Daten") und bleibt
+ * Wozu: Auf `staging.training.pauldiepold.de` lässt sich nur mit echten Daten prüfen, wie
+ * sich ein Athlet mit Archiv, Trainingsbuch und Garmin-Zugang anfühlt. Staging hat eigene
+ * D1 und eigenes KV (GLOSSARY-MAP, „Zwei Umgebungen, getrennte Daten") und bleibt
  * sonst leer.
  */
 
-import { DATENQUELLEN, verbindungsKey } from "../src/verbindungen.js";
+import { DATENQUELLEN, verbindungsKey } from "../shared/verbindungen";
 
 /** Woher gelesen wird — fest, kein Flag. */
 export const QUELLE = {
@@ -18,15 +18,16 @@ export const QUELLE = {
   d1: "athlete-mcp-koerperdaten",
 } as const;
 
-/** Wohin geschrieben wird — fest, kein Flag. Die Top-Level-Konfiguration ist dev. */
+/** Wohin geschrieben wird — fest, kein Flag. */
 export const ZIEL = {
-  d1: "athlete-dev-koerperdaten",
+  env: "staging",
+  d1: "athlete-staging",
 } as const;
 
 /**
  * Was nie in einem Schreibaufruf stehen darf: die Umgebung der Produktion, ihre D1 und
- * ihre beiden KV-Namespaces (aus `web/wrangler.jsonc`). Wer hier einen Schreibweg nach
- * prod einbaut, scheitert an `pruefeZielDev`, nicht erst an der Aufmerksamkeit.
+ * ihre beiden KV-Namespaces (aus `wrangler.jsonc`). Wer hier einen Schreibweg nach
+ * prod einbaut, scheitert an `pruefeZielStaging`, nicht erst an der Aufmerksamkeit.
  */
 const PROD_MERKMALE = [
   "production",
@@ -36,18 +37,17 @@ const PROD_MERKMALE = [
 ];
 
 /**
- * Wirft, sobald ein Schreibaufruf die Produktion treffen könnte. Jeder schreibende
- * wrangler-Aufruf des Skripts läuft hier durch; das Ziel ist **immer** dev und lässt
- * sich nicht umkehren.
+ * Wirft, sobald ein Schreibaufruf nicht eindeutig Staging trifft. Jeder schreibende
+ * wrangler-Aufruf des Skripts läuft hier durch: Er muss genau einmal `--env staging`
+ * nennen und darf kein Merkmal der Produktion tragen.
  */
-export function pruefeZielDev(argv: readonly string[]): void {
-  for (const arg of argv) {
-    if (arg === "--env" || arg.startsWith("--env=") || arg === "-e") {
-      throw new Error(`Schreibaufruf mit Umgebungswahl verweigert: ${argv.join(" ")}`);
-    }
-    if (PROD_MERKMALE.some((m) => arg.includes(m))) {
-      throw new Error(`Schreibaufruf gegen die Produktion verweigert: ${argv.join(" ")}`);
-    }
+export function pruefeZielStaging(argv: readonly string[]): void {
+  const umgebungen = argv.flatMap((arg, i) => (/^(--env|-e)(=|$)/.test(arg) ? [`${arg} ${argv[i + 1] ?? ""}`] : []));
+  if (umgebungen.length !== 1 || umgebungen[0] !== `--env ${ZIEL.env}`) {
+    throw new Error(`Schreibaufruf ohne eindeutiges --env ${ZIEL.env} verweigert: ${argv.join(" ")}`);
+  }
+  if (argv.some((arg) => PROD_MERKMALE.some((m) => arg.includes(m)))) {
+    throw new Error(`Schreibaufruf gegen die Produktion verweigert: ${argv.join(" ")}`);
   }
 }
 
@@ -59,7 +59,7 @@ export interface SpiegelTabelle {
   optional: boolean;
   /**
    * Spalten aus einer späteren Migration: gelesen nur, wenn die Quelle sie schon hat
-   * (`mitSpalten`). Fehlen sie dort, bleiben sie auf dev `NULL`.
+   * (`mitSpalten`). Fehlen sie dort, bleiben sie auf Staging `NULL`.
    */
   spaeter?: readonly string[];
 }
@@ -118,15 +118,15 @@ export const SPIEGEL_TABELLEN: readonly SpiegelTabelle[] = [
 ];
 
 /**
- * Das Löschen auf dev, vor allen Einfügungen: die Zeilen dieses Athleten in jeder
- * gespiegelten Tabelle, die es auf dev gibt, in umgekehrter Reihenfolge. Auch Tabellen,
- * die prod noch nicht hat, werden geleert: Sonst bliebe auf dev ein Trainingsbuch stehen,
+ * Das Löschen auf Staging, vor allen Einfügungen: die Zeilen dieses Athleten in jeder
+ * gespiegelten Tabelle, die es auf Staging gibt, in umgekehrter Reihenfolge. Auch Tabellen,
+ * die prod noch nicht hat, werden geleert: Sonst bliebe auf Staging ein Trainingsbuch stehen,
  * das zu den gespiegelten alten Grundlagen nicht passt.
  */
-export function loeschDatei(userId: string, aufDev: ReadonlySet<string>): string {
+export function loeschDatei(userId: string, aufStaging: ReadonlySet<string>): string {
   return [...SPIEGEL_TABELLEN]
     .reverse()
-    .filter((t) => aufDev.has(t.name))
+    .filter((t) => aufStaging.has(t.name))
     .map((t) => `DELETE FROM ${t.name} WHERE user_id = ${sqlLiteral(userId)};\n`)
     .join("");
 }
@@ -134,7 +134,7 @@ export function loeschDatei(userId: string, aufDev: ReadonlySet<string>): string
 /**
  * Die KV-Einträge, die `--mit-zugaengen` mitnimmt: die beiden Zugänge, sonst nichts.
  * Der Garmin-Key gilt auf beiden Umgebungen (ein zweiter Token entwertet den ersten
- * nicht, `garminZugang.ts`). **Nie** gespiegelt werden Identitäten und Profil (dev hat
+ * nicht, `garminZugang.ts`). **Nie** gespiegelt werden Identitäten und Profil (Staging hat
  * eigene Anmeldungen), Connector-Marker (der Connector zeigt auf prod), Fehler-Marker
  * und Erstbefüllungs-Zustand (sie beschreiben die Umgebung, nicht den Athleten).
  */
@@ -180,13 +180,13 @@ export const DATEI_HOECHSTENS_BYTES = 512 * 1024;
 export const ANWEISUNG_HOECHSTENS_BYTES = 100 * 1000;
 
 /**
- * Die Einfügungen für dev, in Dateien zu höchstens `hoechstens` Bytes: eine
+ * Die Einfügungen für Staging, in Dateien zu höchstens `hoechstens` Bytes: eine
  * `INSERT`-Anweisung je Zeile. Gelöscht hat vorher `loeschDatei`, für alle Tabellen auf
  * einmal, damit die Fremdschlüssel beim Löschen und Einfügen halten. Ohne Zeilen
  * entsteht keine Datei.
  *
  * Eine Zeile eines anderen Athleten ist ein Fehler im Aufrufer und bricht ab, statt
- * fremde Daten nach dev zu tragen.
+ * fremde Daten nach Staging zu tragen.
  */
 export function einfuegeDateien(
   tabelle: SpiegelTabelle,

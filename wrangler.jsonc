@@ -1,0 +1,203 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // **Oben steht nur Gemeinsames.** Die beiden Umgebungen stehen unten in `env`, die Skripte
+  // in package.json nennen immer eine davon. Der Name hier ist ein Blindgänger: Fehlt er,
+  // nimmt ein `wrangler deploy` ohne `--env` den Paketnamen `athlete-mcp` — und so heißt
+  // der alte Worker, der die Bestandsathleten noch bedient (Issue #56).
+  "name": "athlete-ohne-env",
+
+  // Vererbung ist die Falle: `main`, `compatibility_date`, `assets` und `observability`
+  // erbt eine Umgebung von hier — `routes`, `vars`, `kv_namespaces`, `d1_databases`,
+  // `r2_buckets`, `queues` und `triggers` erbt sie **nicht**. Was unten fehlt, ist nicht
+  // "wie oben", sondern weg.
+  //
+  // Seit ADR-0007 gibt es **ein** Deployable: Der MCP-Endpunkt (`/mcp`) ist eine
+  // Nitro-Route dieses Workers. Die Browser-Links von `get_dashboard_link` entstehen aus
+  // der Origin des Requests statt aus einer Variable.
+
+  // **Nicht** Nitros Bundle direkt: Seit Issue #43 ist athlete-mcp sein eigener
+  // OAuth-Authorization-Server, und `worker/index.ts` legt den OAuthProvider davor.
+  // Nitros `.output/server/index.mjs` wird dort unverändert importiert und
+  // durchgereicht — sobald daran gepatcht werden müsste, wäre die Konstruktion falsch
+  // (das Abbruchkriterium aus Spike #37, nie berührt). Der Build-Schritt bleibt
+  // deshalb `nuxt build && wrangler deploy`: die Datei existiert erst danach.
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-06-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".output/public"
+  },
+  "observability": {
+    "enabled": true
+  },
+
+  "env": {
+    // Staging: zeigt `develop` und einzelne PRs mit dem Label `staging` (docs/betrieb.md).
+    // Es existiert auch, weil Apple nicht auf localhost umleitet.
+    "staging": {
+      // Bewusst **kein** "triggers.crons": Der Körperdaten-Cron läuft allein in der
+      // Produktion. Damit läuft hier auch `purgeExpiredData()` des OAuth-Providers
+      // nicht (es hängt im selben `scheduled`-Handler) — in einer Testumgebung
+      // ist das kein Verlust. Zwei Läufe gegen dieselben Garmin-Konten wären ein unnötiges
+      // Rate-Limit-Risiko gegenüber einer inoffiziellen API (shared/garmin/ADR-0001).
+      // Gebaut ist er in diesem Deployable trotzdem (Nitro-Task `koerperdaten`, siehe
+      // nuxt.config.ts) und lokal nachweisbar über `pnpm dev:cron`:
+      //   curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"
+
+      "name": "athlete-staging",
+      "routes": [{ "pattern": "staging.training.pauldiepold.de", "custom_domain": true }],
+      "workers_dev": false,
+
+      // Die einzigen Anmelde-Werte, die hier stehen dürfen: Sie tragen nichts als die
+      // Domain aus `routes` und gehören zur Umgebung, nicht zum Google-/Apple-Account.
+      // Alles andere (Client-IDs, Team-/Key-ID, beide Secrets, der Apple-Private-Key und
+      // NUXT_OPERATOR_SUBS) ist `wrangler secret put` — dieses Repo ist öffentlich, und
+      // Kennungen von Person und Apple-Team haben darin nichts verloren.
+      //
+      // Festgenagelt statt abgeleitet: Ohne diese Werte rät der Google-Handler das Schema
+      // aus `x-forwarded-proto`, und der Apple-Handler schickt beim Token-Tausch
+      // `undefined` (→ `invalid_grant`). Beide URIs müssen zeichengleich beim jeweiligen
+      // Provider hinterlegt sein.
+      //
+      // Achtung beim Ergänzen: `vars` aus dieser Datei sind die Quelle der Wahrheit und
+      // überschreiben beim Deploy, was im Dashboard steht. Secrets bleiben unberührt.
+      "vars": {
+        "NUXT_OAUTH_GOOGLE_REDIRECT_URL": "https://staging.training.pauldiepold.de/auth/google",
+        "NUXT_OAUTH_APPLE_REDIRECT_URL": "https://staging.training.pauldiepold.de/auth/apple"
+      },
+
+      // Eigene D1 und eigenes KV — die Testumgebung fasst Produktionsdaten nie an.
+      // "remote": true → auch das lokale `nuxt dev` (nitro-cloudflare-dev/getPlatformProxy)
+      // liest und schreibt genau diese Ressourcen statt einer lokalen Kopie. Erfordert
+      // wrangler-Auth (OAuth-Login bzw. CLOUDFLARE_API_TOKEN).
+      //
+      // `OAUTH_KV` ist ein **eigenes** Namespace, nicht bloß ein zweiter Binding-Name auf
+      // dasselbe: Der Grant-Store des Authorization Servers ist die Menge aller gültigen
+      // Connector-Zugänge, und die gehört nicht in denselben Topf wie Sessions und
+      // Athleten-Credentials. Getrennt nach Umgebung ist er ohnehin — ein auf Staging
+      // ausgestellter Token findet auf prod schlicht keinen Grant und kann dort nichts.
+      "kv_namespaces": [
+        { "binding": "SESSION_KV", "id": "a82896641db9427da375585760f84366", "remote": true },
+        { "binding": "OAUTH_KV", "id": "80ec6867f3f94f54a63a58012c0d77af", "remote": true }
+      ],
+      "d1_databases": [
+        {
+          "binding": "ATHLETE_DB",
+          "database_name": "athlete-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "server/db/migrations/sqlite",
+          "remote": true
+        }
+      ],
+
+      // Die Aktivitäten-Blobs (Issue #77, shared/garmin/ADR-0004): je Aktivität das FIT-ZIP,
+      // das rohe Detail-JSON und die Verläufe in voller Auflösung. Groß und selten gelesen —
+      // deshalb R2 und nicht D1; die schlanke Form mit den Runden liegt in D1 (`aktivitaet`).
+      // Eigener Bucket je Umgebung, benannt wie die D1 daneben.
+      "r2_buckets": [
+        { "binding": "ACTIVITY_BUCKET", "bucket_name": "athlete-staging-aktivitaeten", "remote": true }
+      ],
+
+      // Die Erstbefüllung über ein Jahr (Issue #78, shared/garmin/ADR-0004): eine Nachricht je
+      // Monat, Producer (`POST …/erstbefuellung`, Hinterlegen des Keys) und Consumer
+      // (`queue` in worker/index.ts) im selben Worker. Eine Nachricht nach der anderen
+      // (`max_batch_size` 1, `max_concurrency` 1), weil Garmin keine Rate-Limits nennt.
+      // Wie oft ein Monat versucht wird, entscheidet der Code (`ERSTBEFUELLUNG_VERSUCHE`,
+      // 8); `max_retries` liegt darüber und fängt nur ab, was dort nicht ankommt (KV oder D1
+      // weg) — danach landet die Nachricht in der Dead-Letter-Queue, die niemand liest.
+      // Die Queues legt der Mensch einmal an (docs/betrieb.md).
+      "queues": {
+        "producers": [{ "binding": "ERSTBEFUELLUNG_QUEUE", "queue": "athlete-staging-erstbefuellung" }],
+        "consumers": [
+          {
+            "queue": "athlete-staging-erstbefuellung",
+            "max_batch_size": 1,
+            "max_concurrency": 1,
+            "max_retries": 10,
+            // Pause zwischen den Wiederholungen: Ein abgestürzter Lauf (OOM, CPU, Wall-Timeout)
+            // wird sonst elfmal ohne Atempause wiederholt.
+            "retry_delay": 300,
+            "dead_letter_queue": "athlete-staging-erstbefuellung-dlq"
+          }
+        ]
+      }
+    },
+
+    // Die Produktion (Issue #45). Eigener Worker-Name, damit die Umgebung nicht
+    // nach dem Repo heißt; die alten Worker `athlete-mcp` und `athlete-web`
+    // bleiben davon unberührt und werden mit Issue #46 abgeräumt.
+    "production": {
+      "name": "athlete",
+      "routes": [{ "pattern": "training.pauldiepold.de", "custom_domain": true }],
+
+      // Die Custom Domain ist die **einzige** Adresse. Ohne dies wäre der Worker
+      // zusätzlich unter `athlete.<subdomain>.workers.dev` erreichbar — eine zweite
+      // Origin, auf der die bei Google und Apple hinterlegten Redirect-URIs nicht
+      // passen und der OAuth-Issuer ein anderer wäre. Nichts, was man aus Versehen
+      // stehen lässt.
+      "workers_dev": false,
+
+      "vars": {
+        "NUXT_OAUTH_GOOGLE_REDIRECT_URL": "https://training.pauldiepold.de/auth/google",
+        "NUXT_OAUTH_APPLE_REDIRECT_URL": "https://training.pauldiepold.de/auth/apple"
+      },
+
+      // Die **bestehenden** Produktionsressourcen, unverändert übernommen: Dass die
+      // vier Bestandsathleten nach dem Login ihre Körperdaten und ihre Steuerung
+      // vorfinden, hängt allein daran, dass hier dieselbe D1 und dasselbe SESSION_KV
+      // stehen wie unter dem alten `athlete-mcp`. `userId` bleibt Primärschlüssel
+      // (ADR-0007), es gibt deshalb keine Datenmigration — nur diese beiden IDs.
+      //
+      // "remote": true wie oben — aber mit anderer Tragweite: Das Flag wirkt nur in
+      // lokalen Sitzungen (`wrangler deploy` ignoriert es), und lokal ist es genau
+      // dann gemeint, wenn `nuxt dev` per `nitro.cloudflareDev.environment` auf diese
+      // Umgebung gezogen wird (nuxt.config.ts). Dann schreibt der localhost in die
+      // echte Produktions-D1 und die echten KVs — kein Sandkasten, keine Kopie.
+      "kv_namespaces": [
+        { "binding": "SESSION_KV", "id": "b5f5aa9024b141608a93ef7388aed64d", "remote": true },
+        { "binding": "OAUTH_KV", "id": "1e54d9ed3d5f42268ab3af11ec3975ff", "remote": true }
+      ],
+      "d1_databases": [
+        {
+          "binding": "ATHLETE_DB",
+          "database_name": "athlete-mcp-koerperdaten",
+          "database_id": "2d146aa3-8fed-40dc-a7a8-b924e82a4343",
+          "migrations_dir": "server/db/migrations/sqlite",
+          "remote": true
+        }
+      ],
+
+      // Wie oben, eigener Bucket der Produktion — `r2_buckets` erbt die Umgebung nicht.
+      "r2_buckets": [
+        { "binding": "ACTIVITY_BUCKET", "bucket_name": "athlete-mcp-aktivitaeten", "remote": true }
+      ],
+
+      // Wie oben, eigene Queues der Produktion — `queues` erbt die Umgebung nicht.
+      "queues": {
+        "producers": [{ "binding": "ERSTBEFUELLUNG_QUEUE", "queue": "athlete-mcp-erstbefuellung" }],
+        "consumers": [
+          {
+            "queue": "athlete-mcp-erstbefuellung",
+            "max_batch_size": 1,
+            "max_concurrency": 1,
+            "max_retries": 10,
+            "retry_delay": 300,
+            "dead_letter_queue": "athlete-mcp-erstbefuellung-dlq"
+          }
+        ]
+      },
+
+      // Der Körperdaten-Cron, hier und nur hier. Der Ausdruck muss zeichengleich zu
+      // `nitro.scheduledTasks` in nuxt.config.ts sein: Nitro schaltet anhand des
+      // Cron-Strings auf den Task, ein abweichender Ausdruck feuert den `scheduled`-
+      // Handler ohne dass ein Task dazu passt — der Lauf bliebe still leer.
+      //
+      // Im selben Handler hängt `purgeExpiredData()` des OAuth-Providers; abgelaufene
+      // Grants und Codes werden also mit diesem Lauf mit aufgeräumt.
+      "triggers": {
+        "crons": ["0 5 * * *"]
+      }
+    }
+  }
+}

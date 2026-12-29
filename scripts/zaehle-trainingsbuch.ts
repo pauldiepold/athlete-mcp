@@ -3,7 +3,7 @@
  * Trainingsbuch aus — Einträge je Art und Status, Sperren, mögliche Duplikate und die
  * Zeichenzahl von Verfahrensantwort und Wochenantwort.
  *
- *   pnpm zaehle:dev [--user <userId>] [--kw <YYYY-Www>]
+ *   pnpm zaehle:staging [--user <userId>] [--kw <YYYY-Www>]
  *   pnpm zaehle:prod [--user <userId>] [--kw <YYYY-Www>]
  *
  * Ohne `--user` zählt es jeden Athleten, der Grundlagen hat (alt oder neu). Es liest
@@ -23,21 +23,21 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { AktivitaetArchive } from "../src/garmin/aktivitaetArchive.js";
-import { isoWoche } from "../src/garmin/isoWoche.js";
-import { KoerperdatenArchive } from "../src/garmin/koerperdatenArchive.js";
-import { SteuerungStore } from "../src/steuerung/steuerungStore.js";
-import { Trainingsbuch } from "../src/steuerung/trainingsbuch.js";
-import { TrainingsbuchStore } from "../src/steuerung/trainingsbuchStore.js";
-import { leseWoche, wocheAlsMarkdown, type WochenQuellen } from "../src/steuerung/woche.js";
-import { datumInBerlin } from "../src/zeitzone.js";
-import { d1Sqlite } from "../web/test/d1Sqlite.js";
-import { leseAbfrage, pruefeUserId, QUELLE, SPIEGEL_TABELLEN, sqlLiteral, wieInDerQuelle, ZIEL } from "./spiegel.js";
-import { alsText, type Messung, vollsteWoche, zaehle } from "./zaehlung.js";
+import { AktivitaetArchive } from "../shared/garmin/aktivitaetArchive";
+import { isoWoche } from "../shared/garmin/isoWoche";
+import { KoerperdatenArchive } from "../shared/garmin/koerperdatenArchive";
+import { SteuerungStore } from "../shared/steuerung/steuerungStore";
+import { Trainingsbuch } from "../shared/steuerung/trainingsbuch";
+import { TrainingsbuchStore } from "../shared/steuerung/trainingsbuchStore";
+import { leseWoche, wocheAlsMarkdown, type WochenQuellen } from "../shared/steuerung/woche";
+import { datumInBerlin } from "../shared/zeitzone";
+import { d1Sqlite } from "../test/helpers/d1Sqlite";
+import { leseAbfrage, pruefeUserId, QUELLE, SPIEGEL_TABELLEN, sqlLiteral, wieInDerQuelle, ZIEL } from "./spiegel";
+import { alsText, type Messung, vollsteWoche, zaehle } from "./zaehlung";
 
-const WRANGLER_CONFIG = fileURLToPath(new URL("../web/wrangler.jsonc", import.meta.url));
+const WRANGLER_CONFIG = fileURLToPath(new URL("../wrangler.jsonc", import.meta.url));
 const verfahren = (datei: string) =>
-  readFileSync(fileURLToPath(new URL(`../src/steuerung/verfahren/${datei}`, import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL(`../shared/steuerung/verfahren/${datei}`, import.meta.url)), "utf8");
 
 function log(msg: string): void {
   process.stderr.write(`${msg}\n`);
@@ -77,9 +77,8 @@ function parseArgs(argv: string[]): Argumente {
 /** Eine Abfrage gegen die gewählte Umgebung. Nur `SELECT`: Das Skript schreibt nie. */
 function abfrage(prod: boolean, sql: string): Record<string, unknown>[] {
   if (!/^\s*SELECT\b/i.test(sql)) throw new Error(`Nur lesende Abfragen: ${sql.slice(0, 40)}`);
-  const d1 = prod ? QUELLE.d1 : ZIEL.d1;
-  const args = ["wrangler", "d1", "execute", d1, "--remote", "--json", "--command", sql, "--config", WRANGLER_CONFIG];
-  if (prod) args.push("--env", QUELLE.env);
+  const { d1, env } = prod ? QUELLE : ZIEL;
+  const args = ["wrangler", "d1", "execute", d1, "--remote", "--json", "--command", sql, "--config", WRANGLER_CONFIG, "--env", env];
   const stdout = execFileSync("npx", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
@@ -151,7 +150,7 @@ export async function miss(db: D1Database, userId: string, kwArg: string | null)
 
 async function main(): Promise<void> {
   const { prod, userId, kw } = parseArgs(process.argv.slice(2));
-  log(`Zählung auf ${prod ? "prod" : "dev"} (nur lesend)`);
+  log(`Zählung auf ${prod ? "prod" : "staging"} (nur lesend)`);
   const tabellen = new Set(
     abfrage(prod, "SELECT name FROM sqlite_master WHERE type = 'table'").map((z) => String(z.name)),
   );

@@ -7,7 +7,7 @@
  * Ausgegeben werden **nur Zahlen**, nie Titel oder Texte: Die Ausgabe darf in ein Issue.
  */
 
-import type { Eintrag } from "../src/steuerung/arten.js";
+import type { Eintrag } from "../shared/steuerung/arten";
 
 /** Was über die Einträge eines Athleten gezählt wird. */
 export interface Zaehlung {

@@ -27,15 +27,14 @@
 
 import * as readline from "node:readline";
 
-import type { KVNamespace } from "@cloudflare/workers-types";
 
-import { KoerperdatenArchive } from "../src/garmin/koerperdatenArchive.js";
+import { KoerperdatenArchive } from "../shared/garmin/koerperdatenArchive";
 import {
   buildGarminClient,
   fetchKoerperdatenLive,
   zeitraumStuecke,
-} from "../src/garmin/koerperdatenLive.js";
-import { remoteD1, remoteKv } from "./remoteBindings.js";
+} from "../shared/garmin/koerperdatenLive";
+import { remoteD1, remoteKv } from "./remoteBindings";
 
 /** Pause zwischen zwei Stücken (je vier Abrufe). */
 const DEFAULT_DELAY_MS = 2000;
