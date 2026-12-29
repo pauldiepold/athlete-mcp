@@ -1,26 +1,63 @@
-# athlete-mcp
+# CLAUDE.md
 
-## Agent skills
+Regeln, die für alle Repos gleich sind (Ablauf, Umgebungen, Arbeitsweise, Texte), stehen in `.claude/rules/`. Hier steht, was nur dieses Repo betrifft.
 
-### Issue tracker
+## Projekt
 
-Issues and PRDs are tracked as GitHub issues (`pauldiepold/athlete-mcp`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+**athlete-mcp**, in der Oberfläche „Trainermodus“: ein MCP-Server, über den Claude die Trainingsdaten mehrerer Athleten liest und ihr Trainingsbuch führt, dazu eine Weboberfläche zum Lesen und Einrichten. Nuxt 4 in einem einzigen Cloudflare Worker.
 
-### Triage labels
+Das Repo ist **öffentlich**: keine Zugangsdaten, keine Gesundheitsdaten, keine Schwachstellen in Issues und PRs. Alle Doku ist auf Deutsch.
 
-Five canonical triage roles, each mapped to a label string equal to its name. See `docs/agents/triage-labels.md`.
+## Befehle
 
-### Domain docs
+```bash
+pnpm dev              # localhost:3000, hängt an den echten Daten von Staging
+pnpm dev:cron         # Build + wrangler dev: mit OAuth, /mcp und auslösbarem Cron
+pnpm typecheck
+pnpm lint:fix
+pnpm test
+```
 
-Multi-context: `CONTEXT-MAP.md` + `docs/adr/` at the repo root, dazu je eine `CONTEXT.md` (und teils `docs/adr/`) unter `src/finalsurge/`, `src/garmin/`, `src/steuerung/`. See `docs/agents/domain.md`.
+`pnpm dev` und `pnpm dev:cron` startet Paul: Sie schreiben auf Staging, mit `CF_DEV_ENV=production` sogar auf die Produktion. Eine lokale Datenbank gibt es nicht. Ohne Cloudflare-Zugang bleiben Tests, Typecheck, Lint und `pnpm build`.
 
-Alle Doku in diesem Repo (CONTEXT.md, ADRs, handoff, READMEs) wird auf **Deutsch** geschrieben.
+## Architektur
 
-## Betrieb und Cloud-Sessions
+Ausführlich: `docs/architektur.md`.
 
-Vor Arbeit an Deploy, Umgebungen oder Secrets, und zu Beginn jeder Claude-Cloud-Session: [`docs/betrieb.md`](./docs/betrieb.md). Das Wichtigste daraus:
+- `shared/` ist die Domänen-Bibliothek, ein Ordner je Kontext (`finalsurge`, `garmin`, `steuerung`), ohne Bezug zu Nuxt, Nitro oder MCP. Import über `#shared/…`, in `shared/` selbst relativ. Auch reiner Server-Code liegt hier (ADR-0017).
+- `server/` verdrahtet: MCP-Endpunkt (`routes/mcp.ts`, Tools in `utils/mcpServer.ts`), API der Weboberfläche, Cron als Nitro-Task.
+- `worker/index.ts` ist der Einstieg des Workers: Der OAuth-Provider umschließt das fertige Nitro-Bundle, der Queue-Consumer läuft daran vorbei.
+- `app/` liest nur. Ins Trainingsbuch schreibt allein Claude über den Connector (ADR-0011).
 
-- Eine Cloud-Session hat **keinen Cloudflare-Zugang**. Kein `wrangler login`, keine Aufrufe gegen KV, D1 oder R2. Deployt wird nur über `.github/workflows/ci.yml`.
-- Einen Branch auf dev deployen: `gh api -X POST repos/pauldiepold/athlete-mcp/actions/workflows/ci.yml/dispatches -f ref=<branch> -f 'inputs[ziel]=dev'`, danach den Lauf beobachten.
-- Die Produktion gibt nur der Mensch frei. Einen prod-Lauf nicht starten, ohne dass er es verlangt.
-- Änderungen an `.github/workflows/` im PR ausdrücklich hervorheben: Der Deploy-Token kann auch prod.
+## Umgebungen
+
+Hoster ist **Cloudflare Workers**, deployt wird über `.github/workflows/deploy.yml`. Previews je PR gibt es nicht.
+
+| | Produktion | Staging | Lokal |
+|---|---|---|---|
+| Adresse | `training.pauldiepold.de` | `staging.training.pauldiepold.de` | `localhost:3000` |
+| Datenbank | `athlete-mcp-koerperdaten` | `athlete-staging` | die von Staging |
+| Deploy | Push auf `main` | Push auf `develop`, PR mit Label `staging` | |
+| Migration | CI vor dem Deploy | CI vor dem Deploy | |
+| Login | Google, Apple | Google, Apple | Google |
+
+- **Einen PR auf Staging prüfen:** `gh pr edit <nr> --add-label staging`. Seine Migrationen bleiben danach auf Staging.
+- **Migrationen** sind von Hand geschriebenes SQL, fortlaufend nummeriert. Eine angewendete Datei nie umbenennen, sonst läuft sie noch einmal.
+- **Echte Daten auf Staging** bringt `pnpm spiegel:staging`, nur Paul.
+- Secrets, KV, Queues und Cloud-Sessions: vor jeder Arbeit daran `docs/betrieb.md` lesen.
+
+## Fallstricke
+
+- **wrangler immer mit `--env`.** `env.staging` und `env.production` erben weder Bindings noch `vars`: Neues muss in beide.
+- **Änderungen an `.github/workflows/`** im PR hervorheben: Auch der Token für Staging kann technisch die Produktion deployen.
+- **Neuer Cron-Zeitplan:** zeichengleich in `nuxt.config.ts` und `wrangler.jsonc`, sonst läuft der Task still nicht.
+- **MCP-Tool umbenennen oder entfernen:** Laufende Chats kennen noch den alten Namen, siehe `GLOSSARY-MAP.md`.
+
+## Doku
+
+- `GLOSSARY-MAP.md`: Begriffe der gemeinsamen Teile und Verweis auf das `GLOSSARY.md` je Kontext
+- `docs/adr/` und `shared/<kontext>/docs/adr/`: Entscheidungen
+- `docs/architektur.md`, `docs/betrieb.md`
+- `docs/testing.md`: was und wie getestet wird
+- `docs/release.md`: was beim Release nur dieses Repo betrifft
+- `docs/agents/`: für die Skills

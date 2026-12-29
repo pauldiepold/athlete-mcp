@@ -1,0 +1,34 @@
+#!/bin/sh
+# Korrigiert die gestagten Dateien mit `eslint --fix` und bricht nur ab, wenn danach etwas übrig bleibt.
+# Nur teilweise gestagte Dateien werden geprüft, aber nicht geändert.
+# Aktiv über `git config core.hooksPath .githooks` (setzt `pnpm install` per prepare-Skript).
+dateien=$(git -c core.quotePath=off diff --cached --name-only --diff-filter=ACMR | grep -E '\.(js|mjs|cjs|ts|mts|cts|vue)$') || exit 0
+
+if [ ! -f .nuxt/eslint.config.mjs ]; then
+  echo "pre-commit: .nuxt/eslint.config.mjs fehlt. Zuerst 'pnpm install' ausführen." >&2
+  exit 1
+fi
+
+export GIT_LITERAL_PATHSPECS=1 # Ordner wie [id] sind Namen, keine Muster
+eslint=node_modules/.bin/eslint
+fehler=0
+set -f
+IFS='
+'
+ganz=""
+for datei in $dateien; do
+  if git diff --quiet -- "$datei"; then
+    ganz="$ganz$datei$IFS"
+  else
+    git show ":$datei" | "$eslint" --no-warn-ignored --stdin --stdin-filename "$datei" || fehler=1
+  fi
+done
+
+if [ -n "$ganz" ]; then
+  "$eslint" --fix --no-warn-ignored $ganz || fehler=1
+  # Auch nach einem Fehler: Sonst gälten die korrigierten Dateien beim nächsten Versuch als teilweise gestagt.
+  git add -- $ganz
+fi
+
+[ $fehler -eq 0 ] || echo "pre-commit: ESLint-Fehler, siehe oben. Nach dem Beheben neu stagen." >&2
+exit $fehler

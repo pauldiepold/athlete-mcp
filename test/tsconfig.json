@@ -1,0 +1,15 @@
+// Prüft `test/`, `scripts/` und `worker/` mit den Einstellungen des Server-Codes. Teil von `pnpm typecheck`.
+{
+  "extends": "../.nuxt/tsconfig.server.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../.nuxt/cache/typecheck/tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    "../.nuxt/types/nitro-nuxt.d.ts",
+    "../.nuxt/types/nitro.d.ts",
+    "../shared/**/*.d.ts",
+    "../scripts/**/*.ts",
+    "../worker/**/*.ts",
+    "./**/*"
+  ]
+}

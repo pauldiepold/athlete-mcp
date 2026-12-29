@@ -22,5 +22,5 @@ Der Worker bekommt eine **menschen-gerichtete, read-only HTML-Ansicht** auf den 
 ## Consequences
 
 - **Zweites Auth-Artefakt pro Nutzer.** Das Onboarding-Seeding (`src/cli/seeding.ts`) legt zusätzlich einen `viewsecret:`-Key an; der `TenantResolver` löst diesen Namespace getrennt auf.
-- **Code lebt im Steuerung-Kontext.** Die Ansicht ist eine Read-Surface von Steuerung, kein neuer Kontext — Rendering/Routing in `src/steuerung/`, kein generischer Web-Layer (YAGNI bis ein zweiter Kontext eine Ansicht braucht).
-- **Offener Punkt — Single-Writer.** `src/steuerung/CONTEXT.md` postuliert die Invariante „Single-Writer (nur der Agent)". Die Lese-Ansicht ist konform. Das mittelfristig gewünschte **Editieren im Browser** würde diese Invariante brechen (zweiter Writer) und braucht zu diesem Zeitpunkt einen eigenen ADR (Konfliktauflösung Agent vs. Mensch).
+- **Code lebt im Steuerung-Kontext.** Die Ansicht ist eine Read-Surface von Steuerung, kein neuer Kontext — Rendering/Routing in `shared/steuerung/`, kein generischer Web-Layer (YAGNI bis ein zweiter Kontext eine Ansicht braucht).
+- **Offener Punkt — Single-Writer.** `shared/steuerung/GLOSSARY.md` postuliert die Invariante „Single-Writer (nur der Agent)". Die Lese-Ansicht ist konform. Das mittelfristig gewünschte **Editieren im Browser** würde diese Invariante brechen (zweiter Writer) und braucht zu diesem Zeitpunkt einen eigenen ADR (Konfliktauflösung Agent vs. Mensch).

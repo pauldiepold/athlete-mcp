@@ -1,8 +1,10 @@
 # Deploy nur über GitHub Actions, kein Cloudflare-Zugang für Agenten
 
-Status: accepted
+Status: accepted, geändert am 29.12.2026 (#133): `develop` und Staging, keine zusätzliche Freigabe für die Produktion
 
-Gebaut und deployt wird über [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Ein Merge auf `main` geht automatisch nach dev, jeder Branch kann per `workflow_dispatch` nach dev, die Produktion nur von `main` und erst nach Freigabe im GitHub-Environment `production`. Eine Claude-Code-Cloud-Session bekommt **keinen** Cloudflare-Token. Sie arbeitet am Code, stößt Deploys nach dev über die GitHub-API an und gibt die Produktion nie frei. Betriebsdetails: [docs/betrieb.md](../betrieb.md).
+Gebaut und deployt wird über [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml). Ein Merge nach `develop` geht automatisch nach Staging, ebenso jeder PR mit dem Label `staging`. Ein Merge nach `main` geht automatisch in die Produktion; die Freigabe ist der Merge des Release-PRs, den immer Paul veranlasst. Eine Claude-Code-Cloud-Session bekommt **keinen** Cloudflare-Token. Betriebsdetails: [docs/betrieb.md](../betrieb.md).
+
+Bis zum 29.12.2026 hieß die Testumgebung dev und hing an `main`, und die Produktion brauchte einen manuellen Lauf samt Freigabe im GitHub-Environment. Paul wollte beides nicht mehr: Der Merge soll genügen. Der Text unten nennt noch die alten Namen.
 
 ## Warum
 

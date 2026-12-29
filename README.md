@@ -2,49 +2,31 @@
 
 Selbst-gehosteter MCP-Server (ein Cloudflare-Worker, eine MCP-URL), der **pro
 Nutzer** Trainingsdaten aus mehreren Quellen bereitstellt, damit Claude sie live
-lesen kann — auch mobil. Fachlicher Überblick: [CONTEXT-MAP.md](./CONTEXT-MAP.md).
+lesen kann — auch mobil. Fachlicher Überblick: [GLOSSARY-MAP.md](./GLOSSARY-MAP.md).
 
 Seit [ADR-0007](./docs/adr/0007-oauth-identitaet-statt-url-secrets-ein-deployable.md)
-ist alles **ein Deployable**: `web/` ist die Nuxt-App und enthält den MCP-Endpunkt
-als Nitro-Route, die Weboberfläche und den Körperdaten-Cron als Nitro-Task. `src/`
-ist die Domänen-Bibliothek ohne Framework-Bezug. Es gibt genau eine
-`wrangler.jsonc`, und sie liegt in `web/`.
+ist alles **ein Deployable**, ein Nuxt-Projekt im Root: `app/` ist die Weboberfläche,
+`server/` enthält den MCP-Endpunkt als Nitro-Route und den Körperdaten-Cron als
+Nitro-Task, `shared/` die Domänen-Bibliothek ohne Framework-Bezug, `worker/` den Einstieg
+davor. Mehr dazu: [docs/architektur.md](./docs/architektur.md).
 
 ## Entwicklung
 
-Im Repo-Root — deckt beide Testläufe und die Domänen-Bibliothek ab:
-
 ```bash
-npm test           # Vitest (src/) + Vitest (web/)
-npm run typecheck  # tsc --noEmit über src/
+pnpm install
+pnpm dev           # localhost:3000, gegen die Ressourcen von Staging
+pnpm typecheck
+pnpm lint:fix
+pnpm test
+pnpm dev:cron      # Build + wrangler dev, mit OAuth-Wrapper und auslösbarem Cron
 ```
-
-In `web/` — die App selbst:
-
-```bash
-pnpm dev           # Nuxt-Dev-Server gegen die dev-Ressourcen
-pnpm typecheck     # nuxt typecheck
-pnpm dev:cron      # Build + wrangler dev --test-scheduled (Cron lokal auslösen)
-pnpm deploy:dev    # Build + Deploy nach dev.training.pauldiepold.de
-```
-
-Den Körperdaten-Cron lokal auslösen (`pnpm dev:cron` muss laufen):
-
-```bash
-curl "http://localhost:8787/__scheduled?cron=0+5+*+*+*"
-```
-
-> Wrangler wird über `npx`/die Paket-Scripts aufgerufen — keine globale Installation nötig.
 
 ## Betrieb
 
-Umgebungen (dev/prod), Deploy per GitHub Actions, Secrets, KV-Inhalt, Spiegel
-prod → dev und das Arbeiten aus einer Claude-Cloud-Session:
-**[docs/betrieb.md](./docs/betrieb.md)**.
-
-Kurz: Ein Merge auf `main` deployt nach dev. Die Produktion startet man über
-„Run workflow" (`ziel=production`) und gibt sie im GitHub-Environment `production`
-frei.
+`develop` deployt automatisch nach `staging.training.pauldiepold.de`, `main` nach
+`training.pauldiepold.de`. Ein PR mit dem Label `staging` deployt seinen Branch nach
+Staging. Umgebungen, Secrets, KV-Inhalt, Spiegel und das Arbeiten aus einer
+Claude-Cloud-Session: **[docs/betrieb.md](./docs/betrieb.md)**.
 
 ## Ein Konto entsteht
 
@@ -60,7 +42,7 @@ Der **allererste** Code muss von Hand ins KV: Ohne Konto kein `/admin`, ohne
 `/admin` kein Code.
 
 Garmin verbindet der Athlet seit
-[ADR-0004](./src/garmin/docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md)
+[ADR-0004](./shared/garmin/docs/adr/0004-garmin-personal-api-aktivitaeten-statt-strava.md)
 mit einem selbst angelegten **Personal API Key**; die Anleitung steht im Formular.
 Das alte Onboarding-CLI samt Garmin-Seed-Login ist mit dem SSO-Code entfallen.
 
@@ -68,8 +50,7 @@ Das alte Onboarding-CLI samt Garmin-Seed-Login ist mit dem SSO-Code entfallen.
 
 Der nächtliche Cron schaut 14 Tage zurück, die Erstbefüllung ein Jahr. Was davor
 liegt oder länger gescheitert ist, füllt ein lokales CLI — es setzt ein angemeldetes
-`npx wrangler login` voraus, spricht KV und D1 der in `web/wrangler.jsonc`
-konfigurierten Umgebung an und braucht einen gültigen Personal API Key des Athleten
+`npx wrangler login` voraus, spricht KV und D1 von Staging an und braucht einen gültigen Personal API Key des Athleten
 im KV:
 
 ```bash

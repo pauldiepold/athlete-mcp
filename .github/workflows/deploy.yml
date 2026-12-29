@@ -1,0 +1,88 @@
+# Deployt über GitHub Actions, ohne lokalen `wrangler login` (ADR-0009, docs/betrieb.md).
+#
+#   - Push auf `develop`        → Staging
+#   - PR mit dem Label `staging` → Staging, sofort und bei jedem weiteren Push auf den PR
+#   - Manuell, beliebiger Branch → Staging
+#   - Push auf `main`           → Produktion. Die Freigabe ist der Merge des Release-PRs.
+#
+# Vor jedem Deploy laufen die Prüfungen aus `ci.yml`, dann die D1-Migrationen.
+# Worker-Secrets bleiben unberührt, sie liegen am Worker.
+#
+# Secrets als Environment-Secrets in `staging` und `production`, nie als Repo-Secrets:
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Heißt nicht `ci`: Das ist die Pflichtprüfung für `main`, und ein übersprungener Job gleichen Namens könnte sie erfüllen.
+  pruefen:
+    # Bei PRs nur mit dem Label `staging`, nicht aus Forks und nicht, wenn ein anderes Label dazukommt.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'staging') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'staging'))
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    needs: pruefen
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.training.pauldiepold.de
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: D1-Migrationen
+        run: pnpm exec wrangler d1 migrations apply ATHLETE_DB --remote --env staging
+      - name: Build und Deploy
+        run: pnpm deploy:staging
+
+  production:
+    needs: pruefen
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://training.pauldiepold.de
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: D1-Migrationen
+        run: pnpm exec wrangler d1 migrations apply ATHLETE_DB --remote --env production
+      - name: Build und Deploy
+        run: pnpm deploy:prod
